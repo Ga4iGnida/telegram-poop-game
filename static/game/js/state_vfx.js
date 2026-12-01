@@ -1,7 +1,22 @@
 // Module: state_vfx.js
+const TOKEN_STORAGE_KEY = "tanya_game_token_v1";
 const params = new URLSearchParams(window.location.search);
 let TOKEN = params.get("token") || "";
+if (TOKEN) {
+  try { if (window.sessionStorage) window.sessionStorage.setItem(TOKEN_STORAGE_KEY, TOKEN); } catch (_) {}
+  try {
+    params.delete("token");
+    const qs = params.toString();
+    window.history.replaceState(null, "", window.location.pathname + (qs ? `?${qs}` : "") + window.location.hash);
+  } catch (_) {}
+} else {
+  try { TOKEN = (window.sessionStorage && window.sessionStorage.getItem(TOKEN_STORAGE_KEY)) || ""; } catch (_) {}
+}
 let GUEST_MODE = false;
+
+function authHeaders(extra = {}) {
+  return TOKEN ? { ...extra, Authorization: `Bearer ${TOKEN}` } : { ...extra };
+}
 
 let CONFIG = null;
 let META = null;
@@ -1821,13 +1836,14 @@ async function init() {
         const authData = await authResp.json();
         if (authData && authData.ok && authData.token) {
           TOKEN = authData.token;
+          try { if (window.sessionStorage) window.sessionStorage.setItem(TOKEN_STORAGE_KEY, TOKEN); } catch (_) {}
         }
       } catch (_) {}
     }
   }
 
   try {
-    const resp = await fetchWithTimeout(`/api/game/config?token=${encodeURIComponent(TOKEN)}`, {}, 8000);
+    const resp = await fetchWithTimeout("/api/game/config", { headers: authHeaders() }, 8000);
     const data = await resp.json();
     if (data.ok) {
       CONFIG = data.game;
@@ -1835,8 +1851,30 @@ async function init() {
       PLAYER = data.player;
       SERVER_SAVED_RUN = data.saved_run || null;
       if (data.custom_deck) {
+        window.SERVER_CUSTOM_DECK = data.custom_deck;
         try {
           localStorage.setItem(getDeckSaveKey(), JSON.stringify(data.custom_deck));
+        } catch (_) {}
+      }
+      if (PLAYER && PLAYER.authorized && PLAYER.user_id) {
+        try {
+          const guestRun = localStorage.getItem("tanya_saved_run_guest");
+          if (guestRun && !SERVER_SAVED_RUN && !localStorage.getItem(getRunSaveKey())) {
+            localStorage.setItem(getRunSaveKey(), guestRun);
+            localStorage.removeItem("tanya_saved_run_guest");
+          }
+          const guestDeck = localStorage.getItem("tanya_custom_deck_guest");
+          if (guestDeck && !data.custom_deck && !localStorage.getItem(getDeckSaveKey())) {
+            localStorage.setItem(getDeckSaveKey(), guestDeck);
+            localStorage.removeItem("tanya_custom_deck_guest");
+            const parsedDeck = normalizeCustomDeck(JSON.parse(guestDeck));
+            window.SERVER_CUSTOM_DECK = parsedDeck;
+            fetch("/api/game/deck", {
+              method: "POST",
+              headers: authHeaders({ "Content-Type": "application/json" }),
+              body: JSON.stringify({ token: TOKEN, deck: parsedDeck }),
+            }).catch(() => {});
+          }
         } catch (_) {}
       }
       LEADERBOARD = data.leaderboard || [];

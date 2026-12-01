@@ -127,8 +127,7 @@ function getRaidPhase(hp, maxHp, rev) {
 async function refreshRaidStateFromServer() {
   if (typeof fetch !== "function") return;
   try {
-    const url = TOKEN ? `/api/game/raid/state?token=${encodeURIComponent(TOKEN)}` : "/api/game/raid/state";
-    const resp = await fetch(url);
+    const resp = await fetch("/api/game/raid/state", { headers: authHeaders() });
     const d = await resp.json();
     if (d && d.ok) {
       if (d.raid) RAID_STATE = d.raid;
@@ -345,8 +344,8 @@ async function pollRaidFeed() {
   if (!state || state.mode !== "raid" || typeof fetch !== "function") return;
   if (state.raid && state.raid.isSolo) return;
   try {
-    const q = `since=${encodeURIComponent(String(lastRaidFeedSeq || 0))}${TOKEN ? `&token=${encodeURIComponent(TOKEN)}` : ""}`;
-    const resp = await fetch(`/api/game/raid/feed?${q}`);
+    const q = `since=${encodeURIComponent(String(lastRaidFeedSeq || 0))}`;
+    const resp = await fetch(`/api/game/raid/feed?${q}`, { headers: authHeaders() });
     const d = await resp.json();
     if (!d || !d.ok) return;
     if (typeof d.latest_seq === "number" && d.latest_seq > lastRaidFeedSeq) {

@@ -3581,7 +3581,7 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
       if (data.player_rank) PLAYER_RANK = data.player_rank;
       if (data.meta_rewards && TOKEN && typeof fetchWithTimeout === "function") {
         try {
-          const mr = await fetchWithTimeout(`/api/game/meta/state?token=${encodeURIComponent(TOKEN)}`, {}, 5000);
+          const mr = await fetchWithTimeout("/api/game/meta/state", { headers: authHeaders() }, 5000);
           const md = await mr.json();
           if (md && md.ok) META = { ...META, ...md };
         } catch (_) {}
@@ -3647,7 +3647,7 @@ async function finishRun(won) {
     }
     if ((state.raid.gainedXp || rw) && TOKEN && typeof fetchWithTimeout === "function") {
       try {
-        const mr = await fetchWithTimeout(`/api/game/meta/state?token=${encodeURIComponent(TOKEN)}`, {}, 5000);
+        const mr = await fetchWithTimeout("/api/game/meta/state", { headers: authHeaders() }, 5000);
         const md = await mr.json();
         if (md && md.ok) META = { ...META, ...md };
       } catch (_) {}

@@ -851,7 +851,7 @@ async function openPlayerProfileModal(uid) {
   const closeBtn = $("btn-close-player-prof");
   if (closeBtn) closeBtn.onclick = () => { sfx("click"); modal.classList.add("hidden"); };
   try {
-    const resp = await fetchWithTimeout(`/api/game/profile/${uid}?token=${encodeURIComponent(TOKEN || "")}`, {}, 6000);
+    const resp = await fetchWithTimeout(`/api/game/profile/${uid}`, { headers: authHeaders() }, 6000);
     const data = await resp.json();
     if (!data || !data.ok || !data.profile) {
       body.innerHTML = `<div class="muted">Не удалось загрузить профиль игрока.</div>`;

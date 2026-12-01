@@ -136,7 +136,7 @@ describe("http api", () => {
     expect(cfg.saved_run.stage).toBe(2);
     const clear = await post(env, "/api/game/save", { token: tok, clear: true });
     expect((await clear.json() as any).cleared).toBe(true);
-    const deck = await post(env, "/api/game/deck", { token: tok, deck: { cards: Array.from({ length: 8 }, (_, i) => ({ id: `c${i}` })) } });
+    const deck = await post(env, "/api/game/deck", { token: tok, deck: { cards: ["chair_pgvgv", "chair_pgvgv", "idi_v_pen", "idi_v_pen", "fact", "fact", "tarelochnitsa", "tarelochnitsa"] } });
     expect((await deck.json() as any).ok).toBe(true);
     const deckTooSmall = await post(env, "/api/game/deck", { token: tok, deck: { cards: [] } });
     expect(deckTooSmall.status).toBe(400);
@@ -202,6 +202,22 @@ describe("http api", () => {
     await post(e, "/api/game/shop/case/open", { token: tok, banner_id: "standard" });
     const shopQueries = e.__queries() - beforeShop;
     expect(shopQueries, `case open used ${shopQueries} queries`).toBeLessThan(50);
+  });
+
+  it("clamps locked hardmode difficulty and rejects invalid decks", async () => {
+    const e = createTestEnv();
+    const tok = await token(e, 999);
+    const sc = await (await post(e, "/api/game/score", {
+      token: tok, mode: "story", score: 1000, stage: 12, won: true, turns: 30, damage: 1000, difficulty: 10,
+    })).json() as any;
+    expect(sc.ok).toBe(true);
+    expect(sc.stats.best_score).toBe(1000);
+
+    const badDeck = await post(e, "/api/game/deck", {
+      token: tok,
+      deck: { cards: ["chair_pgvgv", "chair_pgvgv", "idi_v_pen", "idi_v_pen", "fact", "fact", "tyson_bez_skidki", "tyson_bez_skidki"] },
+    });
+    expect(badDeck.status).toBe(400);
   });
 });
 

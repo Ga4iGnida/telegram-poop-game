@@ -126,7 +126,7 @@ function renderEventsHub() {
 async function loadEventsHub() {
   if (!TOKEN || typeof fetch !== "function") return;
   try {
-    const resp = await fetch(`/api/game/events/hub?token=${encodeURIComponent(TOKEN)}`);
+    const resp = await fetch("/api/game/events/hub", { headers: authHeaders() });
     const d = await resp.json();
     if (d && d.ok) eventsHubData = d;
   } catch (_) {}

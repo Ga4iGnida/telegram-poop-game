@@ -104,8 +104,7 @@ $("btn-tut-skip").onclick = () => {
 $("btn-leaderboard").onclick = async () => {
   window.GameSFX.click();
   try {
-    const q = TOKEN ? `?token=${encodeURIComponent(TOKEN)}&t=${Date.now()}` : `?t=${Date.now()}`;
-    const r = await fetchWithTimeout(`/api/game/leaderboard${q}`, { cache: "no-store" }, 8000);
+    const r = await fetchWithTimeout(`/api/game/leaderboard?t=${Date.now()}`, { cache: "no-store", headers: authHeaders() }, 8000);
     const d = await r.json();
     if (d.ok) {
       LEADERBOARD = d.leaderboard;

@@ -1,7 +1,7 @@
 import type { Env } from "../env";
 import type { AnyObj } from "../types";
 import { baseGameConfig } from "../game/config";
-import { all, first, jparse, run } from "./client";
+import { all, batch, first, jparse, run, stmt } from "./client";
 import { addTugriki, getOrCreateMetaProfile, syncAchievementMetrics, syncDailyQuests } from "./meta";
 
 const META = baseGameConfig().meta_config as AnyObj;
@@ -136,50 +136,40 @@ export async function rerollDailyShop(env: Env, userId: number): Promise<AnyObj>
   const cost = Math.trunc(Number(shop.reroll_cost));
   if (Number(prof.tugriki) < cost) return { ok: false, error: `Нужно ${cost} Тугриков` };
 
-  const paid = await run(
-    env,
-    "UPDATE player_meta SET tugriki = tugriki - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND tugriki >= ?",
-    cost,
-    uid,
-    cost,
-  );
-  if (paid === 0) return { ok: false, error: `Нужно ${cost} Тугриков` };
-
   const slots = buildDailySlots(await getPlayerCards(env, uid));
   const newRc = Number(shop.reroll_count) + 1;
-  const updated = await run(
-    env,
-    "UPDATE player_daily_shop SET slots = ?, reroll_count = ? WHERE user_id = ? AND shop_date = ?",
-    JSON.stringify(slots),
-    newRc,
-    uid,
-    String(shop.shop_date),
-  );
-  if (updated === 0) {
-    // shortcut: the charge and the refund are separate writes (no interactive transactions in D1).
-    await addTugriki(env, uid, cost);
-    return { ok: false, error: "Магазин не найден" };
-  }
-  return { ok: true, shop: await getDailyShop(env, uid), tugriki: Number(prof.tugriki) - cost };
+  await batch(env, [
+    stmt(env, "UPDATE player_meta SET tugriki = tugriki - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND tugriki >= ?", cost, uid, cost),
+    stmt(env, "UPDATE player_daily_shop SET slots = ?, reroll_count = ? WHERE user_id = ? AND shop_date = ?", JSON.stringify(slots), newRc, uid, String(shop.shop_date)),
+  ]);
+  const fresh = await getOrCreateMetaProfile(env, uid);
+  return { ok: true, shop: await getDailyShop(env, uid), tugriki: Number(fresh.tugriki) };
 }
 
-async function grantCardCopy(env: Env, uid: number, cardId: string): Promise<AnyObj> {
-  const owned = await getPlayerCards(env, uid);
+function buildGrantCardStep(
+  env: Env,
+  uid: number,
+  cardId: string,
+  owned: Record<string, number>,
+  stmts: D1PreparedStatement[],
+): AnyObj {
   const card = CARDS[cardId] ?? {};
   const rarity = String(card.rarity ?? "common");
   const name = String(card.name ?? cardId);
   if (!(cardId in owned)) {
-    await run(env, "INSERT OR IGNORE INTO player_cards (user_id, card_id, level) VALUES (?, ?, 1)", uid, cardId);
+    owned[cardId] = 1;
+    stmts.push(stmt(env, "INSERT OR IGNORE INTO player_cards (user_id, card_id, level) VALUES (?, ?, 1)", uid, cardId));
     return { card_id: cardId, name, rarity, status: "new", level: 1, tugriki: 0 };
   }
   const curLv = owned[cardId];
   if (curLv < MAX_CARD_LEVEL) {
     const newLv = curLv + 1;
-    await run(env, "UPDATE player_cards SET level = ? WHERE user_id = ? AND card_id = ?", newLv, uid, cardId);
+    owned[cardId] = newLv;
+    stmts.push(stmt(env, "UPDATE player_cards SET level = ? WHERE user_id = ? AND card_id = ?", newLv, uid, cardId));
     return { card_id: cardId, name, rarity, status: "upgrade", level: newLv, tugriki: 0 };
   }
   const refund = Math.trunc(Number(DUPLICATE_TUGRIKI[rarity] ?? 15));
-  await addTugriki(env, uid, refund);
+  stmts.push(stmt(env, "UPDATE player_meta SET tugriki = tugriki + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", refund, uid));
   return { card_id: cardId, name, rarity, status: "duplicate_max", level: MAX_CARD_LEVEL, tugriki: refund };
 }
 
@@ -235,7 +225,10 @@ export async function buyDailyShopSlot(env: Env, userId: number, slotIdx: number
     return { ok: false, error: "Карта уже куплена сегодня" };
   }
 
-  const grant = await grantCardCopy(env, uid, String(slot.card_id));
+  const owned = await getPlayerCards(env, uid);
+  const stmts: D1PreparedStatement[] = [];
+  const grant = buildGrantCardStep(env, uid, String(slot.card_id), owned, stmts);
+  await batch(env, stmts);
   await syncCollectionAchievements(env, uid);
   const fresh = await getOrCreateMetaProfile(env, uid);
   return {
@@ -333,7 +326,8 @@ export async function openCaseBanner(env: Env, userId: number, bannerId: string,
   }
 
   const overallOdds = (banner.odds ?? {}) as Record<string, number>;
-  const pity = (await getPityStates(env, uid))[bannerId];
+  const [pityMap, owned] = await Promise.all([getPityStates(env, uid), getPlayerCards(env, uid)]);
+  const pity = pityMap[bannerId];
   const softPity = Number(banner.leg_soft_pity);
   const hardPity = Number(banner.leg_hard_pity);
   const cardsPerCase = Math.trunc(Number(banner.cards_count ?? 3));
@@ -342,6 +336,7 @@ export async function openCaseBanner(env: Env, userId: number, bannerId: string,
   const allIds = Object.keys(CARDS);
   let highestRarity = "common";
   const rewards: AnyObj[] = [];
+  const batchStmts: D1PreparedStatement[] = [];
 
   for (let pIdx = 0; pIdx < pulls; pIdx += 1) {
     // Guarantee counts opened cases, not granted cards.
@@ -395,31 +390,32 @@ export async function openCaseBanner(env: Env, userId: number, bannerId: string,
           }
         }
       }
-      rewards.push(await grantCardCopy(env, uid, pool[randInt(pool.length)]));
+      rewards.push(buildGrantCardStep(env, uid, pool[randInt(pool.length)], owned, batchStmts));
     }
   }
 
-  // shortcut: pity/stats/rewards span tables without an interactive transaction; a crash mid-open can leave
-  // a granted card with stale pity, but payment and the free-case spend are always claimed first.
-  await run(
-    env,
-    "UPDATE player_gacha_pity SET pulls_since_rare = ?, pulls_since_epic = ?, pulls_since_leg = ?, guaranteed_featured = ? WHERE user_id = ? AND banner_id = ?",
-    pity.pulls_since_rare,
-    pity.pulls_since_epic,
-    pity.pulls_since_leg,
-    pity.guaranteed_featured ? 1 : 0,
-    uid,
-    bannerId,
+  batchStmts.push(
+    stmt(
+      env,
+      "UPDATE player_gacha_pity SET pulls_since_rare = ?, pulls_since_epic = ?, pulls_since_leg = ?, guaranteed_featured = ? WHERE user_id = ? AND banner_id = ?",
+      pity.pulls_since_rare,
+      pity.pulls_since_epic,
+      pity.pulls_since_leg,
+      pity.guaranteed_featured ? 1 : 0,
+      uid,
+      bannerId,
+    ),
+    stmt(
+      env,
+      `UPDATE player_meta
+          SET stats = json_set(COALESCE(stats, '{}'), '$.cases_opened', COALESCE(json_extract(stats, '$.cases_opened'), 0) + ?),
+              updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = ?`,
+      pulls,
+      uid,
+    ),
   );
-  await run(
-    env,
-    `UPDATE player_meta
-        SET stats = json_set(COALESCE(stats, '{}'), '$.cases_opened', COALESCE(json_extract(stats, '$.cases_opened'), 0) + ?),
-            updated_at = CURRENT_TIMESTAMP
-      WHERE user_id = ?`,
-    pulls,
-    uid,
-  );
+  await batch(env, batchStmts);
   await syncAchievementMetrics(env, uid, { cases_opened: pulls });
   await syncCollectionAchievements(env, uid);
   await syncDailyQuests(env, uid, { cases: pulls });

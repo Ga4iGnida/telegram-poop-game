@@ -6,7 +6,7 @@ import { getRaidEvent, getRaidLeaderboard, getRaidParticipant } from "../db/raid
 import { getDmBlockedUids } from "../db/targets";
 import { getOrCreateMetaProfile, getTalentsState, awardRunRewards, getPlayerAllies, getPlayerAchievements, getPublicPlayerProfile, enrichLeaderboardDifficulty, ensureDailyQuests } from "../db/meta";
 import { getPlayerCards, getDailyShop, getPityStates } from "../db/shop";
-import { buildGameConfig } from "../game/config";
+import { baseGameConfig, buildGameConfig } from "../game/config";
 import { apiError, json, readJson, safeInt } from "../lib/http";
 import { allowRate } from "../lib/rate-limit";
 import { getBotUsername, tgApi, downloadTelegramFile } from "../lib/telegram";
@@ -134,7 +134,7 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   const parsed = await readJson<Record<string, any>>(req, 65536);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
-  const user = await gameUser(env, String(body.token || ""));
+  const user = await gameUser(env, extractToken(req, new URL(req.url), body.token));
   if (!user) return apiError(403, "Invalid or expired game token");
   const maint = await maintenanceState(env);
   if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
@@ -142,9 +142,7 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
 
   const modeRaw = String(body.mode || "story");
   const mode = modeRaw === "endless" ? "endless" : "story";
-  const difficulty = safeInt(body.difficulty, 0, 10, 0);
-  let score = safeInt(body.score, 0, 999999, 0);
-  if (mode === "story" && difficulty > 0) score = applyHardmodeScore(score, difficulty);
+  let difficulty = safeInt(body.difficulty, 0, 10, 0);
   const stage = safeInt(body.stage, 0, 12, 0);
   const won = Boolean(body.won);
   const turns = safeInt(body.turns, 1, 9999, 1);
@@ -154,11 +152,22 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
 
   let damageDelta = damage;
   let prevStats: Record<string, any> | null = null;
-  if (runId) {
+  if (runId || (mode === "story" && difficulty > 0)) {
     prevStats = (await getOrCreateMetaProfile(env, user.uid)).stats;
-    const baseline = prevStats.score_run_id === runId ? Number(prevStats.score_run_damage || 0) : 0;
-    damageDelta = Math.max(0, damage - baseline);
+    if (runId) {
+      const baseline = prevStats.score_run_id === runId ? Number(prevStats.score_run_damage || 0) : 0;
+      damageDelta = Math.max(0, damage - baseline);
+    }
   }
+  if (mode === "story" && difficulty > 0) {
+    const best = Number(prevStats?.hardmode_best_tier ?? -1);
+    const unlockedTier = prevStats?.act2_cleared || best >= 0 ? Math.min(10, Math.max(0, best + 1)) : 0;
+    if (difficulty > unlockedTier) difficulty = 0;
+  }
+  const impossibleSpeed = mode === "story" && won && stage >= 12 && turns < 24;
+  const maxRawScore = mode === "endless" ? Math.max(5000, (endlessWave || 1) * 5000) : Math.max(2000, Math.max(1, stage) * 3500);
+  let score = impossibleSpeed ? 0 : Math.min(safeInt(body.score, 0, 999999, 0), maxRawScore);
+  if (mode === "story" && difficulty > 0) score = applyHardmodeScore(score, difficulty);
   const wonDuplicate = Boolean(runId && won && prevStats && prevStats.score_won_run_id === runId);
 
   if (maint.frozen) {
@@ -213,7 +222,7 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   let rewardDamage = mode === "endless"
     ? Math.min(damageDelta, Math.max(3000, (endlessWave || stage) * 4000))
     : Math.min(damageDelta, Math.max(2000, stage * 3000));
-  if (turns > 300) rewardDamage = 0;
+  if (turns > 300 || impossibleSpeed) rewardDamage = 0;
   const forkPct = Math.max(0, Math.min(0.2, Number(body.fork_tug_pct) || 0));
 
   let metaRewards: Record<string, any> | null = null;
@@ -254,7 +263,7 @@ export async function handleSave(req: Request, env: Env): Promise<Response> {
   const parsed = await readJson<Record<string, any>>(req, 65536);
   if (!parsed.ok) return parsed.response;
   const data = parsed.data;
-  const user = await gameUser(env, String(data.token || ""));
+  const user = await gameUser(env, extractToken(req, new URL(req.url), data.token));
   if (!user) return apiError(403, "unauthorized");
   const maint = await maintenanceState(env);
   if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
@@ -274,14 +283,38 @@ export async function handleDeck(req: Request, env: Env): Promise<Response> {
   const parsed = await readJson<Record<string, any>>(req, 65536);
   if (!parsed.ok) return parsed.response;
   const data = parsed.data;
-  const user = await gameUser(env, String(data.token || ""));
+  const user = await gameUser(env, extractToken(req, new URL(req.url), data.token));
   if (!user) return apiError(403, "unauthorized");
   const maint = await maintenanceState(env);
   if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
   if (!allowRate(`${user.uid}:deck`, 20, 10_000)) return apiError(429, "rate_limited");
   const deck = data.deck;
   if (!deck || typeof deck !== "object" || Array.isArray(deck) || !Array.isArray(deck.cards)) return apiError(400, "bad_deck");
-  if (deck.cards.length < 8) return apiError(400, "deck_too_small");
+  if (deck.cards.length < 8 || deck.cards.length > 10) return apiError(400, "bad_deck_size");
+  const cardsCfg = (baseGameConfig().cards || {}) as Record<string, any>;
+  const [owned, prof] = await Promise.all([getPlayerCards(env, user.uid), getOrCreateMetaProfile(env, user.uid)]);
+  const counts = new Map<string, number>();
+  for (const rawCid of deck.cards) {
+    const cid = String(rawCid || "");
+    const c = cardsCfg[cid];
+    if (!c || c.rarity === "legendary") return apiError(400, "invalid_deck_card");
+    if (!(cid in owned) && !c.starter) return apiError(400, "unowned_card");
+    const next = (counts.get(cid) || 0) + 1;
+    const maxCop = Number(c.cooldown || 0) > 0 ? 1 : 2;
+    if (next > maxCop) return apiError(400, "too_many_copies");
+    counts.set(cid, next);
+  }
+  const checkLeg = (rawLeg: unknown) => {
+    if (!rawLeg) return true;
+    const lid = String(rawLeg);
+    const lc = cardsCfg[lid];
+    return Boolean(lc && lc.rarity === "legendary" && lid in owned);
+  };
+  if (!checkLeg(deck.legendary)) return apiError(400, "invalid_legendary");
+  if (deck.extraLegendary) {
+    if (!prof.unlocked_heroes.includes("ruslan") && prof.active_hero !== "ruslan") return apiError(400, "extra_legendary_locked");
+    if (!checkLeg(deck.extraLegendary) || String(deck.extraLegendary) === String(deck.legendary || "")) return apiError(400, "invalid_legendary");
+  }
   const raw = JSON.stringify(deck);
   if (new TextEncoder().encode(raw).length > 32768) return apiError(413, "deck_too_large");
   await saveGameDeck(env, user.uid, raw);

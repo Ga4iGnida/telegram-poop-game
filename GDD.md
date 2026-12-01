@@ -443,11 +443,11 @@ flowchart LR
 
 ### Этап 3 — Безопасность, Античит и Надёжность D1
 *Цель: защитить рейтинги, экономику и данные игроков.*
-- [ ] Добавить серверную валидацию `difficulty <= best_tier + 1` и sanity-bounds на `score` / `turns` / `damage` в `src/api/game.ts`.
-- [ ] Добавить серверную валидацию колоды в `/api/game/deck` (проверка владения картами, лимит копий, лимит легендарок) и загрузку авторитетной колоды с сервера при старте забега.
-- [ ] Перевести многошаговые записи в `src/db/shop.ts` (`openCaseBanner`, `buyDailyShopSlot`, `rerollDailyShop`) и `src/db/meta.ts` (`claimAchievement`, `awardAllyXp`) на атомарные `batch(env, [...])`.
-- [ ] Убрать `token` из URL в пользу `sessionStorage` + `Authorization: Bearer` (с очисткой URL через `history.replaceState`).
-- [ ] Добавить перенос гостевого прогресса при привязке Telegram и/или подключить Telegram Login Widget на десктопе.
+- [x] Добавить серверную валидацию `difficulty <= best_tier + 1` и sanity-bounds на `score` / `turns` / `damage` в `src/api/game.ts`.
+- [x] Добавить серверную валидацию колоды в `/api/game/deck` (проверка владения картами, лимит копий, лимит легендарок) и загрузку авторитетной колоды с сервера при старте забега.
+- [x] Перевести многошаговые записи в `src/db/shop.ts` (`openCaseBanner`, `buyDailyShopSlot`, `rerollDailyShop`) и `src/db/meta.ts` (`claimAchievement`, `awardAllyXp`) на атомарные `batch(env, [...])`.
+- [x] Убрать `token` из URL в пользу `sessionStorage` + `Authorization: Bearer` (с очисткой URL через `history.replaceState`).
+- [x] Добавить перенос гостевого прогресса при привязке Telegram и/или подключить Telegram Login Widget на десктопе.
 
 ### Этап 4 — UX, Нарратив, Аудио и Социальная связка с ботом
 *Цель: усилить «сочность» 90s VHS-эстетики и виральность в чатах.*

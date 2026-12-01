@@ -390,6 +390,9 @@ function normalizeCustomDeck(rawObj) {
 function loadCustomDeck() {
   const fallback = getDefaultStarterDeckObj();
   if (!CONFIG || !CONFIG.cards) return fallback;
+  if (typeof window !== "undefined" && window.SERVER_CUSTOM_DECK) {
+    return normalizeCustomDeck(window.SERVER_CUSTOM_DECK);
+  }
   try {
     const raw = localStorage.getItem(getDeckSaveKey());
     if (!raw) return fallback;
@@ -412,6 +415,7 @@ function saveCustomDeck(deckObj) {
     legendary: deckObj.legendary || null,
     extraLegendary: deckObj.extraLegendary || null
   };
+  if (typeof window !== "undefined") window.SERVER_CUSTOM_DECK = payload;
   try {
     localStorage.setItem(getDeckSaveKey(), JSON.stringify(payload));
   } catch (_) {}
