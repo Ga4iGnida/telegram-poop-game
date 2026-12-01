@@ -77,6 +77,12 @@ export async function handleGameConfig(req: Request, env: Env, _ctx: ExecutionCo
   ]);
 
   const gameJson = await getGameConfigJson(env, overrides, eventId);
+  if (!uid) {
+    const etag = `"cfg-${eventId}-${gameJson.length}"`;
+    if (req.headers.get("if-none-match") === etag) {
+      return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": "public, max-age=60" } });
+    }
+  }
   return jsonWithSerializedField(
     {
       ok: true,
