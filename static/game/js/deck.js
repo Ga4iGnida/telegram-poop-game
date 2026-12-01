@@ -19,6 +19,7 @@ function getCardView(cardId, explicitLvl = null) {
     ...card,
     lvl,
     stats: st,
+    cooldown: st.cooldown != null ? st.cooldown : card.cooldown,
     short_desc: st.short_desc || card.short_desc,
     desc: st.desc || card.desc,
     displayName: lvl > 1 ? `${card.name} +${lvl - 1}` : card.name

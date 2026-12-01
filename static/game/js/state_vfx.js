@@ -1933,7 +1933,9 @@ function renderMenuProfile() {
 }
 
 function isMenuNewbie() {
-  return !PLAYER || !PLAYER.stats || (PLAYER.stats.wins_count || 0) === 0;
+  const clearedAct1 = Boolean(META && META.profile && META.profile.story_cleared_tanya);
+  const wins = (PLAYER && PLAYER.stats && PLAYER.stats.wins_count) || 0;
+  return !clearedAct1 && wins === 0;
 }
 
 function applyMenuDisclosure() {

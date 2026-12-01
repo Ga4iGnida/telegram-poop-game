@@ -213,6 +213,18 @@ describe("award run rewards", () => {
 
     rew = await awardRunRewards(env, { user_id: 511, damage: 500, mode: "story", won: true, stage: 8 });
     expect(rew.tugriki).toBe(870);
+
+    // Creep (25%), elite (40%), boss (100%) split on stage 1 (base 45).
+    const creepRew = await awardRunRewards(env, { user_id: 512, damage: 100, mode: "story", won: false, battle_won: true, enemy_kind: "creep", stage: 1 });
+    expect(creepRew.gained_tugriki).toBe(11);
+    const eliteRew = await awardRunRewards(env, { user_id: 512, damage: 100, mode: "story", won: false, battle_won: true, enemy_kind: "elite", stage: 1 });
+    expect(eliteRew.gained_tugriki).toBe(18);
+
+    // event_active increments sonya_runs only once per run_id.
+    await awardRunRewards(env, { user_id: 512, damage: 200, mode: "event_active", run_id: "raid-run-1" });
+    await awardRunRewards(env, { user_id: 512, damage: 200, mode: "event_active", run_id: "raid-run-1" });
+    const raidProf = await getOrCreateMetaProfile(env, 512);
+    expect(raidProf.stats.sonya_runs).toBe(1);
   });
 
   it("pays endless waves, boss chest and ally XP", async () => {

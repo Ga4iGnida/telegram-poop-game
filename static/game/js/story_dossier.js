@@ -96,7 +96,7 @@ function renderStoryChronicle() {
   });
   list.innerHTML = "";
   const story = CONFIG.story;
-  const newbie = !PLAYER.stats || (PLAYER.stats.wins_count || 0) === 0;
+  const newbie = !(META && META.profile && META.profile.story_cleared_tanya) && (!PLAYER.stats || (PLAYER.stats.wins_count || 0) === 0);
 
   const addSimpleCard = (sec, jumpKey = null) => {
     if (!sec) return;
@@ -171,8 +171,8 @@ function renderStoryChronicle() {
     const hint = document.createElement("div");
     hint.className = "muted";
     hint.style.marginTop = "8px";
-    hint.textContent = "Остальные главы откроются после первой победы.";
-    if (list.parentElement) list.parentElement.appendChild(hint);
+    hint.textContent = "Остальные главы откроются после закрытия Акта I (этап 8).";
+    list.appendChild(hint);
   }
   renderStoryChapterRail();
 }
@@ -366,7 +366,7 @@ const RAID_TUTORIAL_STEPS = [
     pointer: "МИРОВОЙ РЕЙД / АРХИВ",
     title: "ШАГ 1/4 · КЕНТЫ И ФАЗЫ",
     icons: [{ icon: "sword", label: "Кенты" }, { icon: "shield", label: "5 фаз босса" }],
-    body: "В мировом ивенте «Соня Сифилисная» (600 000 HP, общий пул чата) и в Архиве Владососа сначала идут 4–5 кентов, а затем босс меняет фазу каждые 20% HP — с новой механикой и артом!",
+    body: "В мировом ивенте «Соня Сифилисная» (5 000 000 HP, общий пул чата) и в Архиве Владососа сначала идут 4–5 кентов, а затем босс меняет фазу каждые 20% HP — с новой механикой и артом!",
     tip: "Тапни по портрету босса, чтобы посмотреть его текущие механики."
   },
   {
@@ -598,7 +598,7 @@ function renderDossier() {
       return;
     }
     const boss = rev.boss;
-    const maxHpDefault = (rev.solo_config && rev.solo_config.hp) || (RAID_STATE && RAID_STATE.max_hp) || 600000;
+    const maxHpDefault = (rev.solo_config && rev.solo_config.hp) || (RAID_STATE && RAID_STATE.max_hp) || 5000000;
     const bossLabel = rev.id === "vlad_husband" ? `${boss.name} (Хаванов)` : boss.name;
     if (boss) {
       const phases = boss.phases || [];
@@ -721,7 +721,7 @@ function renderDossier() {
   });
 }
 
-let RAID_STATE = { event_id: "sonya_syphilis", active: true, title: "Бывшая Артёма", boss_name: "Соня Сифилисная", max_hp: 600000, current_hp: 600000 };
+let RAID_STATE = { event_id: "sonya_syphilis", active: true, title: "Бывшая Артёма", boss_name: "Соня Сифилисная", max_hp: 5000000, current_hp: 5000000 };
 let RAID_PARTICIPANT = null;
 let RAID_LEADERBOARD = [];
 let lbTab = "global";
@@ -1145,7 +1145,8 @@ function grantForkItem(floor) {
   const eligible = items.filter((it) => (ITEM_RARITY_RANK[it.rarity] || 0) >= minRank);
   const pool = eligible.length ? eligible : items;
   const unowned = pool.filter((it) => !state.items.includes(it.id));
-  const pick = (unowned.length ? unowned : pool)[Math.floor(Math.random() * (unowned.length ? unowned.length : pool.length))];
+  const cand = unowned.length ? unowned : pool;
+  const pick = (typeof pickWeightedItem === "function") ? pickWeightedItem(cand) : cand[Math.floor(Math.random() * cand.length)];
   if (!pick) return;
   state.items.push(pick.id);
   logMsg(`Награда события: предмет «${pick.name}».`);

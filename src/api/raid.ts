@@ -111,6 +111,7 @@ export async function handleRaidSync(req: Request, env: Env): Promise<Response> 
       won: Boolean(data.run_finished),
       battle_won: Boolean(data.run_finished && data.run_won),
       enemy_kind: "event",
+      run_id: String(data.run_id || "").slice(0, 64),
     });
   }
   return json({

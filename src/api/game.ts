@@ -64,8 +64,8 @@ export async function handleGameConfig(req: Request, env: Env, _ctx: ExecutionCo
     getRaidEvent(env, eventId),
     uid ? getRaidParticipant(env, eventId, uid, true, username, displayName) : Promise.resolve(null),
     getRaidLeaderboard(env, eventId, 50),
-    getGameLeaderboard(env, 50),
-    getEndlessLeaderboard(env, 50),
+    getGameLeaderboard(env, 50, eventId),
+    getEndlessLeaderboard(env, 50, eventId),
     uid ? getDmBlockedUids(env) : Promise.resolve(new Set<number>()),
   ]);
 
@@ -114,8 +114,8 @@ export async function handleLeaderboard(req: Request, env: Env): Promise<Respons
   const user = await gameUser(env, url.searchParams.get("token") || "");
   const [lbMeta, leaderboard, endless, raid, raidLb] = await Promise.all([
     getGameLeaderboardMeta(env, user?.uid || null),
-    getGameLeaderboard(env, 50),
-    getEndlessLeaderboard(env, 50),
+    getGameLeaderboard(env, 50, eventId),
+    getEndlessLeaderboard(env, 50, eventId),
     getRaidEvent(env, eventId),
     getRaidLeaderboard(env, eventId, 50),
   ]);

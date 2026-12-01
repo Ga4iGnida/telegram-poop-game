@@ -50,6 +50,12 @@ body.font-normal .story-modal-title {
   border-radius: 0 !important;
 }
 
+.tree-node,
+.asc-node,
+.ultc-wheel {
+  border-radius: 50% !important;
+}
+
 input, textarea {
   user-select: text;
   -webkit-user-select: text;

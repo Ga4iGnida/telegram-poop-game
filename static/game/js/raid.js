@@ -1265,6 +1265,7 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
         avatar: stageTpl.avatar,
         intro: "Бригада перекрыла дорогу — просто так не пройти.",
         trait: "Элита этапа: свита из 1–2 суммонов, награда — Редкий+ предмет.",
+        mechanics: Array.isArray(stageTpl.mechanics) ? stageTpl.mechanics.map((m) => ({ ...m })) : undefined,
         moves: creeps.flatMap((c) => (c.moves || []).map((m) => ({ ...m, dmg: m.dmg > 0 ? Math.max(1, Math.round(m.dmg * 0.8)) : 0 })))
       };
     } else {

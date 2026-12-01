@@ -150,9 +150,9 @@ describe("submitGameRun", () => {
 
 describe("leaderboards", () => {
   function seedCrowns(env: TestEnv): void {
-    exec(env, "INSERT INTO raid_participants (event_id, user_id, total_damage) VALUES ('vlad_husband', 2, 900)");
-    exec(env, "INSERT INTO raid_participants (event_id, user_id, total_damage) VALUES ('vlad_husband', 1, 500)");
-    exec(env, "INSERT INTO raid_participants (event_id, user_id, total_damage) VALUES ('vlad_husband', 3, 100)");
+    exec(env, "INSERT INTO raid_participants (event_id, user_id, total_damage) VALUES ('sonya_syphilis', 2, 900)");
+    exec(env, "INSERT INTO raid_participants (event_id, user_id, total_damage) VALUES ('sonya_syphilis', 1, 500)");
+    exec(env, "INSERT INTO raid_participants (event_id, user_id, total_damage) VALUES ('sonya_syphilis', 3, 100)");
   }
 
   it("orders by score, wins and turns and attaches raid crowns", async () => {

@@ -590,7 +590,9 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   const coef = MODE_COEFFICIENTS[mode] ?? 1.0;
   let rawTug = 15;
   if (mode === "story") {
-    rawTug = won || battleWon ? (STORY_TUGRIKI_BY_STAGE[Math.max(1, stage)] ?? 80) : 0;
+    const baseStageTug = won || battleWon ? (STORY_TUGRIKI_BY_STAGE[Math.max(1, stage)] ?? 80) : 0;
+    const kindMult = won ? 1 : enemyKind === "creep" ? 0.25 : enemyKind === "elite" ? 0.4 : 1;
+    rawTug = Math.round(baseStageTug * kindMult);
   } else if (mode === "endless") {
     rawTug = Math.max(12, (endlessWave || stage) * 15);
   } else if (mode === "event_active" || mode === "event_archive") {
@@ -627,7 +629,12 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   if (mode === "endless") {
     stats.max_endless_wave = Math.max(int(stats.max_endless_wave), endlessWave || stage);
   }
-  if (mode === "event_active") stats.sonya_runs = int(stats.sonya_runs) + 1;
+  if (mode === "event_active") {
+    if (!runId || stats.sonya_last_run_id !== runId) {
+      stats.sonya_runs = int(stats.sonya_runs) + 1;
+    }
+    if (runId) stats.sonya_last_run_id = runId;
+  }
   if (mode === "event_archive" && won && winMetric) stats[winMetric] = int(stats[winMetric]) + 1;
 
   // Act I (stages 1-8) opens Act II; boss kill of stage 8 counts too.
