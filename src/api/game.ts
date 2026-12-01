@@ -111,8 +111,9 @@ export async function handleLeaderboard(req: Request, env: Env): Promise<Respons
   const url = new URL(req.url);
   const eventId = await resolveEventId(env, url.searchParams.get("event_id"));
   if (!eventId) return apiError(400, "bad_event");
+  const user = await gameUser(env, url.searchParams.get("token") || "");
   const [lbMeta, leaderboard, endless, raid, raidLb] = await Promise.all([
-    getGameLeaderboardMeta(env, null),
+    getGameLeaderboardMeta(env, user?.uid || null),
     getGameLeaderboard(env, 50),
     getEndlessLeaderboard(env, 50),
     getRaidEvent(env, eventId),
@@ -125,7 +126,7 @@ export async function handleLeaderboard(req: Request, env: Env): Promise<Respons
     raid,
     raid_leaderboard: raidLb,
     total_players: lbMeta.total_players,
-    player_rank: null,
+    player_rank: lbMeta.player_rank,
   });
 }
 

@@ -127,16 +127,16 @@ describe("submitGameRun", () => {
     });
   });
 
-  it("counts a run_id only once", async () => {
+  it("counts a run_id once but keeps its best score", async () => {
     const env = createTestEnv();
     const first = await submitGameRun(env, story(3, { score: 100, damage: 400, runId: "run-1" }));
     expect(first).toMatchObject({ best_score: 100, total_runs: 1, total_damage: 400 });
 
     const duplicate = await submitGameRun(env, story(3, { score: 999, damage: 400, runId: "run-1" }));
-    expect(duplicate).toMatchObject({ best_score: 100, total_runs: 1, total_damage: 400 });
+    expect(duplicate).toMatchObject({ best_score: 999, total_runs: 1, total_damage: 400 });
 
     const nextRun = await submitGameRun(env, story(3, { score: 150, damage: 50, runId: "run-2" }));
-    expect(nextRun).toMatchObject({ best_score: 150, total_runs: 2, total_damage: 450 });
+    expect(nextRun).toMatchObject({ best_score: 999, total_runs: 2, total_damage: 450 });
 
     expect(queryTestDb(env, "SELECT run_id FROM game_run_receipts WHERE user_id = ?", 3)).toEqual([
       { run_id: "run-1" },

@@ -24,6 +24,19 @@ const SCORE_CONFLICT = `ON CONFLICT(user_id) DO UPDATE SET
 
 const SCORE_UPSERT = `INSERT INTO game_scores ${SCORE_COLUMNS} VALUES (${SCORE_VALUES}) ${SCORE_CONFLICT}`;
 
+// A run can submit progress after each battle and again at the end. Once the
+// receipt exists, keep improving the run's records without counting the run,
+// its wins or its damage twice.
+const SCORE_PROGRESS = `UPDATE game_scores SET
+    username = ?, display_name = ?,
+    best_score = MAX(best_score, ?),
+    max_stage = MAX(max_stage, ?),
+    best_turns = MIN(best_turns, ?),
+    endless_best_score = MAX(COALESCE(endless_best_score, 0), ?),
+    endless_best_wave = MAX(COALESCE(endless_best_wave, 0), ?),
+    updated_at = CURRENT_TIMESTAMP
+    WHERE user_id = ?`;
+
 // Duplicate protection: the score UPSERT is gated on the run receipt not existing yet.
 // The receipt itself is inserted in the same batch right after, so a retried run_id
 // neither bumps counters nor leaves a receipt without a score (and vice versa).
@@ -82,18 +95,25 @@ export async function submitGameRun(env: Env, args: SubmitGameRunArgs): Promise<
   const runId = String(args.runId ?? "").trim().slice(0, 64);
 
   const params = [userId, cleanUser, cleanName, sScore, sStage, winInc, winTurns, damage, eScore, eWave];
-  const statements = [
-    runId
-      ? stmt(env, SCORE_UPSERT_ONCE, ...params, userId, runId)
-      : stmt(env, SCORE_UPSERT, ...params),
-  ];
-  if (runId) {
-    statements.push(stmt(env, "INSERT OR IGNORE INTO game_run_receipts (user_id, run_id) VALUES (?, ?)", userId, runId));
-  }
-  try {
-    await batch(env, statements);
-  } catch (e) {
-    console.error("submitGameRun:", e);
+  const existingReceipt = runId
+    ? await first(env, "SELECT 1 FROM game_run_receipts WHERE user_id = ? AND run_id = ?", userId, runId)
+    : null;
+  if (runId && existingReceipt) {
+    await run(env, SCORE_PROGRESS, cleanUser, cleanName, sScore, sStage, winTurns, eScore, eWave, userId);
+  } else {
+    const statements = [
+      runId
+        ? stmt(env, SCORE_UPSERT_ONCE, ...params, userId, runId)
+        : stmt(env, SCORE_UPSERT, ...params),
+    ];
+    if (runId) {
+      statements.push(stmt(env, "INSERT OR IGNORE INTO game_run_receipts (user_id, run_id) VALUES (?, ?)", userId, runId));
+    }
+    try {
+      await batch(env, statements);
+    } catch (e) {
+      console.error("submitGameRun:", e);
+    }
   }
 
   return (

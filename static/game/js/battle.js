@@ -3280,7 +3280,8 @@ function checkBattleOutcome(victoryDelayMs = VIS(700)) {
       // Финальный клир отправляем одним запросом: и победа над боссом, и награда за забег.
       setTimeout(() => finishRun(true), victoryDelayMs);
     } else {
-      submitScoreToServer(false, Math.max(1, progressStage), true, b.isCreep ? "creep" : "boss");
+      // Score is submitted once, at the end of the run. Submitting here used to
+      // create a run receipt and block the final (higher) score for the same run.
       setTimeout(() => openRewardScreen(b, earned, b.isElite ? { minRarity: "rare" } : {}), victoryDelayMs);
     }
     return true;

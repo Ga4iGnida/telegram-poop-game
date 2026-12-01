@@ -104,7 +104,8 @@ $("btn-tut-skip").onclick = () => {
 $("btn-leaderboard").onclick = async () => {
   window.GameSFX.click();
   try {
-    const r = await fetchWithTimeout("/api/game/leaderboard", {}, 8000);
+    const q = TOKEN ? `?token=${encodeURIComponent(TOKEN)}&t=${Date.now()}` : `?t=${Date.now()}`;
+    const r = await fetchWithTimeout(`/api/game/leaderboard${q}`, { cache: "no-store" }, 8000);
     const d = await r.json();
     if (d.ok) {
       LEADERBOARD = d.leaderboard;
@@ -112,6 +113,7 @@ $("btn-leaderboard").onclick = async () => {
       if (d.raid) RAID_STATE = d.raid;
       if (d.raid_leaderboard) RAID_LEADERBOARD = d.raid_leaderboard;
       if (d.total_players) TOTAL_PLAYERS = d.total_players;
+      PLAYER_RANK = d.player_rank || null;
       renderRaidMenuBanner();
     }
   } catch (_) {}
