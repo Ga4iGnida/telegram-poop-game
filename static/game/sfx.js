@@ -62,6 +62,22 @@ window.GameSFX = (() => {
     return buf;
   }
 
+  let duckFactor = 1;
+  let duckTimer = null;
+  const lastSfxAt = {};
+  function canPlaySfx(tag, minCooldownMs = 45) {
+    const now = Date.now();
+    if (lastSfxAt[tag] && now - lastSfxAt[tag] < minCooldownMs) return false;
+    lastSfxAt[tag] = now;
+    return true;
+  }
+  function duckMusic(ms = 2200) {
+    duckFactor = 0.5;
+    syncBusGains();
+    if (duckTimer) clearTimeout(duckTimer);
+    duckTimer = setTimeout(() => { duckFactor = 1; syncBusGains(); }, ms);
+  }
+
   function syncBusGains() {
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -70,7 +86,7 @@ window.GameSFX = (() => {
       sfxGainNode.gain.setTargetAtTime(active ? sfxVolume : 0, now, 0.015);
     }
     if (musicGainNode) {
-      musicGainNode.gain.setTargetAtTime(active ? musicVolume * 0.24 : 0, now, 0.04);
+      musicGainNode.gain.setTargetAtTime(active ? musicVolume * 0.24 * duckFactor : 0, now, 0.04);
     }
     if (musicFilterNode) {
       const cutoff = moodCfg().cutoff;
@@ -261,6 +277,8 @@ window.GameSFX = (() => {
     story:   { bpm: 84,  bars: CHORDS_STORY,   lead: LEAD_STORY,   wave: "triangle", cutoff: 1650, leadPeak: 0.1,  arpPeak: 0.07, leadDur: 1.5 },
     battle:  { bpm: 114, bars: CHORD_BARS,     lead: LEAD_A,       wave: "square",   cutoff: 2600, leadPeak: 0.15, arpPeak: 0.11, leadDur: 1.15, drums: true },
     boss:    { bpm: 124, bars: CHORD_BARS,     lead: LEAD_BOSS,    wave: "sawtooth", cutoff: 3100, leadPeak: 0.15, arpPeak: 0.11, leadDur: 1.15, drums: true, extraKick: true },
+    act2:    { bpm: 122, bars: CHORD_BARS,     lead: LEAD_BOSS,    wave: "square",   cutoff: 3000, leadPeak: 0.15, arpPeak: 0.11, leadDur: 1.1,  drums: true },
+    phase2:  { bpm: 138, bars: CHORDS_RAID,    lead: LEAD_BOSS,    wave: "sawtooth", cutoff: 3600, leadPeak: 0.16, arpPeak: 0.12, leadDur: 1.0,  drums: true, extraKick: true },
     endless: { bpm: 136, bars: CHORD_BARS,     lead: LEAD_BOSS,    wave: "sawtooth", cutoff: 3400, leadPeak: 0.15, arpPeak: 0.12, leadDur: 1,    drums: true, extraKick: true },
     raid:    { bpm: 118, bars: CHORDS_RAID,    lead: LEAD_BOSS,    wave: "sawtooth", cutoff: 2900, leadPeak: 0.14, arpPeak: 0.11, leadDur: 1.1,  drums: true },
     archive: { bpm: 76,  bars: CHORDS_ARCHIVE, lead: LEAD_DEFEAT,  wave: "triangle", cutoff: 1450, leadPeak: 0.1,  arpPeak: 0.07, leadDur: 1.6 },
@@ -480,17 +498,11 @@ window.GameSFX = (() => {
       sfxTone(0, 320, 0.055, "triangle", 0.045, 200);
     },
     deal() {
+      if (!canPlaySfx("deal")) return;
       [0, 0.05, 0.1, 0.15].forEach((d, idx) => {
         sfxNoise(d, 0.035, 0.028, 2000 + idx * 350, "bandpass");
         sfxTone(d, 380 + idx * 65, 0.035, "sine", 0.025);
       });
-    },
-    hit() {
-      hitCombo = (hitCombo + 1) % 3;
-      const base = [195, 225, 175][hitCombo];
-      sfxNoise(0, 0.07, 0.075, 1200, "lowpass");
-      sfxTone(0, jitter(base, 0.07), 0.13, "sawtooth", 0.085, 58);
-      sfxTone(0.02, jitter(base * 1.6, 0.06), 0.07, "square", 0.04, 95);
     },
     heavyHit() {
       sfxNoise(0, 0.14, 0.11, 950, "lowpass");
@@ -535,12 +547,14 @@ window.GameSFX = (() => {
       });
     },
     allyUlt() {
+      duckMusic(1800);
       [330, 440, 554, 659, 880].forEach((f, i) => {
         sfxTone(i * 0.055, f, 0.18, "sawtooth", 0.06);
       });
       sfxNoise(0.12, 0.18, 0.08, 1800, "bandpass");
     },
     ult() {
+      duckMusic(2400);
       sfxTone(0, 180, 0.16, "sawtooth", 0.07, 680);
       sfxNoise(0.14, 0.28, 0.13, 1400, "lowpass");
       sfxTone(0.14, 115, 0.34, "sawtooth", 0.13, 36);
@@ -612,6 +626,42 @@ window.GameSFX = (() => {
     toast() {
       sfxTone(0, 660, 0.05, "triangle", 0.045, 880);
       sfxTone(0.05, 990, 0.07, "triangle", 0.04);
+    },
+    frost() {
+      if (!canPlaySfx("frost")) return;
+      sfxNoise(0, 0.11, 0.045, 4200, "highpass");
+      sfxTone(0, 1320, 0.12, "sine", 0.05, 990);
+      sfxTone(0.05, 1760, 0.1, "triangle", 0.035);
+    },
+    lightning() {
+      if (!canPlaySfx("lightning")) return;
+      sfxNoise(0, 0.08, 0.09, 2600, "bandpass");
+      sfxTone(0, 920, 0.06, "sawtooth", 0.07, 190);
+      sfxTone(0.04, 1280, 0.08, "square", 0.045, 320);
+    },
+    fine() {
+      if (!canPlaySfx("fine")) return;
+      sfxTone(0, 880, 0.06, "square", 0.05);
+      sfxTone(0.06, 1318, 0.12, "triangle", 0.055);
+    },
+    evade() {
+      if (!canPlaySfx("evade")) return;
+      sfxNoise(0, 0.09, 0.045, 1800, "bandpass");
+      sfxTone(0, 520, 0.08, "sine", 0.04, 920);
+    },
+    shieldBreak() {
+      if (!canPlaySfx("shieldBreak")) return;
+      sfxNoise(0, 0.12, 0.08, 2200, "highpass");
+      sfxTone(0, 480, 0.1, "sawtooth", 0.07, 140);
+      sfxTone(0.04, 340, 0.12, "square", 0.05, 90);
+    },
+    hit() {
+      if (!canPlaySfx("hit")) return;
+      hitCombo = (hitCombo + 1) % 3;
+      const base = [195, 225, 175][hitCombo];
+      sfxNoise(0, 0.07, 0.075, 1200, "lowpass");
+      sfxTone(0, jitter(base, 0.07), 0.13, "sawtooth", 0.085, 58);
+      sfxTone(0.02, jitter(base * 1.6, 0.06), 0.07, "square", 0.04, 95);
     },
   };
 })();

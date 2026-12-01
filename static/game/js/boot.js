@@ -220,15 +220,22 @@ $("btn-end-to-top").onclick = () => {
   showScreen("leaderboard");
 };
 $("btn-share-score").onclick = () => {
+  const heroObj = (CONFIG && CONFIG.heroes && state && CONFIG.heroes[state.heroId || "tanya"]) || (CONFIG && CONFIG.hero) || { name: "Таня" };
+  const hmTier = (window.HARDMODE_TIER || 0);
+  const hmTxt = hmTier > 0 ? ` · Хардмод +${hmTier}` : "";
   const modeName = (state && state.mode === "raid")
     ? `Рейд: ${(state.boss && state.boss.name) || (RAID_STATE && RAID_STATE.boss_name) || "Ивент"}`
     : (state && state.mode === "endless")
-      ? `Бесконечный режим (волна ${state.endlessWave || 1})`
-      : "Сюжетный режим";
+      ? `Бесконечность (волна ${state.endlessWave || 1})`
+      : `Сюжет · Этап ${(state ? state.stageIndex + 1 : 1)}/12${hmTxt}`;
   const valTxt = (state && state.mode === "raid" && state.raid)
     ? `${(state.raid.runDamage || 0).toLocaleString("ru-RU")} урона`
     : `${state ? state.score : 0} очков`;
-  const shareText = `Таня vs Бывшие · ${modeName}: ${valTxt}! Попробуй побить мой рекорд:`;
+  const deckNames = (state && Array.isArray(state.deck))
+    ? [...new Set(state.deck)].slice(0, 4).map((cid) => (CONFIG && CONFIG.cards && CONFIG.cards[cid] && CONFIG.cards[cid].name) || cid).join(", ")
+    : "";
+  const deckLine = deckNames ? `\nКолода: ${deckNames}…` : "";
+  const shareText = `🏆 Таня vs Бывшие (${heroObj.name})\n${modeName}: ${valTxt}!${deckLine}\nПопробуй побить мой рекорд:`;
   const shareUrl = `https://t.me/share/url?url=${encodeURIComponent("https://t.me/Ga4iGnida_bot")}&text=${encodeURIComponent(shareText)}`;
   if (window.Telegram && window.Telegram.WebApp && typeof window.Telegram.WebApp.openTelegramLink === "function") {
     window.Telegram.WebApp.openTelegramLink(shareUrl);

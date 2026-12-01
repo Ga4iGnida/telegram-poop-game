@@ -59,6 +59,7 @@ const DEFAULT_UI_PREFS = {
   flashesDisabled: false,
   animationsDisabled: false,
   screenShake: true,
+  crtEnabled: true,
 };
 let uiPrefs = { ...DEFAULT_UI_PREFS };
 
@@ -78,6 +79,7 @@ function loadUiPrefs() {
     if (typeof p.flashesDisabled === "boolean") uiPrefs.flashesDisabled = p.flashesDisabled;
     if (typeof p.animationsDisabled === "boolean") uiPrefs.animationsDisabled = p.animationsDisabled;
     if (typeof p.screenShake === "boolean") uiPrefs.screenShake = p.screenShake;
+    if (typeof p.crtEnabled === "boolean") uiPrefs.crtEnabled = p.crtEnabled;
   } catch (_) {}
 }
 
@@ -236,6 +238,13 @@ function syncSettingsUI() {
   if ($("val-shake-mode")) $("val-shake-mode").textContent = uiPrefs.screenShake ? "Включена" : "Отключена";
   markSegBtn($("btn-shake-on"), !!uiPrefs.screenShake);
   markSegBtn($("btn-shake-off"), !uiPrefs.screenShake);
+
+  if ($("val-crt-mode")) $("val-crt-mode").textContent = uiPrefs.crtEnabled ? "Включены" : "Отключены";
+  markSegBtn($("btn-crt-on"), !!uiPrefs.crtEnabled);
+  markSegBtn($("btn-crt-off"), !uiPrefs.crtEnabled);
+  if (typeof document !== "undefined" && document.body) {
+    document.body.classList.toggle("no-crt", !uiPrefs.crtEnabled);
+  }
 }
 
 function syncScreenInfo() {

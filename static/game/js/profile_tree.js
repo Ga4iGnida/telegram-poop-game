@@ -288,6 +288,9 @@ function renderProfileTree(body, p, t, mc) {
         <button id="btn-tree-reset" class="btn-small btn-danger-sm">${resetTxt}</button>
       </div>
     </div>
+    <div class="tree-search-row">
+      <input id="tree-search-input" class="db-preset-input" type="text" placeholder="Поиск узлов: яд / крит / броня / суммон…" />
+    </div>
     <div id="tree-viewport" class="tree-viewport">
       <div id="tree-canvas" class="tree-canvas">
         <svg id="tree-edges-svg" class="tree-edges-svg" viewBox="-650 -560 1300 1120"></svg>
@@ -323,6 +326,7 @@ function renderProfileTree(body, p, t, mc) {
     el.style.left = `${n.x + 650}px`;
     el.style.top = `${n.y + 560}px`;
     el.title = n.name;
+    el.dataset.search = `${n.name || ""} ${n.desc || ""} ${Object.keys(n.stats || {}).join(" ")}`.toLowerCase();
     el.innerHTML = n.icon ? `<img class="px-ico-sm" src="${escHtml(n.icon)}" alt="" />` : (n.tier === "keystone" ? "K" : n.tier === "notable" ? "N" : n.tier === "origin" ? "S" : "+");
     el.onclick = (e) => {
       e.stopPropagation();
@@ -356,6 +360,43 @@ function renderProfileTree(body, p, t, mc) {
   };
   vp.onpointerup = () => { treePan.dragging = false; };
   vp.onpointerleave = () => { treePan.dragging = false; };
+  vp.onwheel = (e) => {
+    e.preventDefault();
+    const step = e.deltaY < 0 ? 0.1 : -0.1;
+    treePan.zoom = Math.max(0.35, Math.min(1.4, +(treePan.zoom + step).toFixed(2)));
+    applyTransform();
+  };
+  let pinchDist = 0;
+  vp.addEventListener("touchstart", (e) => {
+    if (e.touches && e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchDist = Math.hypot(dx, dy);
+      treePan.dragging = false;
+    }
+  }, { passive: true });
+  vp.addEventListener("touchmove", (e) => {
+    if (e.touches && e.touches.length === 2 && pinchDist > 0) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const d = Math.hypot(dx, dy);
+      const ratio = d / pinchDist;
+      pinchDist = d;
+      treePan.zoom = Math.max(0.35, Math.min(1.4, +(treePan.zoom * ratio).toFixed(2)));
+      applyTransform();
+    }
+  }, { passive: true });
+
+  const searchInp = $("tree-search-input");
+  if (searchInp) {
+    searchInp.oninput = () => {
+      const q = searchInp.value.trim().toLowerCase();
+      layer.querySelectorAll(".tree-node").forEach((nodeEl) => {
+        const match = q && (nodeEl.dataset.search || "").includes(q);
+        nodeEl.classList.toggle("is-search-match", Boolean(match));
+      });
+    };
+  }
 
   $("btn-tree-zin").onclick = () => { treePan.zoom = Math.min(1.4, +(treePan.zoom + 0.15).toFixed(2)); applyTransform(); };
   $("btn-tree-zout").onclick = () => { treePan.zoom = Math.max(0.35, +(treePan.zoom - 0.15).toFixed(2)); applyTransform(); };

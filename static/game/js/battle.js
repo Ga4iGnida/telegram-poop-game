@@ -32,7 +32,10 @@ function applyFrost(target, turns) {
   let t = Math.round(Number(turns));
   // хардмод: ДоТы на враге держатся на 1 ход меньше (мод ступени 8)
   if (state && target === state.boss && getBossMechVal(target, "hm_dot_shrug")) t = Math.max(0, t - 1);
-  if (t > 0) target.frostTurns = Math.max(target.frostTurns || 0, t);
+  if (t > 0) {
+    target.frostTurns = Math.max(target.frostTurns || 0, t);
+    sfx("frost");
+  }
 }
 
 function cardStunChance(base) {
@@ -713,6 +716,7 @@ function maybeTriggerPhase2(b) {
   if (Array.isArray(p2.summons)) p2.summons.forEach((s) => spawnEnemySummon(s));
 
   sfx("bossBuff");
+  sfx("setMusicMood", "phase2");
   playAnimeFX("boss_charge", "boss-float-layer", { label: `ФАЗА 2: ${p2.title || "ЯРОСТЬ"}!`, color: "#ff4733" });
   flashScreenOverlay("anime-speedlines", 620);
   flashScreenOverlay("anime-impact-flash", 240);
@@ -1096,6 +1100,7 @@ function dealDamageToHero(rawDmg, { pierceHalf = false, pierce = false } = {}) {
 
   // Уклонение (карта «Уволиться по-тихому»)
   if (h.evadeTurns > 0 && dmg > 0 && Math.random() < 0.70) {
+    sfx("evade");
     spawnFloat("hero-float-layer", "УКЛОН!", "shield");
     playAnimeFX("parry", "hero-float-layer", { label: "70% УКЛОН!", color: "#7cc9ff" });
     logMsg(`${b.name} промахнулся — уклонение!`);
@@ -1104,6 +1109,7 @@ function dealDamageToHero(rawDmg, { pierceHalf = false, pierce = false } = {}) {
 
   // Пассивное уклонение Жени («Плюшевый капюшон»)
   if (dmg > 0 && T("evade_chance") > 0 && Math.random() < T("evade_chance")) {
+    sfx("evade");
     spawnFloat("hero-float-layer", "УКЛОН!", "shield");
     logMsg(`${b.name} промахнулся — уклонение!`);
     return 0;
@@ -2784,6 +2790,7 @@ async function endTurn() {
           break;
         case "buff_atk":
           sfx("bossBuff");
+  sfx("setMusicMood", "phase2");
           playAnimeFX("boss_charge", "boss-float-layer", { label: `+${m.atk_up} АТК!`, color: "#ff4733" });
           dealDamageToHero(m.dmg);
           addBossAtk(b, m.atk_up);
@@ -2800,6 +2807,7 @@ async function endTurn() {
           break;
         case "drain":
           sfx("bossBuff");
+  sfx("setMusicMood", "phase2");
           playAnimeFX("boss_charge", "boss-float-layer", { label: "ВАМПИРИЗМ!", color: "#6ae08c" });
           dealDamageToHero(m.dmg);
           b.hp = Math.min(b.max_hp, b.hp + m.heal);
@@ -3795,7 +3803,7 @@ function renderBattle() {
   }
   if (b.poison > 0) bSt.push(`<span class="status-chip">${ico("poison", "px-ico-sm")} Яд: ${b.poison}</span>`);
   if (b.burn > 0) bSt.push(`<span class="status-chip">${ico("rage", "px-ico-sm")} Ожог: ${b.burn} (${b.burnTurns || 0} х.)</span>`);
-  if (b.frostTurns > 0) bSt.push(`<span class="status-chip">Мороз (${b.frostTurns} х.)</span>`);
+  if (b.frostTurns > 0) bSt.push(`<span class="status-chip">${ico("shield", "px-ico-sm")} Мороз (${b.frostTurns} х.)</span>`);
   if (Array.isArray(b.mechanics) && b.mechanics.length) {
     b.mechanics.forEach((mc) => {
       bSt.push(`<span class="status-chip">${ico("rage", "px-ico-sm")} ${escHtml(mc.label)}</span>`);
@@ -3806,7 +3814,7 @@ function renderBattle() {
   if (b.antistun && b.stunImmuneTurns > 0) bSt.push(`<span class="status-chip">${ico("shield", "px-ico-sm")} Анти-стан</span>`);
   if (b.weakTurns > 0) bSt.push(`<span class="status-chip">${ico("shield", "px-ico-sm")} -35% АТК (${b.weakTurns})</span>`);
   if (b.vulnTurns > 0) bSt.push(`<span class="status-chip">${ico("poop", "px-ico-sm")} Уязвимость (${b.vulnTurns})</span>`);
-  if (b.evadeTurns > 0) bSt.push(`<span class="status-chip">Уклонение (${b.evadeTurns})</span>`);
+  if (b.evadeTurns > 0) bSt.push(`<span class="status-chip">${ico("energy", "px-ico-sm")} Уклонение (${b.evadeTurns})</span>`);
   if (b.reflectTurns > 0) bSt.push(`<span class="status-chip">${ico("shield", "px-ico-sm")} Шипы ${b.phase2Cfg && b.phase2Cfg.reflect ? b.phase2Cfg.reflect : 3}</span>`);
   if (b.atkBonus !== 0) bSt.push(`<span class="status-chip">${ico("sword", "px-ico-sm")} АТК ${b.atkBonus > 0 ? "+" : ""}${b.atkBonus}</span>`);
   if (b.stunned) bSt.push(`<span class="status-chip">${ico("rage", "px-ico-sm")} ОГЛУШЁН</span>`);
@@ -3918,10 +3926,10 @@ function renderBattle() {
   if (h.reflectTurns > 0) hSt.push(`${ico("shield", "px-ico-sm")} Отражение (${h.reflectTurns})`);
   if (h.poison > 0) hSt.push(`${ico("poison", "px-ico-sm")} Яд ${h.poison}`);
   if (h.burn > 0) hSt.push(`${ico("rage", "px-ico-sm")} Ожог -${h.burn} (${h.burnTurns || 0} х.)`);
-  if (h.frostTurns > 0) hSt.push(`Мороз -50% хил (${h.frostTurns} х.)`);
-  if (h.depressionTurns > 0) hSt.push(`Депрессия -25% (${h.depressionTurns})`);
-  if (h.vulnerableTurns > 0) hSt.push(`Слухи (${h.vulnerableTurns})`);
-  if (h.healCut) hSt.push(`Чипсы (-50% хил)`);
+  if (h.frostTurns > 0) hSt.push(`${ico("shield", "px-ico-sm")} Мороз -50% хил (${h.frostTurns} х.)`);
+  if (h.depressionTurns > 0) hSt.push(`${ico("poop", "px-ico-sm")} Депрессия -25% (${h.depressionTurns})`);
+  if (h.vulnerableTurns > 0) hSt.push(`${ico("poop", "px-ico-sm")} Слухи (${h.vulnerableTurns})`);
+  if (h.healCut) hSt.push(`${ico("poison", "px-ico-sm")} Чипсы (-50% хил)`);
   if (h.cardTax > 0) hSt.push(`${ico("energy", "px-ico-sm")} Налог +1 ОД`);
   $("hero-statuses").innerHTML = hSt.map((s) => `<span class="status-chip">${s}</span>`).join("");
   syncTeamGuardIndicator();
@@ -4185,3 +4193,67 @@ if ($("db-preset-name")) $("db-preset-name").onkeydown = (e) => {
   }
 };
 if ($("btn-hand-sort")) $("btn-hand-sort").onclick = cycleHandSort;
+
+if ($("btn-crt-on")) $("btn-crt-on").onclick = () => { setUiPref("crtEnabled", true); sfx("click"); };
+if ($("btn-crt-off")) $("btn-crt-off").onclick = () => { setUiPref("crtEnabled", false); sfx("click"); };
+
+function renderPileGroup(title, ids) {
+  const counts = {};
+  (ids || []).forEach((cid) => { counts[cid] = (counts[cid] || 0) + 1; });
+  const entries = Object.entries(counts);
+  if (!entries.length) return `<div class="dossier-item"><strong>${title} (0)</strong><div class="muted">Пусто</div></div>`;
+  const rows = entries.map(([cid, n]) => {
+    const c = (typeof getCardView === "function" && getCardView(cid)) || { name: cid, cost: 0, short_desc: "" };
+    return `<div class="muted">${escHtml(c.displayName || c.name)} ×${n} (${c.cost} ОД) — ${escHtml(c.short_desc || "")}</div>`;
+  }).join("");
+  return `<div class="dossier-item"><strong>${title} (${ids.length})</strong>${rows}</div>`;
+}
+
+function openBattlePilesModal() {
+  if (!state) return;
+  const modal = $("modal-battle-piles");
+  const body = $("battle-piles-body");
+  if (!modal || !body) return;
+  body.innerHTML = renderPileGroup("В КОЛОДЕ", state.drawPile) + renderPileGroup("В СБРОСЕ", state.discardPile);
+  modal.classList.remove("hidden");
+  sfx("click");
+}
+
+if ($("deck-counts")) $("deck-counts").onclick = openBattlePilesModal;
+if ($("btn-close-battle-piles")) $("btn-close-battle-piles").onclick = () => {
+  if ($("modal-battle-piles")) $("modal-battle-piles").classList.add("hidden");
+  sfx("click");
+};
+
+if (typeof document !== "undefined") {
+  document.addEventListener("keydown", (e) => {
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : "";
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    if (e.key === "Escape") {
+      document.querySelectorAll(".modal:not(.hidden)").forEach((m) => m.classList.add("hidden"));
+      return;
+    }
+    const battleEl = $("screen-battle");
+    if (!battleEl || !battleEl.classList.contains("active") || !state || state.busy) return;
+    if (e.key >= "1" && e.key <= "6") {
+      const idx = Number(e.key) - 1;
+      if (state.hand && idx < state.hand.length) {
+        e.preventDefault();
+        if (selectedHandIdx === idx) playHandCard(idx);
+        else {
+          selectedHandIdx = idx;
+          const cid = state.hand[idx];
+          const card = getCardView(cid);
+          renderCardPreview(card, getCardCost(card), idx === state.lockedCardIdx, (state.cardCooldowns && state.cardCooldowns[cid]) || 0);
+          renderBattle();
+        }
+      }
+    } else if (e.code === "Space" || e.key === "Enter") {
+      const endBtn = $("btn-end-turn");
+      if (endBtn && !endBtn.disabled) { e.preventDefault(); endBtn.click(); }
+    } else if (e.key === "u" || e.key === "U" || e.key === "г" || e.key === "Г") {
+      const ultBtn = $("btn-ult");
+      if (ultBtn && !ultBtn.disabled) { e.preventDefault(); ultBtn.click(); }
+    }
+  });
+}

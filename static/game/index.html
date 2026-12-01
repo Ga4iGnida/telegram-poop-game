@@ -455,7 +455,7 @@
         <div class="battle-footer">
           <div class="deck-pill">
             <img class="deck-back-mini" src="/game/assets/card_back.jpg" alt="Колода" />
-            <span id="deck-counts" class="deck-counts">Колода: 10 | Сброс: 0</span>
+            <span id="deck-counts" class="deck-counts" title="Нажми, чтобы посмотреть колоду и сброс">Колода: 10 | Сброс: 0</span>
           </div>
           <button id="btn-hand-sort" class="btn-small btn-sort" title="Сортировка карт в руке">Сорт: Порядок</button>
           <button id="btn-end-turn" class="btn-end-turn"><span class="btn-ico"><img src="/game/assets/icons/icon_next.png" class="px-ico-md" alt="" /></span><span>КОНЕЦ ХОДА</span></button>
@@ -663,6 +663,18 @@
 
               <div class="setting-row">
                 <div class="setting-label">
+                  <span id="lbl-crt-mode">CRT-сканлайны</span>
+                  <strong id="val-crt-mode">Включены</strong>
+                </div>
+                <div class="seg-group" role="group" aria-labelledby="lbl-crt-mode">
+                  <button id="btn-crt-on" class="seg-btn active" type="button" aria-pressed="true">ВКЛ</button>
+                  <button id="btn-crt-off" class="seg-btn" type="button" aria-pressed="false">ВЫКЛ</button>
+                </div>
+                <div class="muted settings-hint">Отключает мерцающие VHS-линии поверх экрана (удобно на OLED).</div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-label">
                   <span id="lbl-anim-mode">Анимации</span>
                   <strong id="val-anim-mode">Включены</strong>
                 </div>
@@ -714,6 +726,16 @@
     </div>
 
     <!-- STORY CUTSCENE MODAL -->
+    <div id="modal-battle-piles" class="modal hidden">
+      <div class="modal-box">
+        <div class="modal-head">
+          <h3>КОЛОДА И СБРОС</h3>
+          <button id="btn-close-battle-piles" class="btn-small" type="button">✕</button>
+        </div>
+        <div id="battle-piles-body" class="dossier-list" style="max-height:60vh;overflow:auto;"></div>
+      </div>
+    </div>
+
     <div id="modal-story" class="modal modal-story hidden">
       <div class="modal-box story-box">
         <div class="modal-head">

@@ -6071,3 +6071,9 @@ html.no-shake .secret-ult-overlay {
 .dq-row.is-ready { border-color: #6ae08c; }
 .dq-row.is-claimed { opacity: 0.55; }
 .case-open-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+body.no-crt #crt-overlay, body.no-crt::after { display: none !important; }
+.deck-counts { cursor: pointer; text-decoration: underline dotted; }
+.tree-node, .asc-node { position: relative; }
+.tree-node::after, .asc-node::after { content: ""; position: absolute; inset: -7px; min-width: 40px; min-height: 40px; }
+.tree-node.is-search-match { outline: 2px solid #ffd54f; box-shadow: 0 0 10px #ffd54f; z-index: 4; }
+.tree-search-row { margin: 6px 0; }

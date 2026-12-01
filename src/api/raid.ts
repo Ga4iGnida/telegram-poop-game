@@ -1,4 +1,5 @@
 ﻿import type { Env } from "../env";
+import { first, jparse, run } from "../db/client";
 import { getRaidEvent, getRaidLeaderboard, getRaidParticipant, syncRaidDamage, saveRaidProgressState, getRaidSoloRun, startRaidSoloRun, saveRaidSoloProgress, finishRaidSoloRun } from "../db/raid";
 import { getOrCreateMetaProfile, awardRunRewards, awardAllyXp } from "../db/meta";
 import { baseGameConfig } from "../game/config";
@@ -169,7 +170,7 @@ export async function handleRaidHit(req: Request, env: Env): Promise<Response> {
   const dmg = safeInt(data.dmg, 0, 99999, 0);
   if (dmg <= 0) return json({ ok: true, seq: HIT_SEQ });
   HIT_SEQ += 1;
-  HIT_FEED.push({
+  const entry = {
     seq: HIT_SEQ,
     user_id: user.uid,
     display_name: user.displayName.slice(0, 32),
@@ -179,9 +180,18 @@ export async function handleRaidHit(req: Request, env: Env): Promise<Response> {
     is_ult: Boolean(data.is_ult),
     card_name: String(data.card_name || "").slice(0, 32),
     ts: Date.now() / 1000,
-  });
-  // shortcut: hit feed is per-isolate, so players on different isolates may not see every hit.
+  };
+  HIT_FEED.push(entry);
   while (HIT_FEED.length > 80) HIT_FEED.shift();
+  try {
+    await run(
+      env,
+      "INSERT INTO settings (key, value) VALUES ('raid_hit_feed', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      JSON.stringify(HIT_FEED.slice(-10)),
+    );
+  } catch {
+    // Non-fatal: in-memory feed still works if settings table write is skipped.
+  }
   return json({ ok: true, seq: HIT_SEQ });
 }
 
@@ -192,6 +202,18 @@ export async function handleRaidFeed(req: Request, env: Env): Promise<Response> 
   const user = await gameUser(env, extractToken(req, url));
   let since = Number(url.searchParams.get("since") || 0);
   if (!Number.isFinite(since)) since = 0;
+  if (!HIT_FEED.length) {
+    try {
+      const row = await first<{ value: string }>(env, "SELECT value FROM settings WHERE key = 'raid_hit_feed'");
+      const saved = jparse<Array<Record<string, any>>>(row?.value, []);
+      if (Array.isArray(saved) && saved.length) {
+        HIT_FEED.push(...saved);
+        HIT_SEQ = Math.max(HIT_SEQ, ...saved.map((h) => Number(h.seq || 0)));
+      }
+    } catch {
+      // ignore cold-start hydration error
+    }
+  }
   const now = Date.now() / 1000;
   const hits = HIT_FEED
     .filter((h) => h.seq > since && h.user_id !== (user?.uid || 0) && now - h.ts <= 35)

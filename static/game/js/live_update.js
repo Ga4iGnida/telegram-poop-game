@@ -34,9 +34,6 @@
     }
     if (version === loadedVersion || !safeToApply()) return;
 
-    // Solo raid has no resume path yet; never interrupt it.
-    if (typeof state !== "undefined" && state && state.mode === "raid" && state.raid && state.raid.isSolo) return;
-
     applying = true;
     try {
       if (typeof saveRunProgress === "function") saveRunProgress();
