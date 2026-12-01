@@ -774,12 +774,15 @@ function renderDeckBuilder() {
   allCards.forEach((c) => {
     const owned = isCardOwned(c.id);
     const isLeg = c.rarity === "legendary";
+    const rarityCls = `rarity-${c.rarity || "common"}`;
+    const cardLvl = getCardLevel(c.id);
+    const maxLvlCls = cardLvl >= 10 ? "lvl-max" : "";
     const pickedCount = isLeg
       ? ((workingDeck.legendary === c.id || workingDeck.extraLegendary === c.id) ? 1 : 0)
       : workingDeck.cards.filter((id) => id === c.id).length;
 
     const wrap = document.createElement("div");
-    wrap.className = `db-card ${pickedCount > 0 ? "is-picked" : ""} ${isLeg ? "is-legendary" : ""} ${owned ? "" : "is-unowned"}`;
+    wrap.className = `db-card ${rarityCls} ${maxLvlCls} ${pickedCount > 0 ? "is-picked" : ""} ${isLeg ? "is-legendary" : ""} ${owned ? "" : "is-unowned"}`;
     const badge = pickedCount > 0 ? ` [${pickedCount}]` : "";
     const tag = isLeg ? "ЛЕГЕНДА · " : "";
 

@@ -323,12 +323,12 @@ function playLiveRaiderHitAnim(hit) {
   const isKnownNoAva = !uid || !!(noAvaMap && noAvaMap[uid]);
   const fallbackLabel = `ID ${uid}`;
   const shownName = isKnownNoAva ? fallbackLabel : (hit.display_name || fallbackLabel);
-  const imgSrc = isKnownNoAva
-    ? "/game/assets/icons/icon_sword.png"
-    : `/api/game/avatar/${uid}${TOKEN ? `?token=${encodeURIComponent(TOKEN)}` : ""}`;
+  const fallbackAva = "/game/assets/icons/icon_sword.png";
+  const cachedAva = (!isKnownNoAva && TOKEN && typeof getCachedAvatarBlob === "function") ? getCachedAvatarBlob(uid) : null;
+  const imgSrc = isKnownNoAva ? fallbackAva : (typeof cachedAva === "string" ? cachedAva : fallbackAva);
   const imgCls = `live-raider-avatar${isKnownNoAva ? " is-fallback" : ""}`;
   node.innerHTML = `
-    <img class="${imgCls}" src="${imgSrc}" alt="" onerror="this.onerror=null;window.__raidNoAva=window.__raidNoAva||{};window.__raidNoAva['${uid}']=1;this.src='/game/assets/icons/icon_sword.png';this.classList.add('is-fallback');const n=this.parentElement&&this.parentElement.querySelector('.live-raider-name');if(n)n.textContent='ID ${uid}';" />
+    <img class="${imgCls}" src="${imgSrc}" ${!isKnownNoAva && TOKEN ? `data-avatar-uid="${uid}" data-avatar-fallback="${fallbackAva}" data-avatar-raid-fail="1"` : ""} alt="" />
     <div class="live-raider-slash"></div>
     <div class="live-raider-meta">
       <span class="live-raider-name">${escHtml(shownName)}</span>
@@ -336,6 +336,7 @@ function playLiveRaiderHitAnim(hit) {
     </div>
   `;
   layer.appendChild(node);
+  if (typeof hydrateAvatarBlobs === "function") hydrateAvatarBlobs(node);
   shakeBoss();
   setTimeout(() => { if (typeof node.remove === "function") node.remove(); }, VIS(1380));
 }

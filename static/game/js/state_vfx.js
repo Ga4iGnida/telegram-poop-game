@@ -33,6 +33,58 @@ function authHeaders(extra = {}) {
   return TOKEN ? { ...extra, Authorization: `Bearer ${TOKEN}` } : { ...extra };
 }
 
+const _avatarBlobCache = new Map();
+function getCachedAvatarBlob(uid) {
+  return _avatarBlobCache.get(String(uid)) || null;
+}
+
+function fetchAvatarBlobUrl(uid, fallbackUrl = "/game/assets/chars/tanya.webp") {
+  const key = String(uid || 0);
+  if (!uid || !TOKEN || typeof fetch !== "function" || typeof URL === "undefined" || !URL.createObjectURL) {
+    return Promise.resolve(fallbackUrl);
+  }
+  const existing = _avatarBlobCache.get(key);
+  if (typeof existing === "string") return Promise.resolve(existing);
+  if (existing && typeof existing.then === "function") return existing;
+  const p = fetch(`/api/game/avatar/${uid}`, { headers: authHeaders() })
+    .then((r) => (r.ok ? r.blob() : null))
+    .then((blob) => {
+      if (!blob || !blob.size) {
+        _avatarBlobCache.delete(key);
+        return fallbackUrl;
+      }
+      const objUrl = URL.createObjectURL(blob);
+      _avatarBlobCache.set(key, objUrl);
+      return objUrl;
+    })
+    .catch(() => {
+      _avatarBlobCache.delete(key);
+      return fallbackUrl;
+    });
+  _avatarBlobCache.set(key, p);
+  return p;
+}
+
+function hydrateAvatarBlobs(rootEl) {
+  if (!rootEl || typeof rootEl.querySelectorAll !== "function") return;
+  const imgs = rootEl.querySelectorAll("img[data-avatar-uid]");
+  imgs.forEach((img) => {
+    const uid = Number(img.dataset.avatarUid || 0);
+    const fallback = img.dataset.avatarFallback || img.getAttribute("src") || "/game/assets/chars/tanya.webp";
+    if (!uid || !TOKEN) return;
+    fetchAvatarBlobUrl(uid, fallback).then((url) => {
+      if (url && img.isConnected) img.src = url;
+      if (url === fallback && img.dataset.avatarRaidFail === "1") {
+        window.__raidNoAva = window.__raidNoAva || {};
+        window.__raidNoAva[uid] = 1;
+        img.classList.add("is-fallback");
+        const n = img.parentElement && img.parentElement.querySelector(".live-raider-name");
+        if (n) n.textContent = `ID ${uid}`;
+      }
+    });
+  });
+}
+
 let CONFIG = null;
 let META = null;
 let PLAYER = { user_id: 0, username: "", display_name: "Гость", authorized: false, stats: null };

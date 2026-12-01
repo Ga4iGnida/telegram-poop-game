@@ -869,12 +869,13 @@ async function openPlayerProfileModal(uid) {
     const selFrame = (cos.frames || []).find((f) => f.id === (p.selected_cosmetics && p.selected_cosmetics.frames)) || { css_class: "frame-default" };
     const selTitle = (cos.titles || []).find((x) => x.id === (p.selected_cosmetics && p.selected_cosmetics.titles)) || { name: "Новичок Дым'Ок" };
     const heroCfg = (mc.hero_roster || []).find((h) => h.id === p.active_hero) || { name: "Таня", avatar: "/game/assets/chars/tanya.webp" };
-    const avaUrl = TOKEN ? `/api/game/avatar/${p.user_id}?token=${encodeURIComponent(TOKEN)}` : heroCfg.avatar;
+    const cachedAva = (typeof getCachedAvatarBlob === "function" && TOKEN) ? getCachedAvatarBlob(p.user_id) : null;
+    const avaUrl = (typeof cachedAva === "string" ? cachedAva : heroCfg.avatar);
     const buffs = Object.entries(p.computed_stats || {}).map(([k, v]) => typeof formatStatBadge === "function" ? formatStatBadge(k, v) : `${k}: ${v}`).join("");
     body.innerHTML = `
       <div class="profile-hero-header" style="margin-bottom:10px;">
         <div class="profile-avatar-frame ${escHtml(selFrame.css_class || "frame-default")}">
-          <img src="${escHtml(avaUrl)}" onerror="this.src='${escHtml(heroCfg.avatar)}'" alt="" />
+          <img src="${escHtml(avaUrl)}" data-avatar-uid="${p.user_id}" data-avatar-fallback="${escHtml(heroCfg.avatar)}" onerror="this.src='${escHtml(heroCfg.avatar)}'" alt="" />
         </div>
         <div class="profile-head-meta">
           <div class="profile-name-row">
@@ -895,6 +896,7 @@ async function openPlayerProfileModal(uid) {
       </div>
       ${buffs ? `<div class="profile-summary-box"><strong>Бонусы дерева:</strong><div class="buff-badges-grid">${buffs}</div></div>` : ""}
     `;
+    if (typeof hydrateAvatarBlobs === "function") hydrateAvatarBlobs(body);
   } catch (_) {
     body.innerHTML = `<div class="muted">Ошибка загрузки профиля.</div>`;
   }
@@ -1064,10 +1066,27 @@ function resetForkState(stageIdx) {
   return state.fork;
 }
 
-function renderForkModal(tag, title, desc) {
+function renderForkModal(tag, title, desc, artUrl = null, mutator = null) {
   $("fork-tag").textContent = tag;
   $("fork-title").textContent = title;
-  $("fork-desc").textContent = desc;
+  const artWrap = $("fork-art-wrap");
+  const artImg = $("fork-art-img");
+  if (artWrap && artImg) {
+    if (artUrl) {
+      artImg.src = artUrl;
+      artWrap.classList.remove("hidden");
+    } else {
+      artImg.src = "";
+      artWrap.classList.add("hidden");
+    }
+  }
+  const descEl = $("fork-desc");
+  if (mutator) {
+    const iconHtml = mutator.icon ? `<img src="${escHtml(mutator.icon)}" class="px-ico-sm" alt="" /> ` : "";
+    descEl.innerHTML = `${escHtml(desc)}<div class="fork-mutator-pill">${iconHtml}<strong>${escHtml(mutator.name)}:</strong> ${escHtml(mutator.desc)}</div>`;
+  } else {
+    descEl.textContent = desc;
+  }
   $("fork-options").innerHTML = "";
   $("modal-fork").classList.remove("hidden");
   if (state && state.boss) {
@@ -1163,7 +1182,7 @@ function openStoryEvent(ev) {
   if (!ev) { finishForkNode(); return; }
   f.path = "b";
   f.ev = ev.id;
-  renderForkModal(ev.tag || "ДЫМ'ОК · ИСТОРИЯ", ev.title, ev.text);
+  renderForkModal(ev.tag || "ДЫМ'ОК · ИСТОРИЯ", ev.title, ev.text, ev.art || null);
   (ev.choices || []).forEach((ch, idx) => {
     const btn = addForkChoice(null, `ВАРИАНТ ${idx + 1}`, ch.label, ch.desc || "", () => applyForkChoice(ch));
     btn.dataset.opt = String(idx);
@@ -1311,10 +1330,13 @@ function pickEndlessOffers() {
 function openEndlessBranchScreen() {
   const e = ensureEndlessState();
   const branches = endlessCfg().branches || [];
+  const mut = (endlessCfg().mutators || []).find((m) => m.id === e.mutator) || null;
   renderForkModal(
     `КРУГ ${e.cycle} · УЗЕЛ ${e.node + 1}/5`,
     "Выбери ветку",
-    `Волна ${state.endlessWave} · Талоны смены: ${e.tokens}`
+    `Волна ${state.endlessWave} · Талоны смены: ${e.tokens}`,
+    null,
+    mut
   );
   (e.offers || []).forEach((bid) => {
     const b = branches.find((x) => x.id === bid);
@@ -1448,7 +1470,7 @@ function openEndlessEvent(force) {
   if (!ev) { e.tokens += 1; finishEndlessNode(); return; }
   e.fog = ev.id;
   saveRunProgress();
-  renderForkModal(ev.tag || "ДЫМ'ОК · ИСТОРИЯ", ev.title, ev.text);
+  renderForkModal(ev.tag || "ДЫМ'ОК · ИСТОРИЯ", ev.title, ev.text, ev.art || null);
   (ev.choices || []).forEach((ch, idx) => {
     const btn = addForkChoice(null, `ВАРИАНТ ${idx + 1}`, ch.label, ch.desc || "", () => applyEndlessChoice(ch));
     btn.dataset.opt = String(idx);

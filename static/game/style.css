@@ -62,6 +62,11 @@ input, textarea {
 }
 
 img {
+  image-rendering: auto;
+}
+
+.px-ico, .px-ico-sm, .px-ico-md, .px-ico-lg,
+.summon-portrait-img, .tree-node img, .asc-node img, .ultc-star img {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
@@ -6077,3 +6082,71 @@ body.no-crt #crt-overlay, body.no-crt::after { display: none !important; }
 .tree-node::after, .asc-node::after { content: ""; position: absolute; inset: -7px; min-width: 40px; min-height: 40px; }
 .tree-node.is-search-match { outline: 2px solid #ffd54f; box-shadow: 0 0 10px #ffd54f; z-index: 4; }
 .tree-search-row { margin: 6px 0; }
+
+/* === G1–G3: Rarity frames, Phase 2 rage, Lethal intent, Biomes, Stage progress, VFX === */
+.play-card.rarity-common { border-color: #565b6b; }
+.play-card.rarity-rare { border-color: #4da3ff; box-shadow: 4px 4px 0 #000, inset 0 0 0 1px rgba(77, 163, 255, 0.45); }
+.play-card.rarity-epic { border-color: #b967ff; box-shadow: 4px 4px 0 #000, inset 0 0 8px rgba(185, 103, 255, 0.45); }
+.play-card.rarity-legendary { border-color: #ffd24d; box-shadow: 4px 4px 0 #000, 0 0 10px rgba(255, 210, 77, 0.45); }
+.play-card.lvl-max { box-shadow: 4px 4px 0 #000, 0 0 12px rgba(255, 210, 77, 0.65); }
+.play-card.holo-shimmer { overflow: hidden; }
+.play-card.holo-shimmer::after {
+  content: ""; position: absolute; inset: -40%;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 224, 102, 0.28) 50%, transparent 65%);
+  transform: translateX(-100%); animation: holo-sweep 3.2s ease-in-out infinite; pointer-events: none; z-index: 4;
+}
+@keyframes holo-sweep { 0%, 40% { transform: translateX(-100%); } 65%, 100% { transform: translateX(100%); } }
+
+.db-card.rarity-common { border-color: #565b6b; }
+.db-card.rarity-rare { border-color: #4da3ff; box-shadow: inset 0 0 0 1px rgba(77, 163, 255, 0.35); }
+.db-card.rarity-epic { border-color: #b967ff; box-shadow: inset 0 0 8px rgba(185, 103, 255, 0.35); }
+.db-card.rarity-legendary { border-color: #ffd24d; box-shadow: 0 0 10px rgba(255, 210, 77, 0.35); }
+.db-card.lvl-max { box-shadow: 0 0 10px rgba(255, 210, 77, 0.55); }
+
+#boss-avatar.boss-phase2-rage {
+  border-color: #ff2e4c !important;
+  box-shadow: 0 0 0 2px #ff2e4c, 0 0 16px rgba(255, 46, 76, 0.8);
+  animation: phase2-rage-pulse 1.4s steps(3) infinite;
+}
+@keyframes phase2-rage-pulse {
+  0%, 100% { filter: contrast(1.12) saturate(1.25); }
+  50% { filter: contrast(1.25) saturate(1.45) drop-shadow(2px 0 0 rgba(255, 46, 76, 0.65)); }
+}
+
+.intent-box.is-lethal { border-color: #ff2e4c !important; background: rgba(95, 12, 22, 0.9) !important; color: #ffd6dc !important; animation: lethal-pulse 0.9s steps(2) infinite; }
+@keyframes lethal-pulse { 0%, 100% { box-shadow: 0 0 0 1px #ff2e4c; } 50% { box-shadow: 0 0 12px rgba(255, 46, 76, 0.85); } }
+.intent-lethal-badge { display: inline-block; margin-left: 4px; padding: 1px 4px; background: #ff2e4c; color: #fff; font-family: var(--font-pixel); font-size: calc(7px * var(--fs) * var(--pixel-adjust)); border: 1px solid #000; }
+.intent-ico-atk { color: #ff6b6b; }
+.intent-ico-def { color: #5aa9ff; }
+.intent-ico-debuff { color: #a4ff54; }
+
+.fork-art-wrap { margin: 6px auto 8px; width: 96px; height: 96px; border: 2px solid #000; box-shadow: 3px 3px 0 #000; overflow: hidden; background: #141218; }
+.fork-art-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fork-mutator-pill { margin-top: 6px; padding: 5px 8px; background: rgba(255, 68, 92, 0.14); border: 1px solid #ff445c; font-size: 11px; color: #ffd4db; display: flex; align-items: center; gap: 6px; justify-content: center; }
+
+body[data-biome="act2"] { background-image: linear-gradient(rgba(8, 12, 24, 0.56), rgba(8, 10, 18, 0.86)), url('/game/assets/bg_act2_night.webp'); }
+body[data-biome="endless"] { background-image: linear-gradient(rgba(18, 6, 28, 0.54), rgba(10, 4, 18, 0.86)), url('/game/assets/bg_endless_vhs.webp'); }
+body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54), rgba(14, 4, 6, 0.88)), url('/game/assets/bg_raid_arena.webp'); }
+
+.stage-progress-bar { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 3px 6px; margin-bottom: 4px; background: rgba(12, 13, 12, 0.72); border: 1px solid #2e302b; font-size: calc(10px * var(--fs)); }
+.stage-step { color: #7e8177; padding: 1px 4px; }
+.stage-step.is-done { color: #84d97b; text-decoration: line-through; }
+.stage-step.is-active { color: #ffd24d; font-weight: 700; background: rgba(255, 210, 77, 0.14); border: 1px solid #ffd24d; }
+.stage-sep { color: #555; font-size: 9px; }
+
+.portrait-box, .portrait-mini { position: relative; }
+.fx-poison::before, .fx-burn::before, .fx-frost::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.fx-poison::before { box-shadow: inset 0 0 12px rgba(132, 255, 72, 0.75); animation: vfx-poison-rise 1.2s steps(3) infinite; }
+.fx-burn::before { box-shadow: inset 0 -10px 14px rgba(255, 118, 32, 0.8); animation: vfx-burn-flicker 0.8s steps(2) infinite; }
+.fx-frost::after { border: 2px solid rgba(135, 216, 255, 0.85); box-shadow: inset 0 0 10px rgba(135, 216, 255, 0.65); }
+@keyframes vfx-poison-rise { 0%, 100% { opacity: 0.65; } 50% { opacity: 1; } }
+@keyframes vfx-burn-flicker { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
+
+.vfx-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
+.vfx-lightning-svg { width: 100%; height: 100%; animation: vfx-flash-out 0.18s steps(2) forwards; }
+@keyframes vfx-flash-out { 0% { opacity: 1; filter: drop-shadow(0 0 8px #48d1ff); } 100% { opacity: 0; } }
+.vfx-card-trail { position: absolute; left: 15%; right: 15%; top: 22%; bottom: 34%; animation: vfx-trail-slash 0.22s steps(3) forwards; }
+.vfx-card-trail.trail-atk { background: linear-gradient(135deg, transparent 42%, rgba(255, 68, 88, 0.72) 50%, transparent 58%); }
+.vfx-card-trail.trail-def { background: radial-gradient(circle, rgba(90, 169, 255, 0.45) 0%, transparent 70%); }
+.vfx-card-trail.trail-toxic { background: radial-gradient(circle, rgba(164, 255, 84, 0.42) 0%, transparent 70%); }
+@keyframes vfx-trail-slash { 0% { opacity: 0.95; transform: scale(0.85); } 100% { opacity: 0; transform: scale(1.15); } }

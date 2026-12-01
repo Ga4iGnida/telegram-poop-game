@@ -19,7 +19,10 @@ function getProfileAvatarSrc(uid, fallbackHeroAvatar) {
   const tgPhoto = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe &&
     window.Telegram.WebApp.initDataUnsafe.user && window.Telegram.WebApp.initDataUnsafe.user.photo_url;
   if (tgPhoto) return tgPhoto;
-  if (uid && TOKEN) return `/api/game/avatar/${uid}?token=${encodeURIComponent(TOKEN)}`;
+  if (uid && TOKEN && typeof getCachedAvatarBlob === "function") {
+    const cached = getCachedAvatarBlob(uid);
+    if (typeof cached === "string") return cached;
+  }
   return fallbackHeroAvatar || "/game/assets/chars/tanya.webp";
 }
 
@@ -90,7 +93,7 @@ function renderProfileScreen() {
     hdr.innerHTML = `
       <div class="profile-avatar-col">
         <div class="profile-avatar-frame ${escHtml(selFrame.css_class || "frame-default")}">
-          <img id="profile-tg-avatar" src="${escHtml(avaSrc)}" alt="" />
+          <img id="profile-tg-avatar" src="${escHtml(avaSrc)}" data-avatar-uid="${p.user_id}" data-avatar-fallback="${escHtml(heroCfg.avatar)}" alt="" />
         </div>
         <button id="btn-upload-avatar" class="btn-small profile-ava-btn hidden" title="Фото скрыто приватностью TG — загрузить своё">Своё фото</button>
       </div>
@@ -110,6 +113,7 @@ function renderProfileScreen() {
         </div>
       </div>
     `;
+    if (typeof hydrateAvatarBlobs === "function") hydrateAvatarBlobs(hdr);
     const avaImg = $("profile-tg-avatar");
     const upBtn = $("btn-upload-avatar");
     if (avaImg) {
@@ -665,7 +669,7 @@ function renderProfileWardrobe(body, p, mc) {
     <div class="wardrobe-preview-card">
       <div class="wp-left">
         <div class="profile-avatar-frame ${escHtml(selFrame.css_class || "frame-default")}">
-          <img src="${escHtml(avaSrc)}" onerror="this.src='${escHtml(heroCfg.avatar || "/game/assets/chars/tanya.webp")}'" alt="" />
+          <img src="${escHtml(avaSrc)}" data-avatar-uid="${p.user_id}" data-avatar-fallback="${escHtml(heroCfg.avatar || "/game/assets/chars/tanya.webp")}" onerror="this.src='${escHtml(heroCfg.avatar || "/game/assets/chars/tanya.webp")}'" alt="" />
         </div>
         <div>
           <div class="muted">Предпросмотр косметики</div>
@@ -705,6 +709,7 @@ function renderProfileWardrobe(body, p, mc) {
   });
   body.innerHTML = html;
   const vfxBtn = $("btn-preview-vfx");
+  if (typeof hydrateAvatarBlobs === "function") hydrateAvatarBlobs(body);
   if (vfxBtn) {
     vfxBtn.onclick = () => {
       sfx("crit");

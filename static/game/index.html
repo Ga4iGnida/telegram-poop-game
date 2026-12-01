@@ -8,7 +8,7 @@
   <script src="https://telegram.org/js/games.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="/game/fonts/fonts.css?v=20261128_13" />
-  <link rel="stylesheet" href="/game/style.css?v=20261202_2" />
+  <link rel="stylesheet" href="/game/style.min.css?v=20261202_3" />
 </head>
 <body>
   <div id="crt-overlay" aria-hidden="true"></div>
@@ -333,6 +333,7 @@
 
     <!-- SCREEN 4: BATTLE ARENA -->
     <section id="screen-battle" class="screen">
+      <div id="vfx-overlay" class="vfx-overlay hidden" aria-hidden="true"></div>
       <!-- Boss area -->
       <div class="boss-zone" id="boss-zone">
         <div class="boss-top-meta">
@@ -341,6 +342,7 @@
           <span id="rating-badge" class="rating-badge">1/10</span>
           <button id="btn-minimize-battle" class="btn-small" type="button" title="Свернуть в меню (прогресс сохранится)">Свернуть</button>
         </div>
+        <div id="stage-progress-bar" class="stage-progress-bar hidden" aria-label="Прогресс этапа"></div>
         <div id="raid-battle-bar" class="raid-battle-bar hidden">
           <button id="btn-raid-bonuses" class="btn-small raid-bonuses-btn" type="button">
             <img src="/game/assets/icons/icon_bonuses.png" class="px-ico" alt="" />
@@ -769,6 +771,7 @@
           <span id="fork-tag" class="poster-tag story-tag">РАЗВИЛКА</span>
         </div>
         <h3 id="fork-title">Куда двинуть?</h3>
+        <div id="fork-art-wrap" class="fork-art-wrap hidden"><img id="fork-art-img" src="" alt="" /></div>
         <p id="fork-desc" class="ally-quote"></p>
         <div id="fork-options" class="reward-options"></div>
       </div>
@@ -964,7 +967,8 @@
   <script src="/game/js/deck.js?v=20261201_1"></script>
   <script src="/game/js/raid.js?v=20261201_1"></script>
   <script src="/game/js/combat_dots.js?v=20261202_2"></script>
-  <script src="/game/js/battle.js?v=20261202_1"></script>
+  <script src="/game/js/combat_ults.js?v=20261202_1"></script>
+  <script src="/game/js/battle.js?v=20261202_2"></script>
   <script src="/game/js/live_update.js?v=20261201_1"></script>
   <script src="/game/js/events_hub.js?v=20261128_24"></script>
   <script src="/game/js/profile_tree.js?v=20261128_21"></script>
