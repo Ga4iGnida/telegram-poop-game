@@ -2265,16 +2265,78 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
 }
 
 .settings-box {
+  display: flex;
+  flex-direction: column;
   max-width: 430px;
   max-height: 90vh;
-  overflow-y: auto;
+  max-height: 90dvh;
+  overflow: hidden;
+  padding: 0;
+}
+
+.settings-box > .modal-head {
+  flex: 0 0 auto;
+  margin-bottom: 0;
+  padding: 14px 14px 8px;
 }
 
 .settings-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: 12px;
+  margin-bottom: 0;
+  padding: 0 14px 4px;
+}
+
+.settings-group {
+  border: 2px solid #3f473e;
+  border-left: 4px solid var(--teal-90s);
+  background: #121615;
+}
+
+.settings-group-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 7px 9px;
+  background: linear-gradient(90deg, #1d2622, #151a18 70%);
+  border-bottom: 2px solid #3f473e;
+  color: var(--nicotine);
+  font-family: var(--font-pixel);
+  font-size: calc(9px * var(--fs) * var(--pixel-adjust));
+  line-height: 1.35;
+  letter-spacing: 0.04em;
+}
+
+.settings-group-head img {
+  flex-shrink: 0;
+}
+
+.settings-group-body {
+  display: flex;
+  flex-direction: column;
+  padding: 0 9px;
+}
+
+.settings-group .setting-row {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px dashed #2b322d;
+  padding: 9px 0;
+}
+
+.settings-group .setting-row:last-child {
+  border-bottom: 0;
+}
+
+.settings-group .settings-preview-box {
+  margin: 8px 0 10px;
 }
 
 .setting-row {
@@ -2351,6 +2413,17 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
   margin-top: 7px;
 }
 
+.seg-group.seg-5 {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.seg-5 .seg-btn {
+  padding-left: 2px;
+  padding-right: 2px;
+  font-size: calc(8px * var(--fs) * var(--pixel-adjust));
+}
+
 .seg-btn {
   background: #1f2522;
   color: var(--text-muted);
@@ -2374,6 +2447,14 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
   font-size: calc(12.5px * var(--fs));
 }
 
+.settings-box .seg-btn:focus-visible,
+.settings-box .btn-small:focus-visible,
+.settings-box .btn-play:focus-visible,
+.settings-box .range-slider:focus-visible {
+  outline: 2px solid var(--nicotine);
+  outline-offset: 2px;
+}
+
 .settings-preview-box {
   background: #181e1b;
   border: 2px dashed var(--nicotine);
@@ -2389,10 +2470,45 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
 }
 
 .settings-actions {
+  flex: 0 0 auto;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 10px;
+  padding: 10px 14px 14px;
+  background: #161918;
+  border-top: 2px dashed #3f473e;
+  box-shadow: 0 -10px 16px rgba(0, 0, 0, 0.5);
+}
+
+@media (max-width: 380px) {
+  .settings-box > .modal-head {
+    padding: 10px 10px 6px;
+  }
+  .settings-list {
+    padding: 0 10px 2px;
+  }
+  .settings-actions {
+    padding: 8px 10px 10px;
+  }
+  .settings-group-head {
+    padding: 6px 7px;
+    font-size: calc(8px * var(--fs) * var(--pixel-adjust));
+  }
+  .settings-group-body {
+    padding: 0 7px;
+  }
+  .settings-group .setting-row {
+    padding: 8px 0;
+  }
+  .seg-group.seg-5 {
+    gap: 3px;
+  }
+  .seg-5 .seg-btn {
+    padding-left: 1px;
+    padding-right: 1px;
+    font-size: calc(7px * var(--fs) * var(--pixel-adjust));
+  }
 }
 
 /* --- PIXEL ANIME BATTLE VFX (paced for readability) --- */
@@ -4765,6 +4881,63 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
   .meme-sticker, .chair-flurry { opacity: 0.9; }
   /* Флоаты и плашки видны сразу, без фаз входа */
   .float-num, .px-callout { opacity: 1 !important; transform: translateX(-50%) !important; }
+}
+
+/* === UI PREFS: вспышки выключены === */
+html.no-flash .anime-impact-flash,
+html.no-flash .anime-speedlines,
+html.no-flash .ult-flash-bg,
+html.no-flash .secret-flash,
+html.no-flash .secret-speedlines,
+html.no-flash .crit-frame,
+html.no-flash .px-shockwave,
+html.no-flash .stvfx-whiteflash,
+html.no-flash .slot-accent {
+  display: none !important;
+}
+
+html.no-flash #dmg-vignette,
+html.no-flash #dmg-vignette.active {
+  animation: none !important;
+  opacity: 0 !important;
+}
+
+/* Портреты не скрываем: убираем только вспышку, сам кадр остаётся видимым. */
+html.no-flash .flash-hit,
+html.no-flash .flash-shield,
+html.no-flash .flash-heal,
+html.no-flash .ult-boss-hit,
+html.no-flash .stvfx-burn-flash,
+html.no-flash .stvfx-frost-flash {
+  animation: none !important;
+}
+
+/* === UI PREFS: анимации выключены === */
+html.animations-off *,
+html.animations-off *::before,
+html.animations-off *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+html.animations-off {
+  scroll-behavior: auto !important;
+}
+
+/* Статичные остатки эффектов, которые без анимации были бы видны постоянно. */
+html.animations-off .slot-accent,
+html.animations-off .stvfx-whiteflash {
+  display: none !important;
+}
+
+/* === UI PREFS: тряска выключена === */
+html.no-shake .shake,
+html.no-shake #app.crit-shake,
+html.no-shake .heavy-shake,
+html.no-shake .ult-quake,
+html.no-shake .secret-ult-overlay {
+  animation: none !important;
 }
 
 /* TUTORIAL HUB */

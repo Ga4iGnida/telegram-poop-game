@@ -32,7 +32,20 @@ function sfx(name, ...args) {
 }
 
 const UI_PREFS_KEY = "tanya_ui_prefs_v1";
-let uiPrefs = { fontMode: "pixel", fontScalePct: 100, introEnabled: true, handSort: "none" };
+const ANIM_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5];
+const FLASH_CLASSES = ["flash-hit", "flash-shield", "flash-heal", "ult-boss-hit", "stvfx-burn-flash", "stvfx-frost-flash"];
+const SHAKE_CLASSES = ["shake", "crit-shake", "heavy-shake", "ult-quake"];
+const DEFAULT_UI_PREFS = {
+  fontMode: "pixel",
+  fontScalePct: 100,
+  introEnabled: true,
+  handSort: "none",
+  animSpeed: 1,
+  flashesDisabled: false,
+  animationsDisabled: false,
+  screenShake: true,
+};
+let uiPrefs = { ...DEFAULT_UI_PREFS };
 
 function loadUiPrefs() {
   try {
@@ -45,6 +58,11 @@ function loadUiPrefs() {
     }
     if (typeof p.introEnabled === "boolean") uiPrefs.introEnabled = p.introEnabled;
     if (p.handSort === "none" || p.handSort === "cost_desc" || p.handSort === "cost_asc" || p.handSort === "type") uiPrefs.handSort = p.handSort;
+    const speed = Number(p.animSpeed);
+    if (ANIM_SPEEDS.indexOf(speed) !== -1) uiPrefs.animSpeed = speed;
+    if (typeof p.flashesDisabled === "boolean") uiPrefs.flashesDisabled = p.flashesDisabled;
+    if (typeof p.animationsDisabled === "boolean") uiPrefs.animationsDisabled = p.animationsDisabled;
+    if (typeof p.screenShake === "boolean") uiPrefs.screenShake = p.screenShake;
   } catch (_) {}
 }
 
@@ -54,15 +72,95 @@ function saveUiPrefs() {
   } catch (_) {}
 }
 
+function hasNativeAnimSpeed() {
+  return !!(document && typeof document.getAnimations === "function");
+}
+
+function setAnimPlaybackRate(anim, speed) {
+  if (!anim) return;
+  try {
+    anim.playbackRate = speed;
+  } catch (_) {}
+}
+
+function applyAnimationSpeed() {
+  const speed = ANIM_SPEEDS.indexOf(uiPrefs.animSpeed) !== -1 ? uiPrefs.animSpeed : 1;
+  const native = hasNativeAnimSpeed();
+  const root = document.documentElement;
+  // С getAnimations играем скоростью через playbackRate, иначе двойное замедление.
+  if (root && root.style && typeof root.style.setProperty === "function") {
+    root.style.setProperty("--anim-scale", native ? "1" : String((1 / speed).toFixed(4)));
+  }
+  if (!native || uiPrefs.animationsDisabled) return;
+  let anims = [];
+  try {
+    anims = document.getAnimations() || [];
+  } catch (_) {
+    return;
+  }
+  for (let i = 0; i < anims.length; i++) setAnimPlaybackRate(anims[i], speed);
+}
+
+function applyPlaybackRateToTarget(target) {
+  if (!target || uiPrefs.animationsDisabled || typeof target.getAnimations !== "function") return;
+  const speed = ANIM_SPEEDS.indexOf(uiPrefs.animSpeed) !== -1 ? uiPrefs.animSpeed : 1;
+  let anims = [];
+  try {
+    anims = target.getAnimations() || [];
+  } catch (_) {
+    return;
+  }
+  for (let i = 0; i < anims.length; i++) setAnimPlaybackRate(anims[i], speed);
+}
+
+if (document && typeof document.addEventListener === "function") {
+  document.addEventListener("animationstart", (e) => applyPlaybackRateToTarget(e.target), true);
+  document.addEventListener("transitionrun", (e) => applyPlaybackRateToTarget(e.target), true);
+}
+
+function hideFlashOverlays() {
+  ["anime-impact-flash", "anime-speedlines"].forEach((id) => {
+    const el = $(id);
+    if (el && el.classList) el.classList.add("hidden");
+  });
+  const vig = $("dmg-vignette");
+  if (vig && vig.classList) vig.classList.remove("active");
+  const frames = document.querySelectorAll ? document.querySelectorAll(".crit-frame") : [];
+  for (let i = 0; i < frames.length; i++) frames[i].remove();
+  if (document.querySelectorAll) {
+    FLASH_CLASSES.forEach((cls) => {
+      const nodes = document.querySelectorAll("." + cls);
+      for (let i = 0; i < nodes.length; i++) nodes[i].classList.remove(cls);
+    });
+  }
+}
+
+function clearShakeClasses() {
+  if (!document.querySelectorAll) return;
+  SHAKE_CLASSES.forEach((cls) => {
+    const nodes = document.querySelectorAll("." + cls);
+    for (let i = 0; i < nodes.length; i++) nodes[i].classList.remove(cls);
+  });
+}
+
 function applyUiSettings() {
   const body = document.body;
   const root = document.documentElement;
   if (body && body.classList) {
     body.classList.toggle("font-normal", uiPrefs.fontMode === "normal");
   }
+  if (root && root.classList) {
+    const flashesOff = !!uiPrefs.flashesDisabled || !!uiPrefs.animationsDisabled;
+    root.classList.toggle("no-flash", flashesOff);
+    root.classList.toggle("animations-off", !!uiPrefs.animationsDisabled);
+    root.classList.toggle("no-shake", uiPrefs.screenShake === false);
+  }
   if (root && root.style && typeof root.style.setProperty === "function") {
     root.style.setProperty("--ui-font-scale", String((uiPrefs.fontScalePct / 100).toFixed(2)));
   }
+  applyAnimationSpeed();
+  if (uiPrefs.flashesDisabled || uiPrefs.animationsDisabled) hideFlashOverlays();
+  if (uiPrefs.animationsDisabled || uiPrefs.screenShake === false) clearShakeClasses();
   syncSettingsUI();
 }
 
@@ -70,6 +168,12 @@ function syncSoundButtonIcon() {
   const on = window.GameSFX && typeof window.GameSFX.isEnabled === "function" ? window.GameSFX.isEnabled() : true;
   const btn = $("btn-sound");
   if (btn) btn.innerHTML = ico(on ? "sound" : "sound_off", "px-ico-md", "Звук");
+}
+
+function markSegBtn(el, active) {
+  if (!el) return;
+  if (el.classList) el.classList.toggle("active", !!active);
+  el.setAttribute("aria-pressed", active ? "true" : "false");
 }
 
 function syncSettingsUI() {
@@ -81,12 +185,12 @@ function syncSettingsUI() {
   if ($("set-music-vol")) $("set-music-vol").value = String(musPct);
 
   if ($("val-font-mode")) $("val-font-mode").textContent = uiPrefs.fontMode === "normal" ? "Обычный" : "Пиксельный";
-  if ($("btn-font-pixel")) $("btn-font-pixel").classList.toggle("active", uiPrefs.fontMode === "pixel");
-  if ($("btn-font-normal")) $("btn-font-normal").classList.toggle("active", uiPrefs.fontMode === "normal");
+  markSegBtn($("btn-font-pixel"), uiPrefs.fontMode === "pixel");
+  markSegBtn($("btn-font-normal"), uiPrefs.fontMode === "normal");
 
   if ($("val-intro-mode")) $("val-intro-mode").textContent = uiPrefs.introEnabled ? "Включено" : "Отключено";
-  if ($("btn-intro-on")) $("btn-intro-on").classList.toggle("active", !!uiPrefs.introEnabled);
-  if ($("btn-intro-off")) $("btn-intro-off").classList.toggle("active", !uiPrefs.introEnabled);
+  markSegBtn($("btn-intro-on"), !!uiPrefs.introEnabled);
+  markSegBtn($("btn-intro-off"), !uiPrefs.introEnabled);
 
   if ($("val-font-scale")) $("val-font-scale").textContent = `${uiPrefs.fontScalePct}%`;
   if ($("set-font-scale")) $("set-font-scale").value = String(uiPrefs.fontScalePct);
@@ -94,11 +198,29 @@ function syncSettingsUI() {
   const presets = $("font-presets");
   if (presets && presets.children) {
     Array.from(presets.children).forEach((el) => {
-      if (el.dataset && el.dataset.scale && el.classList) {
-        el.classList.toggle("active", Number(el.dataset.scale) === uiPrefs.fontScalePct);
-      }
+      if (el.dataset && el.dataset.scale) markSegBtn(el, Number(el.dataset.scale) === uiPrefs.fontScalePct);
     });
   }
+
+  if ($("val-anim-speed")) $("val-anim-speed").textContent = `${uiPrefs.animSpeed}x`;
+  const speeds = $("set-anim-speed");
+  if (speeds && speeds.children) {
+    Array.from(speeds.children).forEach((el) => {
+      if (el.dataset && el.dataset.speed) markSegBtn(el, Number(el.dataset.speed) === uiPrefs.animSpeed);
+    });
+  }
+
+  if ($("val-flash-mode")) $("val-flash-mode").textContent = uiPrefs.flashesDisabled ? "Отключены" : "Включены";
+  markSegBtn($("btn-flash-on"), !uiPrefs.flashesDisabled);
+  markSegBtn($("btn-flash-off"), !!uiPrefs.flashesDisabled);
+
+  if ($("val-anim-mode")) $("val-anim-mode").textContent = uiPrefs.animationsDisabled ? "Отключены" : "Включены";
+  markSegBtn($("btn-anim-on"), !uiPrefs.animationsDisabled);
+  markSegBtn($("btn-anim-off"), !!uiPrefs.animationsDisabled);
+
+  if ($("val-shake-mode")) $("val-shake-mode").textContent = uiPrefs.screenShake ? "Включена" : "Отключена";
+  markSegBtn($("btn-shake-on"), !!uiPrefs.screenShake);
+  markSegBtn($("btn-shake-off"), !uiPrefs.screenShake);
 }
 
 function syncScreenInfo() {
@@ -150,6 +272,22 @@ function setIntroEnabled(enabled) {
   uiPrefs.introEnabled = !!enabled;
   saveUiPrefs();
   syncSettingsUI();
+  sfx("click");
+}
+
+function setAnimSpeed(speed) {
+  const next = Number(speed);
+  uiPrefs.animSpeed = ANIM_SPEEDS.indexOf(next) !== -1 ? next : 1;
+  saveUiPrefs();
+  applyUiSettings();
+  sfx("click");
+}
+
+function setUiToggle(key, enabled) {
+  if (key !== "flashesDisabled" && key !== "animationsDisabled" && key !== "screenShake") return;
+  uiPrefs[key] = !!enabled;
+  saveUiPrefs();
+  applyUiSettings();
   sfx("click");
 }
 
@@ -366,10 +504,16 @@ function shuffle(arr) {
 
 // Этап «FINAL VISUAL POLISH» Фаза 2: единый множитель видимых таймингов (все анимации ×2).
 // Базой считается число на месте вызова — VIS() применяется ровно один раз, не оборачивай повторно.
-function VIS(ms) { return Math.round(ms * 2); }
+// Скорость анимаций из настроек подтягивает и JS-паузы, чтобы cleanup/тайминги не разъезжались.
+function VIS(ms) {
+  const speed = ANIM_SPEEDS.indexOf(uiPrefs.animSpeed) !== -1 ? uiPrefs.animSpeed : 1;
+  return Math.round((ms * 2) / speed);
+}
 
 function triggerAnim(el, cls) {
-  if (!el) return;
+  if (!el || uiPrefs.animationsDisabled) return;
+  if (uiPrefs.flashesDisabled && (FLASH_CLASSES.indexOf(cls) !== -1 || (cls === "active" && el.id === "dmg-vignette"))) return;
+  if (uiPrefs.screenShake === false && SHAKE_CLASSES.indexOf(cls) !== -1) return;
   el.classList.remove(cls);
   void el.offsetWidth;
   el.classList.add(cls);
@@ -384,6 +528,10 @@ function setCssVar(el, name, val) {
 function flashScreenOverlay(id, ms = 360) {
   const el = $(id);
   if (!el) return;
+  if (uiPrefs.flashesDisabled || uiPrefs.animationsDisabled) {
+    el.classList.add("hidden");
+    return;
+  }
   el.classList.remove("hidden");
   triggerAnim(el, id);
   clearTimeout(el._hideTimer);
@@ -413,7 +561,7 @@ function pxRelease(node) {
 }
 
 function spawnParticles(layer, count, clsName, opts = {}) {
-  if (!layer) return;
+  if (!layer || prefersReducedMotion()) return;
   const total = Math.min(PX_POOL_LIMIT, count);
   for (let i = 0; i < total; i++) {
     const node = pxTake(clsName);
@@ -442,7 +590,7 @@ function spawnParticles(layer, count, clsName, opts = {}) {
 }
 
 function spawnSlash(layer, angleDeg, isEnemy = false) {
-  if (!layer) return;
+  if (!layer || prefersReducedMotion()) return;
   const slash = document.createElement("span");
   slash.className = isEnemy ? "px-slash is-enemy" : "px-slash";
   setCssVar(slash, "--ang", `${angleDeg}deg`);
@@ -452,7 +600,7 @@ function spawnSlash(layer, angleDeg, isEnemy = false) {
 }
 
 function spawnShockwave(layer, color = "#ffd24d") {
-  if (!layer) return;
+  if (!layer || prefersReducedMotion()) return;
   const wave = document.createElement("span");
   wave.className = "px-shockwave";
   setCssVar(wave, "--fx-col", color);
@@ -462,7 +610,7 @@ function spawnShockwave(layer, color = "#ffd24d") {
 }
 
 function spawnCallout(layer, label, color = "#ffd24d") {
-  if (!layer || !label) return;
+  if (!layer || !label || prefersReducedMotion()) return;
   const tag = document.createElement("span");
   tag.className = "px-callout";
   tag.textContent = label;
@@ -476,6 +624,7 @@ function spawnCallout(layer, label, color = "#ffd24d") {
 }
 
 function playAnimeFX(kind, layerId = "boss-float-layer", opts = {}) {
+  if (prefersReducedMotion()) return;
   const layer = $(layerId);
   const fxPortrait = layerId && layerId.indexOf("hero") === 0 ? $("hero-portrait-box") : $("boss-portrait-box");
   if (opts.label) spawnCallout(layer, opts.label, opts.color || "#ffd24d");
@@ -690,6 +839,7 @@ function haptic(style = "light") {
 }
 
 function prefersReducedMotion() {
+  if (uiPrefs && uiPrefs.animationsDisabled) return true;
   try {
     return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   } catch (_) {

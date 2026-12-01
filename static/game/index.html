@@ -8,7 +8,7 @@
   <script src="https://telegram.org/js/games.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="/game/fonts/fonts.css?v=20261128_13" />
-  <link rel="stylesheet" href="/game/style.css?v=20261129_47" />
+  <link rel="stylesheet" href="/game/style.css?v=20261202_1" />
 </head>
 <body>
   <div id="crt-overlay" aria-hidden="true"></div>
@@ -550,85 +550,164 @@
       <div class="modal-box settings-box">
         <div class="modal-head">
           <h3><img src="/game/assets/icons/icon_settings.png" class="px-ico-md" alt="" /> НАСТРОЙКИ</h3>
-          <button id="btn-close-settings" class="btn-small">X</button>
+          <button id="btn-close-settings" class="btn-small" type="button" aria-label="Закрыть настройки">X</button>
         </div>
 
         <div class="settings-list">
-          <div class="setting-row">
-            <div class="setting-label">
-              <span><img src="/game/assets/icons/icon_sound.png" class="px-ico-sm" alt="" /> Эффекты (SFX)</span>
-              <strong id="val-sfx-vol">75%</strong>
-            </div>
-            <div class="slider-row">
-              <button id="btn-sfx-down" class="btn-small step-btn">-</button>
-              <input id="set-sfx-vol" class="range-slider" type="range" min="0" max="100" step="5" value="75" />
-              <button id="btn-sfx-up" class="btn-small step-btn">+</button>
-            </div>
-          </div>
+          <section class="settings-group" aria-labelledby="settings-sound-title">
+            <h4 id="settings-sound-title" class="settings-group-head">
+              <img src="/game/assets/icons/icon_sound.png" class="px-ico-md" alt="" /> ЗВУК
+            </h4>
+            <div class="settings-group-body">
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>Эффекты (SFX)</span>
+                  <strong id="val-sfx-vol">75%</strong>
+                </div>
+                <div class="slider-row">
+                  <button id="btn-sfx-down" class="btn-small step-btn" type="button">-</button>
+                  <input id="set-sfx-vol" class="range-slider" type="range" min="0" max="100" step="5" value="75" aria-label="Громкость эффектов" />
+                  <button id="btn-sfx-up" class="btn-small step-btn" type="button">+</button>
+                </div>
+              </div>
 
-          <div class="setting-row">
-            <div class="setting-label">
-              <span><img src="/game/assets/icons/icon_music.png" class="px-ico-sm" alt="" /> Фоновая музыка</span>
-              <strong id="val-music-vol">45%</strong>
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>Фоновая музыка</span>
+                  <strong id="val-music-vol">45%</strong>
+                </div>
+                <div class="slider-row">
+                  <button id="btn-music-down" class="btn-small step-btn" type="button">-</button>
+                  <input id="set-music-vol" class="range-slider" type="range" min="0" max="100" step="5" value="45" aria-label="Громкость музыки" />
+                  <button id="btn-music-up" class="btn-small step-btn" type="button">+</button>
+                </div>
+              </div>
             </div>
-            <div class="slider-row">
-              <button id="btn-music-down" class="btn-small step-btn">-</button>
-              <input id="set-music-vol" class="range-slider" type="range" min="0" max="100" step="5" value="45" />
-              <button id="btn-music-up" class="btn-small step-btn">+</button>
-            </div>
-          </div>
+          </section>
 
-          <div class="setting-row">
-            <div class="setting-label">
-              <span>Стиль текста</span>
-              <strong id="val-font-mode">Пиксельный</strong>
-            </div>
-            <div class="seg-group">
-              <button id="btn-font-pixel" class="seg-btn active" data-font="pixel">ПИКСЕЛЬНЫЙ</button>
-              <button id="btn-font-normal" class="seg-btn" data-font="normal">ОБЫЧНЫЙ</button>
-            </div>
-          </div>
+          <section class="settings-group" aria-labelledby="settings-ui-title">
+            <h4 id="settings-ui-title" class="settings-group-head">
+              <img src="/game/assets/icons/icon_settings.png" class="px-ico-md" alt="" /> ИНТЕРФЕЙС
+            </h4>
+            <div class="settings-group-body">
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>Стиль текста</span>
+                  <strong id="val-font-mode">Пиксельный</strong>
+                </div>
+                <div class="seg-group" role="group" aria-label="Стиль текста">
+                  <button id="btn-font-pixel" class="seg-btn active" type="button" data-font="pixel" aria-pressed="true">ПИКСЕЛЬНЫЙ</button>
+                  <button id="btn-font-normal" class="seg-btn" type="button" data-font="normal" aria-pressed="false">ОБЫЧНЫЙ</button>
+                </div>
+              </div>
 
-          <div class="setting-row">
-            <div class="setting-label">
-              <span>Интро при запуске</span>
-              <strong id="val-intro-mode">Включено</strong>
-            </div>
-            <div class="seg-group">
-              <button id="btn-intro-on" class="seg-btn active" data-intro="on">ВКЛЮЧЕНО</button>
-              <button id="btn-intro-off" class="seg-btn" data-intro="off">ОТКЛЮЧЕНО</button>
-            </div>
-          </div>
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>Размер шрифта</span>
+                  <strong id="val-font-scale">100%</strong>
+                </div>
+                <div class="slider-row">
+                  <button id="btn-font-smaller" class="btn-small step-btn" type="button">A-</button>
+                  <input id="set-font-scale" class="range-slider" type="range" min="80" max="135" step="5" value="100" aria-label="Размер шрифта" />
+                  <button id="btn-font-larger" class="btn-small step-btn" type="button">A+</button>
+                </div>
+                <div class="seg-group seg-4" id="font-presets" role="group" aria-label="Размер шрифта">
+                  <button class="seg-btn" type="button" data-scale="85" aria-pressed="false">Мелкий</button>
+                  <button class="seg-btn active" type="button" data-scale="100" aria-pressed="true">Норм</button>
+                  <button class="seg-btn" type="button" data-scale="115" aria-pressed="false">Крупн.</button>
+                  <button class="seg-btn" type="button" data-scale="130" aria-pressed="false">Макс</button>
+                </div>
+                <div class="muted settings-hint">Масштаб текста применяется сразу.</div>
+                <div id="settings-screen-info" class="sr-only" aria-hidden="true"></div>
+              </div>
 
-          <div class="setting-row">
-            <div class="setting-label">
-              <span>Размер шрифта</span>
-              <strong id="val-font-scale">100%</strong>
+              <div class="settings-preview-box">
+                <strong>Пример текста на экране</strong>
+                <div class="muted">15 урона. Шанс 25% оглушить бывшего на 1 ход.</div>
+              </div>
             </div>
-            <div class="slider-row">
-              <button id="btn-font-smaller" class="btn-small step-btn">A-</button>
-              <input id="set-font-scale" class="range-slider" type="range" min="80" max="135" step="5" value="100" />
-              <button id="btn-font-larger" class="btn-small step-btn">A+</button>
-            </div>
-            <div class="seg-group seg-4" id="font-presets">
-              <button class="seg-btn" data-scale="85">Мелкий</button>
-              <button class="seg-btn active" data-scale="100">Норм</button>
-              <button class="seg-btn" data-scale="115">Крупн.</button>
-              <button class="seg-btn" data-scale="130">Макс</button>
-            </div>
-            <div class="muted settings-hint">Масштаб текста применяется сразу.</div>
-            <div id="settings-screen-info" class="sr-only" aria-hidden="true"></div>
-          </div>
+          </section>
 
-          <div class="settings-preview-box">
-            <strong>Пример текста на экране</strong>
-            <div class="muted">15 урона. Шанс 25% оглушить бывшего на 1 ход.</div>
-          </div>
+          <section class="settings-group" aria-labelledby="settings-motion-title">
+            <h4 id="settings-motion-title" class="settings-group-head">
+              <img src="/game/assets/icons/icon_rage.png" class="px-ico-md" alt="" /> ДВИЖЕНИЕ И ЭФФЕКТЫ
+            </h4>
+            <div class="settings-group-body">
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span id="lbl-anim-speed">Скорость анимаций</span>
+                  <strong id="val-anim-speed">1x</strong>
+                </div>
+                <div id="set-anim-speed" class="seg-group seg-5" role="group" aria-labelledby="lbl-anim-speed">
+                  <button class="seg-btn" type="button" data-speed="0.5" aria-pressed="false">0.5x</button>
+                  <button class="seg-btn" type="button" data-speed="0.75" aria-pressed="false">0.75x</button>
+                  <button class="seg-btn active" type="button" data-speed="1" aria-pressed="true">1x</button>
+                  <button class="seg-btn" type="button" data-speed="1.25" aria-pressed="false">1.25x</button>
+                  <button class="seg-btn" type="button" data-speed="1.5" aria-pressed="false">1.5x</button>
+                </div>
+                <div class="muted settings-hint">Влияет на движение, эффекты и паузы между ударами.</div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span id="lbl-flash-mode">Вспышки</span>
+                  <strong id="val-flash-mode">Включены</strong>
+                </div>
+                <div class="seg-group" role="group" aria-labelledby="lbl-flash-mode">
+                  <button id="btn-flash-on" class="seg-btn active" type="button" aria-pressed="true">ВКЛ</button>
+                  <button id="btn-flash-off" class="seg-btn" type="button" aria-pressed="false">ВЫКЛ</button>
+                </div>
+                <div class="muted settings-hint">Убирает белые вспышки, кадры удара и красную виньетку. Портреты остаются на месте.</div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span id="lbl-anim-mode">Анимации</span>
+                  <strong id="val-anim-mode">Включены</strong>
+                </div>
+                <div class="seg-group" role="group" aria-labelledby="lbl-anim-mode">
+                  <button id="btn-anim-on" class="seg-btn active" type="button" aria-pressed="true">ВКЛ</button>
+                  <button id="btn-anim-off" class="seg-btn" type="button" aria-pressed="false">ВЫКЛ</button>
+                </div>
+                <div class="muted settings-hint">Отключает движение и переходы. Игра остаётся полностью рабочей.</div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span id="lbl-shake-mode">Тряска экрана</span>
+                  <strong id="val-shake-mode">Включена</strong>
+                </div>
+                <div class="seg-group" role="group" aria-labelledby="lbl-shake-mode">
+                  <button id="btn-shake-on" class="seg-btn active" type="button" aria-pressed="true">ВКЛ</button>
+                  <button id="btn-shake-off" class="seg-btn" type="button" aria-pressed="false">ВЫКЛ</button>
+                </div>
+                <div class="muted settings-hint">Отключает только тряску при ударах и критах.</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="settings-group" aria-labelledby="settings-startup-title">
+            <h4 id="settings-startup-title" class="settings-group-head">
+              <img src="/game/assets/icons/icon_next.png" class="px-ico-md" alt="" /> ЗАПУСК
+            </h4>
+            <div class="settings-group-body">
+              <div class="setting-row">
+                <div class="setting-label">
+                  <span>Интро при запуске</span>
+                  <strong id="val-intro-mode">Включено</strong>
+                </div>
+                <div class="seg-group" role="group" aria-label="Интро при запуске">
+                  <button id="btn-intro-on" class="seg-btn active" type="button" data-intro="on" aria-pressed="true">ВКЛЮЧЕНО</button>
+                  <button id="btn-intro-off" class="seg-btn" type="button" data-intro="off" aria-pressed="false">ОТКЛЮЧЕНО</button>
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
 
         <div class="settings-actions">
-          <button id="btn-reset-settings" class="btn-small">Сброс</button>
-          <button id="btn-close-settings-done" class="btn-play">ГОТОВО</button>
+          <button id="btn-reset-settings" class="btn-small" type="button">Сброс</button>
+          <button id="btn-close-settings-done" class="btn-play" type="button">ГОТОВО</button>
         </div>
       </div>
     </div>
@@ -857,11 +936,11 @@
   </div>
 
   <script src="/game/sfx.js?v=20261128_18"></script>
-  <script src="/game/js/state_vfx.js?v=20261129_47"></script>
+  <script src="/game/js/state_vfx.js?v=20261202_1"></script>
   <script src="/game/js/story_dossier.js?v=20261129_47"></script>
   <script src="/game/js/deck.js?v=20261201_1"></script>
   <script src="/game/js/raid.js?v=20261201_1"></script>
-  <script src="/game/js/battle.js?v=20261201_1"></script>
+  <script src="/game/js/battle.js?v=20261202_1"></script>
   <script src="/game/js/live_update.js?v=20261201_1"></script>
   <script src="/game/js/events_hub.js?v=20261128_24"></script>
   <script src="/game/js/profile_tree.js?v=20261128_21"></script>

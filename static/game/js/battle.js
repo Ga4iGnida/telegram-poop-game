@@ -1,8 +1,6 @@
 // Module: battle.js
 // Этап «FINAL VISUAL POLISH» Фаза 2: множитель визуальных таймингов (×2).
 // Объявлен и здесь (идентичная функция в state_vfx.js), чтобы файл работал в одиночку в Node-VM тестах.
-function VIS(ms) { return Math.round(ms * 2); }
-
 function T(key) {
   return Number(((META && META.talents && META.talents.computed_stats) || {})[key] || 0);
 }
@@ -4038,11 +4036,25 @@ if ($("font-presets") && $("font-presets").children) {
 if ($("btn-intro-on")) $("btn-intro-on").onclick = () => setIntroEnabled(true);
 if ($("btn-intro-off")) $("btn-intro-off").onclick = () => setIntroEnabled(false);
 
+if ($("set-anim-speed") && $("set-anim-speed").children) {
+  Array.from($("set-anim-speed").children).forEach((btn) => {
+    btn.onclick = () => {
+      if (btn.dataset && btn.dataset.speed) setAnimSpeed(btn.dataset.speed);
+    };
+  });
+}
+if ($("btn-flash-on")) $("btn-flash-on").onclick = () => setUiToggle("flashesDisabled", false);
+if ($("btn-flash-off")) $("btn-flash-off").onclick = () => setUiToggle("flashesDisabled", true);
+if ($("btn-anim-on")) $("btn-anim-on").onclick = () => setUiToggle("animationsDisabled", false);
+if ($("btn-anim-off")) $("btn-anim-off").onclick = () => setUiToggle("animationsDisabled", true);
+if ($("btn-shake-on")) $("btn-shake-on").onclick = () => setUiToggle("screenShake", true);
+if ($("btn-shake-off")) $("btn-shake-off").onclick = () => setUiToggle("screenShake", false);
+
 if ($("btn-reset-settings")) {
   $("btn-reset-settings").onclick = () => {
     sfx("setSfxVolume", 0.75);
     sfx("setMusicVolume", 0.45);
-    uiPrefs = { fontMode: "pixel", fontScalePct: 100, introEnabled: true, handSort: "none" };
+    uiPrefs = { ...DEFAULT_UI_PREFS };
     saveUiPrefs();
     applyUiSettings();
     sfx("click");
