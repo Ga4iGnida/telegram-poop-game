@@ -3479,7 +3479,10 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
     });
     const data = await resp.json();
     if (data.ok) {
-      if (data.meta_rewards && data.meta_rewards.allies && META) META.allies = data.meta_rewards.allies;
+      if (data.meta_rewards && data.meta_rewards.allies && META) {
+        META.allies = data.meta_rewards.allies;
+        if (state && typeof renderBattle === "function") renderBattle();
+      }
       const allyXp = Number((data.meta_rewards && data.meta_rewards.ally_xp) || 0);
       if (allyXp > 0) logMsg(`Напарники: +${allyXp} XP.`);
       if (data.stats) PLAYER.stats = data.stats;
