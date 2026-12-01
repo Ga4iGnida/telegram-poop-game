@@ -17,12 +17,6 @@ export default {
         const res = (await handleGameApi(req, env, ctx)) || (await handleRaidApi(req, env)) || (await handleMetaApi(req, env));
         return res || apiError(404, "not_found");
       }
-      if (url.pathname === "/game/" || url.pathname === "/game/index.html") {
-        const res = await env.ASSETS.fetch(req);
-        const headers = new Headers(res.headers);
-        headers.set("cache-control", "no-cache, no-store, must-revalidate");
-        return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
-      }
       return await env.ASSETS.fetch(req);
     } catch (err) {
       console.error("unhandled", err);
