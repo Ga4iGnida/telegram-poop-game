@@ -1002,7 +1002,7 @@ function playUltStyle(hid) {
 
 // --- Женя «Я ОБОЖАЮ ПОБЕЖДАТЬ!»: постановочная сцена слот-автомата (пилот) ---
 // Механика уже применена в battle.js: сцена показывает ФАКТИЧЕСКИ выпавшие барабаны.
-const SLOT_JENYA_ART = "/game/assets/cards/ult_jenya_slot_machine.png";
+const SLOT_JENYA_ART = "/game/assets/cards/ult_jenya_slot_machine.webp";
 const SLOT_JENYA_SYMBOLS = ["damage", "shield", "poison", "burn", "frost", "stun"];
 // Лента длиннее экрана: 20 ячеек по 1/3 высоты окна, символов на экране — 3.
 const SLOT_JENYA_CELLS = 20;
@@ -1025,7 +1025,7 @@ function slotJenyaOffset(k) {
 function slotJenyaBuild() {
   if (slotJenyaEls) return slotJenyaEls;
   if (!document.body) return null;
-  const avatar = (CONFIG && CONFIG.heroes && CONFIG.heroes.jenya && CONFIG.heroes.jenya.avatar) || "/game/assets/chars/jenya_hero.jpg";
+  const avatar = (CONFIG && CONFIG.heroes && CONFIG.heroes.jenya && CONFIG.heroes.jenya.avatar) || "/game/assets/chars/jenya_hero.webp";
   const lamps = Array.from({ length: 7 }, (_, i) => `<span class="slot-lamp" style="--i:${i}"></span>`).join("");
   const reels = [0, 1, 2].map((i) => `<div class="slot-reel" data-i="${i}"><div class="slot-strip"></div></div>`).join("");
   const plates = [0, 1, 2].map((i) => `<div class="slot-plate" data-i="${i}"></div>`).join("");
@@ -1277,7 +1277,7 @@ let ultSceneEls = null;
 let ultSceneRun = null;
 
 function ultcHeroArt(hid) {
-  return (CONFIG && CONFIG.heroes && CONFIG.heroes[hid] && CONFIG.heroes[hid].avatar) || "/game/assets/chars/tanya.jpg";
+  return (CONFIG && CONFIG.heroes && CONFIG.heroes[hid] && CONFIG.heroes[hid].avatar) || "/game/assets/chars/tanya.webp";
 }
 
 function ultcImg(src, cls, d) {
@@ -1636,18 +1636,41 @@ function collectPreloadUrls() {
     "/game/assets/bg_panelka.jpg",
     "/game/assets/card_back.jpg",
     "/game/assets/raid_bonuses_banner.jpg",
-    "/game/assets/chars/tanya.jpg",
-    "/game/assets/chars/liza.jpg",
-    "/game/assets/chars/rita.jpg",
-    "/game/assets/cards/ult_jenya_slot_machine.png",
     "/game/assets/skills/tanya_chair_fly.png"
   ]);
-  SLOT_JENYA_SYMBOLS.forEach((s) => urls.add(slotJenyaSymSrc(s)));
+  const activeHeroId = (typeof getActiveHeroId === "function" && getActiveHeroId("story")) || (META && META.profile && META.profile.active_hero) || "tanya";
+  const activeHero = (CONFIG && CONFIG.heroes && CONFIG.heroes[activeHeroId]) || (CONFIG && CONFIG.hero);
+  if (activeHero && activeHero.avatar) urls.add(activeHero.avatar);
+  const activeAllies = (typeof getActiveAllies === "function" && getActiveAllies(activeHeroId)) || ["liza", "rita"];
+  activeAllies.forEach((aid) => {
+    const al = CONFIG && CONFIG.allies && CONFIG.allies[aid];
+    if (al && al.avatar) urls.add(al.avatar);
+  });
+  if (activeHeroId === "jenya" || activeAllies.includes("jenya")) {
+    urls.add("/game/assets/cards/ult_jenya_slot_machine.webp");
+    SLOT_JENYA_SYMBOLS.forEach((s) => urls.add(slotJenyaSymSrc(s)));
+  }
   const icons = [
     "bonuses", "crown", "energy", "home", "hp", "lock", "music", "next", "poison",
     "poop", "rage", "settings", "shield", "sound", "sound_off", "sword", "trophy"
   ];
   icons.forEach((ic) => urls.add(`/game/assets/icons/icon_${ic}.png`));
+
+  const deckIds = (typeof getCurrentDeck === "function" && getCurrentDeck())
+    || (META && META.profile && Array.isArray(META.profile.deck) && META.profile.deck)
+    || (CONFIG && Array.isArray(CONFIG.default_deck) ? CONFIG.default_deck : []);
+  const seenCards = new Set();
+  deckIds.forEach((cid) => {
+    if (!cid || seenCards.has(cid)) return;
+    seenCards.add(cid);
+    const c = (typeof findCardDef === "function" && findCardDef(cid)) || (CONFIG && CONFIG.cards && CONFIG.cards[cid]);
+    if (c && c.art) urls.add(c.art);
+  });
+  return Array.from(urls);
+}
+
+function collectBackgroundPreloadUrls() {
+  const urls = new Set();
   const raidEvs = (CONFIG && Array.isArray(CONFIG.raid_events)) ? CONFIG.raid_events : (CONFIG && CONFIG.raid_event ? [CONFIG.raid_event] : []);
   raidEvs.forEach((rev) => {
     if (!rev) return;
@@ -1669,10 +1692,29 @@ function collectPreloadUrls() {
   return Array.from(urls);
 }
 
+function scheduleIdleAssetPreload(criticalSet) {
+  if (typeof Image === "undefined") return;
+  const queue = collectBackgroundPreloadUrls().filter((u) => !criticalSet.has(u));
+  if (!queue.length) return;
+  const ric = (typeof window !== "undefined" && window.requestIdleCallback)
+    ? (fn) => window.requestIdleCallback(fn, { timeout: 2500 })
+    : (fn) => setTimeout(fn, 400);
+  const pump = () => {
+    const batch = queue.splice(0, 4);
+    batch.forEach((u) => { const img = new Image(); img.src = u; });
+    if (queue.length) ric(pump);
+  };
+  ric(pump);
+}
+
 function preloadAllAssets() {
   if (typeof Image === "undefined") return Promise.resolve();
   const urls = collectPreloadUrls();
-  if (!urls.length) return Promise.resolve();
+  const criticalSet = new Set(urls);
+  if (!urls.length) {
+    scheduleIdleAssetPreload(criticalSet);
+    return Promise.resolve();
+  }
   let done = 0;
   const total = urls.length;
   return new Promise((resolve) => {
@@ -1680,6 +1722,7 @@ function preloadAllAssets() {
     const finish = () => {
       if (finished) return;
       finished = true;
+      scheduleIdleAssetPreload(criticalSet);
       resolve();
     };
     const safety = setTimeout(finish, 6500);

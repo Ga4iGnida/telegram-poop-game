@@ -1802,7 +1802,7 @@ function getActiveHeroName() {
 
 function getHeroAvatar() {
   const hid = (state && state.heroId) || "tanya";
-  return (CONFIG && CONFIG.heroes && CONFIG.heroes[hid] && CONFIG.heroes[hid].avatar) || "/game/assets/chars/tanya.jpg";
+  return (CONFIG && CONFIG.heroes && CONFIG.heroes[hid] && CONFIG.heroes[hid].avatar) || "/game/assets/chars/tanya.webp";
 }
 
 // «Я ОБОЖАЮ ПОБЕДАТЬ!»: слот-машина Жени, один барабан из шести.
@@ -3364,7 +3364,7 @@ function openRewardScreen(defeatedEnemy, earned, opts = {}) {
   restBtn.innerHTML = solo
     ? `<div class="item-tag">ОТДЫХ 20%</div><div><strong>Костёр</strong><div class="muted">Восстанавливает +${restHeal} HP (20% макс. HP).</div></div>`
     : `
-    <img src="/game/assets/cards/card_carbonara.jpg" onerror="this.src='/game/assets/card_back.jpg'" />
+    <img src="/game/assets/cards/card_carbonara.webp" onerror="this.src='/game/assets/card_back.jpg'" />
     <div>
       <strong>Кухня с Ритой (Отдых)</strong>
       <div class="muted">Восстанавливает +${restHeal} HP Выдержки перед следующим боем!</div>
@@ -3454,7 +3454,7 @@ function pickWeightedItems(pool, count) {
       restBtn.innerHTML = solo
         ? `<div class="item-tag">ОТДЫХ 20%</div><div><strong>Костёр</strong><div class="muted">Рюкзак полон (${runItemCap} предметов за забег) — только отдых: +${restHeal} HP.</div></div>`
         : `
-        <img src="/game/assets/cards/card_carbonara.jpg" onerror="this.src='/game/assets/card_back.jpg'" />
+        <img src="/game/assets/cards/card_carbonara.webp" onerror="this.src='/game/assets/card_back.jpg'" />
         <div>
           <strong>Кухня с Ритой (Отдых)</strong>
           <div class="muted">Рюкзак полон (${runItemCap} предметов за забег). Восстанавливает +${restHeal} HP перед следующим боем!</div>

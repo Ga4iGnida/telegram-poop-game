@@ -65,8 +65,13 @@ describe("game config", () => {
   });
 
   it("applies admin overrides", () => {
-    const cfg = buildGameConfig({ hero: { max_hp: 9999 }, multipliers: { score: 2 } }, "sonya_syphilis");
+    const cfg = buildGameConfig(
+      { hero: { max_hp: 9999, ult_dmg: 10 }, multipliers: { score: 2 }, cards: { tyson_bez_skidki: { dmg: 12 } } },
+      "sonya_syphilis",
+    );
     expect(cfg.hero.max_hp).toBe(9999);
     expect(cfg.multipliers.score).toBe(2);
+    expect(cfg.hero.ult.desc).toContain("10/13/16/19");
+    expect(cfg.cards.tyson_bez_skidki.desc).toContain("12 урона");
   });
 });

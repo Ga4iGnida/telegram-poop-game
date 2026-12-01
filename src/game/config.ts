@@ -10,7 +10,65 @@ function scalePositive(value: number, mult: number): number {
   return Math.max(1, Math.round(value * mult));
 }
 
-function rebuildCardLevelTexts(cardId: string, lv: AnyObj, baseShort: string, baseDesc: string): [string, string] {
+function describeCardLevel(lv: AnyObj, lvlNum = 1, baseCd = 0): [string, string] {
+  const parts: string[] = [];
+  const shortParts: string[] = [];
+  const cd = Number(lv.cooldown ?? baseCd ?? 0);
+
+  if (lv.dmg != null && Number(lv.dmg) > 0) {
+    const hits = Number(lv.hits || 1);
+    const pierce = lv.pierce ? " сквозь Щит" : "";
+    const dTxt = hits > 1 ? `${lv.dmg}×${hits} урона${pierce}` : `${lv.dmg} урона${pierce}`;
+    parts.push(dTxt);
+    shortParts.push(hits > 1 ? `${lv.dmg}×${hits} ур.` : `${lv.dmg} ур.`);
+  }
+  if (lv.dmg_per_played) { parts.push(`+${lv.dmg_per_played} за карту в ходе`); shortParts.push(`+${lv.dmg_per_played}/карта`); }
+  if (lv.dmg_from_dots) { parts.push(`+${lv.dmg_from_dots}×DoT урона`); shortParts.push(`+${lv.dmg_from_dots}×DoT`); }
+  if (lv.guaranteed_crit) { parts.push("100% Крит"); shortParts.push("Крит"); }
+  else if (lv.crit) { const c = Math.round(Number(lv.crit) * 100); parts.push(`+${c}% Крит`); shortParts.push(`+${c}% крит`); }
+  if (lv.block) { parts.push(`+${lv.block} Щита`); shortParts.push(`+${lv.block} щит`); }
+  if (lv.block_retain) { parts.push("Щит сохраняется"); shortParts.push("сохр. щит"); }
+  if (lv.shield_steal) { parts.push(`кража ${lv.shield_steal} Щита`); shortParts.push(`кража ${lv.shield_steal}`); }
+  if (lv.heal) { parts.push(`+${lv.heal} HP`); shortParts.push(`+${lv.heal} HP`); }
+  if (lv.heal_summons) { parts.push(`+${lv.heal_summons} HP суммонам`); }
+  if (lv.poison) { parts.push(`Яд +${lv.poison}`); shortParts.push(`Яд +${lv.poison}`); }
+  if (lv.burn) { parts.push(`Ожог ${lv.burn}/ход`); shortParts.push(`Ожог ${lv.burn}`); }
+  if (lv.burn_double) { parts.push("×2 Ожога"); shortParts.push("×2 Ожог"); }
+  if (lv.frost) { parts.push(`Мороз ${lv.frost} х.`); shortParts.push(`Мороз ${lv.frost}`); }
+  if (lv.lightning) { parts.push(`Молния ${lv.lightning}`); shortParts.push(`Молния ${lv.lightning}`); }
+  if (lv.penalty) { parts.push(`Штраф +${lv.penalty}`); shortParts.push(`Штраф +${lv.penalty}`); }
+  if (lv.tick_dots) { parts.push("мгновенный тик DoT"); shortParts.push("тик DoT"); }
+  if (lv.stun) { const s = Math.round(Number(lv.stun) * 100); parts.push(`${s}% Стан`); shortParts.push(`${s}% стан`); }
+  if (lv.vuln) { parts.push(`Уязвимость ${lv.vuln} х.`); shortParts.push("Уязв."); }
+  if (lv.weak) { parts.push(`Слабость ${lv.weak} х.`); shortParts.push("Слаб."); }
+  if (lv.atk_strip) { parts.push(`-${lv.atk_strip} АТК`); }
+  if (lv.atk_strip_total) { parts.push(`-${lv.atk_strip_total} АТК`); }
+  if (lv.evade) { parts.push(`Уклон ${lv.evade} х.`); shortParts.push("Уклон"); }
+  if (lv.cleanse) { parts.push("чистка дебаффов"); shortParts.push("чист."); }
+  if (lv.debuff_immune) { parts.push(`иммунитет ${lv.debuff_immune} х.`); }
+  if (lv.energy) { parts.push(`+${lv.energy} ОД`); shortParts.push(`+${lv.energy} ОД`); }
+  if (lv.energy_next) { parts.push(`+${lv.energy_next} ОД след. ход`); }
+  if (lv.draw) { parts.push(`+${lv.draw} карт`); shortParts.push(`+${lv.draw}к`); }
+  if (lv.rage) { parts.push(`+${lv.rage}% Ярости`); }
+  if (lv.cd_reduce) { parts.push(`-${lv.cd_reduce} КД карты`); shortParts.push(`-${lv.cd_reduce} КД`); }
+  if (lv.cd_reduce_all) { parts.push(`-${lv.cd_reduce_all} КД всем`); shortParts.push(`-${lv.cd_reduce_all} КД`); }
+  if (lv.ally_cd_reduce) { parts.push(`-${lv.ally_cd_reduce} КД напарникам`); }
+  if (lv.repeat_if_synergy) { parts.push("повтор при синергии"); }
+  if (lv.summon && typeof lv.summon === "object") {
+    const sm = lv.summon;
+    const taunt = Array.isArray(sm.tags) && sm.tags.includes("taunt") ? " (таунт)" : "";
+    parts.push(`суммон ${sm.name || sm.id} ${sm.atk}/${sm.hp}${taunt}`);
+    shortParts.push(`${sm.name || "Суммон"} ${sm.atk}/${sm.hp}`);
+  }
+  if (lv.self_dmg) { parts.push(`себе -${lv.self_dmg} HP`); }
+
+  const cdTag = cd > 0 ? ` · КД ${cd}` : "";
+  const shortDesc = `${lvlNum > 1 ? `${lvlNum} ур. · ` : ""}${shortParts.slice(0, 3).join(" · ")}${cdTag}`.trim();
+  const longDesc = `${lvlNum > 1 ? `Ур. ${lvlNum}${cd > 0 ? `, КД ${cd}` : ""}: ` : (cd > 0 ? `КД ${cd}: ` : "")}${parts.join(", ")}.`;
+  return [shortDesc, longDesc];
+}
+
+function rebuildCardLevelTexts(cardId: string, lv: AnyObj, baseShort: string, baseDesc: string, lvlNum = 1, baseCd = 0): [string, string] {
   const n = (key: string, fallback = 0) => Number(lv[key] ?? fallback);
   const pct = (key: string, fallback = 0) => Math.round(Number(lv[key] ?? fallback) * 100);
   switch (cardId) {
@@ -138,7 +196,7 @@ function rebuildCardLevelTexts(cardId: string, lv: AnyObj, baseShort: string, ba
       return [`ЛЕГЕНДА · +${e} ОД · +${dr}к · КД 5`, `ЛЕГЕНДАРНАЯ (КД 5 х.): +${e} ОД, добор ${dr} карт, +40% к Криту на ${ct} хода и +${rg}% Ярости.`];
     }
     default:
-      return [baseShort, baseDesc];
+      return describeCardLevel(lv, lvlNum, baseCd);
   }
 }
 
@@ -251,7 +309,12 @@ export function buildGameConfig(overrides: AnyObj, activeEventId: string): GameC
     hero.ult.dmg_high = scalePositive(Number(hero.ult.dmg_high), playerDmgMult);
   }
   if (Object.keys(heroOv).length || playerDmgMult !== 1) {
-    hero.ult.desc = `${hero.ult.dmg} чистого урона сквозь Щит (${hero.ult.dmg_high} по бывшим 8-10/10!), +${hero.ult.block} Щита и 100% СТАН на 1 ход.`;
+    const d0 = Number(hero.ult.dmg || 9);
+    const hits = Number(hero.ult.hits || 4);
+    const hitStr = hits > 1
+      ? `${Array.from({ length: hits }, (_, i) => d0 + i * 3).join("/")} урона сквозь Щит (${hits} нарастающих удара, шанс ${Math.round(Number(hero.ult.effect_chance ?? 0.33) * 100)}% на эффект)`
+      : `${d0} чистого урона сквозь Щит`;
+    hero.ult.desc = `${hitStr}${Number(hero.ult.block || 0) > 0 ? `, +${hero.ult.block} Щита` : ""}.`;
     // The client reads CONFIG.heroes[hid] (CONFIG.hero is only a fallback), so mirror the edits there.
     const mirror = cfg.heroes?.[hero.id];
     if (mirror) {
@@ -296,11 +359,11 @@ export function buildGameConfig(overrides: AnyObj, activeEventId: string): GameC
       }
     }
     if (changed && levels.length) {
-      for (const lv of levels) {
-        const [sd, ld] = rebuildCardLevelTexts(cid, lv, lv.short_desc || "", lv.desc || "");
+      levels.forEach((lv, idx) => {
+        const [sd, ld] = rebuildCardLevelTexts(cid, lv, lv.short_desc || "", lv.desc || "", idx + 1, Number(card.cooldown || 0));
         lv.short_desc = sd;
         lv.desc = ld;
-      }
+      });
       card.short_desc = levels[0].short_desc;
       card.desc = levels[0].desc;
     }

@@ -250,7 +250,7 @@ function renderStoryLine() {
   $("story-stage-tag").textContent = storyQueue.tag || "VHS·94";
   $("story-modal-title").textContent = storyQueue.title || "";
   $("story-progress").textContent = `${storyQueue.idx + 1} / ${total}`;
-  $("story-speaker-avatar").src = ln.avatar || "/game/assets/chars/tanya.jpg";
+  $("story-speaker-avatar").src = ln.avatar || "/game/assets/chars/tanya.webp";
   $("story-speaker-name").textContent = ln.speaker || "Таня";
   $("story-speaker-role").textContent = ln.role || "";
   typeStoryText($("story-dialogue-text"), ln.text || "");
@@ -387,7 +387,7 @@ const RAID_TUTORIAL_STEPS = [
     pos: "bottom",
     pointer: "ГЕРОЙ РЕЙДА",
     title: "ШАГ 3/4 · АРТЁМ, ПОХУИЗМ И СОХРАНЕНИЕ В СОЛО",
-    icons: [{ avatar: "/game/assets/chars/artem_hero.jpg", label: "Артём" }, { icon: "shield", label: "Сейв" }],
+    icons: [{ avatar: "/game/assets/chars/artem_hero.webp", label: "Артём" }, { icon: "shield", label: "Сейв" }],
     body: "В рейде Сони Артём доступен бесплатно всем участникам, а в Архиве Владососа прогресс сохраняется после каждого кента и фазы — можно выйти и продолжить позже!",
     tip: "В мировой зачёт Сони идёт твой лучший урон за сутки (UTC+7)."
   },
@@ -862,7 +862,7 @@ async function openPlayerProfileModal(uid) {
     const cos = mc.cosmetics || {};
     const selFrame = (cos.frames || []).find((f) => f.id === (p.selected_cosmetics && p.selected_cosmetics.frames)) || { css_class: "frame-default" };
     const selTitle = (cos.titles || []).find((x) => x.id === (p.selected_cosmetics && p.selected_cosmetics.titles)) || { name: "Новичок Дым'Ок" };
-    const heroCfg = (mc.hero_roster || []).find((h) => h.id === p.active_hero) || { name: "Таня", avatar: "/game/assets/chars/tanya.jpg" };
+    const heroCfg = (mc.hero_roster || []).find((h) => h.id === p.active_hero) || { name: "Таня", avatar: "/game/assets/chars/tanya.webp" };
     const avaUrl = TOKEN ? `/api/game/avatar/${p.user_id}?token=${encodeURIComponent(TOKEN)}` : heroCfg.avatar;
     const buffs = Object.entries(p.computed_stats || {}).map(([k, v]) => typeof formatStatBadge === "function" ? formatStatBadge(k, v) : `${k}: ${v}`).join("");
     body.innerHTML = `

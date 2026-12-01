@@ -20,7 +20,7 @@ function getProfileAvatarSrc(uid, fallbackHeroAvatar) {
     window.Telegram.WebApp.initDataUnsafe.user && window.Telegram.WebApp.initDataUnsafe.user.photo_url;
   if (tgPhoto) return tgPhoto;
   if (uid && TOKEN) return `/api/game/avatar/${uid}?token=${encodeURIComponent(TOKEN)}`;
-  return fallbackHeroAvatar || "/game/assets/chars/tanya.jpg";
+  return fallbackHeroAvatar || "/game/assets/chars/tanya.webp";
 }
 
 function promptUploadAvatar(uid) {
@@ -82,7 +82,7 @@ function renderProfileScreen() {
   const selFrame = (cos.frames || []).find((f) => f.id === (p.selected_cosmetics && p.selected_cosmetics.frames)) || { css_class: "frame-default" };
   const selTitle = (cos.titles || []).find((x) => x.id === (p.selected_cosmetics && p.selected_cosmetics.titles)) || { name: "Новичок Дым'Ок" };
   const xpPct = p.xp_next > 0 ? Math.min(100, Math.round((p.xp / p.xp_next) * 100)) : 100;
-  const heroCfg = (mc.hero_roster || []).find((h) => h.id === p.active_hero) || { avatar: "/game/assets/chars/tanya.jpg" };
+  const heroCfg = (mc.hero_roster || []).find((h) => h.id === p.active_hero) || { avatar: "/game/assets/chars/tanya.webp" };
   const avaSrc = getProfileAvatarSrc(p.user_id, heroCfg.avatar);
 
   const hdr = $("profile-hero-header");
@@ -115,7 +115,7 @@ function renderProfileScreen() {
     if (avaImg) {
       avaImg.onerror = () => {
         avaImg.onerror = null;
-        avaImg.src = heroCfg.avatar || "/game/assets/chars/tanya.jpg";
+        avaImg.src = heroCfg.avatar || "/game/assets/chars/tanya.webp";
         if (upBtn) upBtn.classList.remove("hidden");
       };
     }
@@ -617,14 +617,14 @@ function renderProfileWardrobe(body, p, mc) {
   const selTitle = (cos.titles || []).find((x) => x.id === selected.titles) || { name: "Новичок Дым'Ок" };
   const selBack = (cos.card_backs || []).find((x) => x.id === selected.card_backs) || { id: "back_default", name: "Классика Дым'Ок" };
   const selVfx = (cos.vfx || []).find((x) => x.id === selected.vfx) || { id: "vfx_default", name: "Стандартный удар" };
-  const heroCfg = (mc.hero_roster || []).find((h) => h.id === p.active_hero) || { avatar: "/game/assets/chars/tanya.jpg" };
+  const heroCfg = (mc.hero_roster || []).find((h) => h.id === p.active_hero) || { avatar: "/game/assets/chars/tanya.webp" };
   const avaSrc = getProfileAvatarSrc(p.user_id, heroCfg.avatar);
 
   let html = `
     <div class="wardrobe-preview-card">
       <div class="wp-left">
         <div class="profile-avatar-frame ${escHtml(selFrame.css_class || "frame-default")}">
-          <img src="${escHtml(avaSrc)}" onerror="this.src='${escHtml(heroCfg.avatar || "/game/assets/chars/tanya.jpg")}'" alt="" />
+          <img src="${escHtml(avaSrc)}" onerror="this.src='${escHtml(heroCfg.avatar || "/game/assets/chars/tanya.webp")}'" alt="" />
         </div>
         <div>
           <div class="muted">Предпросмотр косметики</div>

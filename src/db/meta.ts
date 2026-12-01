@@ -61,7 +61,7 @@ const EXTRA_ACHIEVEMENTS: AnyObj[] = [
   { id: "ach_all_leg", cat: "collection", name: "Оптовая закупка", desc: "Собрать 5 Легендарных карт в коллекции.", metric: "legendaries_owned", target: 5, reward_tugriki: 700, reward_cases: 0, reward_cosmetic: "back_foil" },
   { id: "ach_cards_max", cat: "collection", name: "Десятка — не приговор", desc: "Прокачать 10 карт до максимального 10 уровня.", metric: "cards_at_max", target: 10, reward_tugriki: 600, reward_cases: 1, reward_cosmetic: null },
   { id: "ach_tugrich_10k", cat: "collection", name: "Тугричный магнат", desc: "Заработать 10 000 Тугриков за всё время.", metric: "tugriki_earned", target: 10000, reward_tugriki: 700, reward_cases: 1, reward_cosmetic: null },
-].map((a) => ({ ...a, icon: `/game/assets/ach/${a.id}.png` }));
+].map((a) => ({ ...a, icon: `/game/assets/ach/${a.id}.webp` }));
 
 const ACHIEVEMENTS: AnyObj[] = [...((META.achievements as AnyObj[]) || []), ...EXTRA_ACHIEVEMENTS];
 const ACH_BY_ID = new Map(ACHIEVEMENTS.map((a) => [String(a.id), a]));
