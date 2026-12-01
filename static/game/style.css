@@ -2290,7 +2290,22 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
   flex-direction: column;
   gap: 12px;
   margin-bottom: 0;
-  padding: 0 14px 4px;
+  padding: 0 14px 10px;
+  scrollbar-width: thin;
+  scrollbar-color: #5a6357 #121615;
+}
+
+.settings-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.settings-list::-webkit-scrollbar-track {
+  background: #121615;
+}
+
+.settings-list::-webkit-scrollbar-thumb {
+  background: #5a6357;
+  border: 1px solid #121615;
 }
 
 .settings-group {
@@ -2476,9 +2491,13 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
   align-items: center;
   gap: 10px;
   padding: 10px 14px 14px;
-  background: #161918;
-  border-top: 2px dashed #3f473e;
+  background: #101413;
+  border-top: 2px solid #3f473e;
   box-shadow: 0 -10px 16px rgba(0, 0, 0, 0.5);
+}
+
+.settings-actions button {
+  min-height: 44px;
 }
 
 @media (max-width: 380px) {
@@ -2486,7 +2505,7 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
     padding: 10px 10px 6px;
   }
   .settings-list {
-    padding: 0 10px 2px;
+    padding: 0 10px 10px;
   }
   .settings-actions {
     padding: 8px 10px 10px;
