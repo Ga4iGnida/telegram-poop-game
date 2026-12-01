@@ -99,6 +99,7 @@ function buildRunSavePayload() {
     costMods: state.costMods || {},
     itemRerollUsed: !!state._itemRerollUsed,
     synergiesTriggered: state.synergiesTriggered || 0,
+    starterLv1: !!state.starterLv1,
     fork: state.fork || null,
     endless: state.endless || null,
     hardmodeTier: (window.HARDMODE_TIER || 0),
@@ -137,18 +138,21 @@ function saveRunProgress(localOnly) {
 }
 
 function loadSavedRun() {
+  const candidates = [];
   if (SERVER_SAVED_RUN && SERVER_SAVED_RUN.hero && SERVER_SAVED_RUN.hero.hp > 0 && (SERVER_SAVED_RUN.boss || SERVER_SAVED_RUN.endless)) {
-    return SERVER_SAVED_RUN;
+    candidates.push(SERVER_SAVED_RUN);
   }
   try {
     const raw = localStorage.getItem(getRunSaveKey());
-    if (!raw) return null;
-    const data = JSON.parse(raw);
-    if (!data || !data.hero || data.hero.hp <= 0 || (!data.boss && !data.endless)) return null;
-    return data;
-  } catch (_) {
-    return null;
-  }
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (data && data.hero && data.hero.hp > 0 && (data.boss || data.endless)) candidates.push(data);
+    }
+  } catch (_) {}
+  // A reload caused by live_update must prefer the freshest local snapshot:
+  // the keepalive server save may not have landed yet.
+  candidates.sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0));
+  return candidates[0] || null;
 }
 
 function loadRaidSavedRun() {

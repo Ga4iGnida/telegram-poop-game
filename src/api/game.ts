@@ -188,6 +188,7 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
     endlessWave,
     runId: runId || undefined,
     difficulty,
+    damageDelta,
   });
 
   let tgSynced = false;
@@ -218,6 +219,7 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   let metaRewards: Record<string, any> | null = null;
   if (!runId || damageDelta > 0 || (won && !wonDuplicate)) {
     metaRewards = await awardRunRewards(env, {
+      user_id: user.uid,
       damage: rewardDamage,
       mode,
       won,

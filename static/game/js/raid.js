@@ -84,6 +84,8 @@ function startNewRun(forceTut = false, mode = "story") {
     busy: false
   };
   state.endless = null;
+  // Snapshot the achievement condition before battle XP can level allies up.
+  state.starterLv1 = typeof isStarterLv1Run === "function" ? isStarterLv1Run() : false;
 
   if (mode === "endless") startEndlessRun();
   else startEncounter(0, 0);

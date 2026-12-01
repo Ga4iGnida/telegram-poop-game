@@ -34,6 +34,8 @@ const SCORE_PROGRESS = `UPDATE game_scores SET
     best_turns = MIN(best_turns, ?),
     endless_best_score = MAX(COALESCE(endless_best_score, 0), ?),
     endless_best_wave = MAX(COALESCE(endless_best_wave, 0), ?),
+    wins_count = wins_count + ?,
+    total_damage = total_damage + ?,
     updated_at = CURRENT_TIMESTAMP
     WHERE user_id = ?`;
 
@@ -58,6 +60,8 @@ export interface SubmitGameRunArgs {
   endlessWave?: number;
   runId?: string;
   difficulty?: number;
+  /** New cumulative damage since the previous post for this run. */
+  damageDelta?: number;
 }
 
 function toInt(value: unknown): number {
@@ -96,10 +100,17 @@ export async function submitGameRun(env: Env, args: SubmitGameRunArgs): Promise<
 
   const params = [userId, cleanUser, cleanName, sScore, sStage, winInc, winTurns, damage, eScore, eWave];
   const existingReceipt = runId
-    ? await first(env, "SELECT 1 FROM game_run_receipts WHERE user_id = ? AND run_id = ?", userId, runId)
+    ? await first<{ won: number }>(env, "SELECT won FROM game_run_receipts WHERE user_id = ? AND run_id = ?", userId, runId)
     : null;
   if (runId && existingReceipt) {
-    await run(env, SCORE_PROGRESS, cleanUser, cleanName, sScore, sStage, winTurns, eScore, eWave, userId);
+    // The final win is often a second post for the same run: the first post
+    // created the receipt without a win. Claim it once, then add it to the row.
+    const claimedWin = !isEndless && args.won
+      ? await run(env, "UPDATE game_run_receipts SET won = 1 WHERE user_id = ? AND run_id = ? AND won = 0", userId, runId)
+      : 0;
+    const winAdd = claimedWin === 1 ? 1 : 0;
+    const damageAdd = Math.max(0, toInt(args.damageDelta));
+    await run(env, SCORE_PROGRESS, cleanUser, cleanName, sScore, sStage, winTurns, eScore, eWave, winAdd, damageAdd, userId);
   } else {
     const statements = [
       runId
@@ -107,7 +118,7 @@ export async function submitGameRun(env: Env, args: SubmitGameRunArgs): Promise<
         : stmt(env, SCORE_UPSERT, ...params),
     ];
     if (runId) {
-      statements.push(stmt(env, "INSERT OR IGNORE INTO game_run_receipts (user_id, run_id) VALUES (?, ?)", userId, runId));
+      statements.push(stmt(env, "INSERT OR IGNORE INTO game_run_receipts (user_id, run_id, won) VALUES (?, ?, ?)", userId, runId, winInc));
     }
     try {
       await batch(env, statements);

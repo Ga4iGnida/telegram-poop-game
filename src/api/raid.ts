@@ -105,6 +105,7 @@ export async function handleRaidSync(req: Request, env: Env): Promise<Response> 
   let metaRewards: Record<string, any> | null = null;
   if (res.delta > 0) {
     metaRewards = await awardRunRewards(env, {
+      user_id: user.uid,
       damage: Math.max(0, Math.trunc(res.delta)),
       mode: "event_active",
       won: Boolean(data.run_finished),
@@ -265,6 +266,7 @@ export async function handleSoloFinish(req: Request, env: Env): Promise<Response
   let rewards: Record<string, any> | null = null;
   if (res.awarded && res.reward_eligible) {
     const base = await awardRunRewards(env, {
+      user_id: r.uid,
       damage,
       mode: "event_archive",
       won: true,

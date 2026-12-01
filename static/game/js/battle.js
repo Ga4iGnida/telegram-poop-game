@@ -3473,7 +3473,7 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
         enemy_kind: enemyKind,
         synergies_triggered: state.synergiesTriggered || 0,
         summons_spawned: state.summonsSpawned || 0,
-        starter_lv1: isStarterLv1Run(),
+        starter_lv1: state.starterLv1 != null ? !!state.starterLv1 : isStarterLv1Run(),
         fork_tug_pct: Math.max(0, Math.min(0.2, (state.fork && state.fork.tug) || 0))
       })
     });
@@ -3610,7 +3610,9 @@ async function finishRun(won) {
     $("end-desc").textContent = `${getActiveHeroName()} отдохнёт после смены и вернётся с новой битой от бабушки.`;
   }
 
-  await submitScoreToServer(won, Math.max(1, stageReached), !!won && state.mode === "story", won && state.mode === "story" ? "boss" : "");
+  // The winning battle already posted battle_won + enemy_kind for ally XP.
+  // Repeating it here would award the final boss's ally XP twice.
+  await submitScoreToServer(won, Math.max(1, stageReached), false, "");
 
   $("end-stats-grid").innerHTML = `
     <div class="stat-cell"><strong>${state.score}</strong><div class="muted">Очков за забег</div></div>

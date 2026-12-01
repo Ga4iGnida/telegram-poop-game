@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import type { Env } from "../../src/env";
@@ -56,8 +56,10 @@ export interface TestEnv extends Env {
 
 export function createTestEnv(overrides: Partial<Env> = {}): TestEnv {
   const db = new DatabaseSync(":memory:");
-  const migration = readFileSync(resolve(ROOT, "migrations/0001_init.sql"), "utf8");
-  db.exec(migration);
+  const migrationsDir = resolve(ROOT, "migrations");
+  for (const file of readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort()) {
+    db.exec(readFileSync(resolve(migrationsDir, file), "utf8"));
+  }
   const d1 = new TestD1(db);
   const env = {
     DB: d1 as unknown as D1Database,

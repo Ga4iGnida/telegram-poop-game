@@ -208,6 +208,13 @@ $("btn-play-again").onclick = () => {
   else if (state && state.mode === "endless") startEndlessRun();
   else startNewRun(false);
 };
+if ($("btn-end-menu")) $("btn-end-menu").onclick = () => {
+  sfx("click");
+  if (typeof closeRaidVictoryModal === "function") closeRaidVictoryModal();
+  showScreen("menu");
+  updateContinueButton();
+  renderMenuProfile();
+};
 $("btn-end-to-top").onclick = () => {
   lbTab = (state && state.mode === "raid") ? "raid" : (state && state.mode === "endless") ? "endless" : "global";
   renderLeaderboard();

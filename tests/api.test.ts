@@ -77,12 +77,51 @@ describe("http api", () => {
     expect(data.stats.best_score).toBe(500);
     expect(data.stats.wins_count).toBe(1);
     expect(data.meta_rewards).toBeTruthy();
+    const meta = await (await call(env, `/api/game/meta/state?token=${encodeURIComponent(tok)}`)).json() as any;
+    expect(meta.profile.xp).toBeGreaterThan(0);
+    expect(meta.profile.tugriki).toBeGreaterThan(0);
+    expect(meta.profile.stats.story_wins).toBe(1);
     // The same run_id must not bump the counters twice.
     const again = await (await post(env, "/api/game/score", {
       token: tok, mode: "story", score: 500, stage: 3, won: true, turns: 12, damage: 900, run_id: "run-1",
     })).json() as any;
     expect(again.stats.total_runs).toBe(1);
     expect(again.stats.wins_count).toBe(1);
+  });
+
+  it("keeps wins and damage after a per-battle progress post", async () => {
+    const tok = await token(env);
+    const progress = await (await post(env, "/api/game/score", {
+      token: tok, mode: "story", score: 100, stage: 1, won: false, turns: 10, damage: 400, run_id: "run-progress",
+    })).json() as any;
+    expect(progress.stats.total_runs).toBe(1);
+    expect(progress.stats.wins_count).toBe(0);
+    expect(progress.stats.total_damage).toBe(400);
+
+    const finish = await (await post(env, "/api/game/score", {
+      token: tok, mode: "story", score: 900, stage: 3, won: true, turns: 20, damage: 900, run_id: "run-progress",
+    })).json() as any;
+    expect(finish.stats.best_score).toBe(900);
+    expect(finish.stats.wins_count).toBe(1);
+    expect(finish.stats.total_runs).toBe(1);
+    expect(finish.stats.total_damage).toBe(900);
+    const meta = await (await call(env, `/api/game/meta/state?token=${encodeURIComponent(tok)}`)).json() as any;
+    expect(meta.profile.stats.score_run_damage).toBe(900);
+    expect(meta.profile.stats.story_wins).toBe(1);
+    expect(meta.profile.xp).toBeGreaterThan(0);
+    expect(meta.profile.tugriki).toBeGreaterThan(0);
+
+    const retry = await (await post(env, "/api/game/score", {
+      token: tok, mode: "story", score: 900, stage: 3, won: true, turns: 20, damage: 900, run_id: "run-progress",
+    })).json() as any;
+    expect(retry.stats.wins_count).toBe(1);
+    expect(retry.stats.total_damage).toBe(900);
+  });
+
+  it("reports the deployed game version", async () => {
+    const r = await call(env, "/api/game/version");
+    expect(r.status).toBe(200);
+    expect((await r.json() as any).version).toBe("dev");
   });
 
   it("saves and clears a run, and saves a deck", async () => {

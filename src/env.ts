@@ -3,6 +3,7 @@ export interface Env {
   ASSETS: Fetcher;
 
   BOT_TOKEN: string;
+  CF_VERSION_METADATA?: { id?: string; tag?: string; timestamp?: string };
 
   ADMIN_ID?: string;
   ADMIN_USERNAME?: string;

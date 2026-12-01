@@ -561,6 +561,7 @@ export async function handleCosmeticAction(
 
 export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   const uid = int(args.user_id ?? args.uid);
+  if (!uid) throw new Error("awardRunRewards: user_id is required");
   const mode = String(args.mode || "story");
   let damage = clamp(int(args.damage), 0, 100000);
   if (int(args.turns) > 300) damage = 0; // anti-farm: turn cap zeroes damage-based rewards
