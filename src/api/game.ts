@@ -4,7 +4,7 @@ import { getGameOverrides, isAdmin } from "../db/settings";
 import { getGameDeck, getGameLeaderboard, getGameLeaderboardMeta, getEndlessLeaderboard, getPlayerGameStats, getGameRun, saveGameDeck, saveGameRun, clearGameRun, submitGameRun } from "../db/scores";
 import { getRaidEvent, getRaidLeaderboard, getRaidParticipant } from "../db/raid";
 import { getDmBlockedUids } from "../db/targets";
-import { getOrCreateMetaProfile, getTalentsState, awardRunRewards, getPlayerAllies, getPlayerAchievements, getPublicPlayerProfile, enrichLeaderboardDifficulty } from "../db/meta";
+import { getOrCreateMetaProfile, getTalentsState, awardRunRewards, getPlayerAllies, getPlayerAchievements, getPublicPlayerProfile, enrichLeaderboardDifficulty, ensureDailyQuests } from "../db/meta";
 import { getPlayerCards, getDailyShop, getPityStates } from "../db/shop";
 import { buildGameConfig } from "../game/config";
 import { apiError, json, readJson, safeInt } from "../lib/http";
@@ -41,7 +41,7 @@ export async function buildMetaBundle(env: Env, uid: number): Promise<Record<str
     getPityStates(env, uid),
     getPlayerAchievements(env, uid),
   ]);
-  return { profile, talents, allies, cards, daily_shop: daily, pity, achievements };
+  return { profile, talents, allies, cards, daily_shop: daily, pity, achievements, daily_quests: ensureDailyQuests(profile.stats) };
 }
 
 export async function handleGameConfig(req: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {

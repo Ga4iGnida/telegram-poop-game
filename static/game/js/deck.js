@@ -349,6 +349,12 @@ function isCardOwned(cardId) {
 // каждый ход и гарантированные синергии — цикл-деки ломают кард-риск (сим: 27% сюжета на 4 картах).
 const MIN_DECK_SIZE = 8;
 
+function cardMaxCopies(card) {
+  if (!card) return 2;
+  const cv = typeof getCardView === "function" ? getCardView(card.id) : card;
+  return Number((cv && cv.cooldown) || card.cooldown || 0) > 0 ? 1 : 2;
+}
+
 function normalizeCustomDeck(rawObj) {
   const fallback = getDefaultStarterDeckObj();
   if (!CONFIG || !CONFIG.cards || !rawObj) return fallback;
@@ -365,7 +371,7 @@ function normalizeCustomDeck(rawObj) {
     if (!c) return;
     if (c.rarity === "legendary") return takeLeg(cid);
     if (cards.length >= 10 || !isCardOwned(cid)) return;
-    if (cards.filter((x) => x === cid).length >= 2) return;
+    if (cards.filter((x) => x === cid).length >= cardMaxCopies(c)) return;
     cards.push(cid);
   };
   if (Array.isArray(rawObj)) {
@@ -435,6 +441,7 @@ function updateDeckButtonLabel() {
 
 let workingDeck = null;
 let dbFilter = "all";
+let dbShowAll = false;
 let dbPresetHintTimer = null;
 
 function getDeckPresetsKey() {
@@ -740,23 +747,54 @@ function renderDeckBuilder() {
   renderDeckLoadoutBox();
   renderDeckPresets();
 
+  const showAllBtn = $("btn-db-show-all");
+  if (showAllBtn) {
+    showAllBtn.classList.toggle("active", dbShowAll);
+    showAllBtn.textContent = dbShowAll ? "Только мои" : "Все 68 карт";
+    showAllBtn.onclick = () => {
+      sfx("click");
+      dbShowAll = !dbShowAll;
+      renderDeckBuilder();
+    };
+  }
+
   const allCards = Object.values(CONFIG.cards).slice().sort((a, b) => {
+    const ao = isCardOwned(a.id) ? 0 : 1;
+    const bo = isCardOwned(b.id) ? 0 : 1;
+    if (ao !== bo) return ao - bo;
     const al = a.rarity === "legendary" ? 0 : 1;
     const bl = b.rarity === "legendary" ? 0 : 1;
     if (al !== bl) return al - bl;
     return (a.cost || 0) - (b.cost || 0);
-  }).filter((c) => matchesDeckFilter(c, dbFilter) && isCardOwned(c.id));
+  }).filter((c) => matchesDeckFilter(c, dbFilter) && (dbShowAll || isCardOwned(c.id)));
 
   allCards.forEach((c) => {
+    const owned = isCardOwned(c.id);
     const isLeg = c.rarity === "legendary";
     const pickedCount = isLeg
       ? ((workingDeck.legendary === c.id || workingDeck.extraLegendary === c.id) ? 1 : 0)
       : workingDeck.cards.filter((id) => id === c.id).length;
 
     const wrap = document.createElement("div");
-    wrap.className = `db-card ${pickedCount > 0 ? "is-picked" : ""} ${isLeg ? "is-legendary" : ""}`;
+    wrap.className = `db-card ${pickedCount > 0 ? "is-picked" : ""} ${isLeg ? "is-legendary" : ""} ${owned ? "" : "is-unowned"}`;
     const badge = pickedCount > 0 ? ` [${pickedCount}]` : "";
     const tag = isLeg ? "ЛЕГЕНДА · " : "";
+
+    if (!owned) {
+      wrap.innerHTML = `
+        <div class="db-card-head">
+          <img src="${c.art}" onerror="this.src='/game/assets/card_back.jpg'" alt="" />
+          <div style="flex:1">
+            <div class="db-card-title">${escHtml(c.name)} (${c.cost} ОД) <span class="muted">· ${(c.rarity || "common").toUpperCase()}</span></div>
+            <div class="muted">${tag}${escHtml(c.short_desc)}</div>
+          </div>
+        </div>
+        <div class="db-card-desc">${escHtml(c.desc)}</div>
+        <div class="muted" style="font-size:11px;margin-top:4px;">НЕ ОТКРЫТА · Магазин / Кейсы</div>
+      `;
+      listEl.appendChild(wrap);
+      return;
+    }
 
     if (isLeg) {
       const legHead = document.createElement("div");
@@ -806,12 +844,13 @@ function renderDeckBuilder() {
       legBtn.onclick = (e) => { if (e && e.stopPropagation) e.stopPropagation(); toggleLeg(); };
       wrap.onclick = toggleLeg;
     } else {
+      const maxCop = cardMaxCopies(c);
       const head = document.createElement("div");
       head.className = "db-card-head";
       head.innerHTML = `
         <img src="${c.art}" onerror="this.src='/game/assets/card_back.jpg'" alt="" />
         <div style="flex:1">
-          <div class="db-card-title" title="ОД — стоимость карты">${escHtml(c.name)}${badge} (${c.cost} ОД)</div>
+          <div class="db-card-title" title="ОД — стоимость карты">${escHtml(c.name)}${badge} (${c.cost} ОД)${maxCop === 1 ? ' <span class="muted">· Уник. 1 копия</span>' : ""}</div>
           <div class="muted">${escHtml(c.short_desc)}</div>
         </div>
       `;
@@ -833,7 +872,7 @@ function renderDeckBuilder() {
       addBtn.type = "button";
       addBtn.className = "db-step-btn";
       addBtn.textContent = "+";
-      addBtn.disabled = workingDeck.cards.length >= 10 || pickedCount >= 2;
+      addBtn.disabled = workingDeck.cards.length >= 10 || pickedCount >= maxCop;
       ctrls.appendChild(subBtn);
       ctrls.appendChild(countPill);
       ctrls.appendChild(addBtn);
@@ -847,9 +886,9 @@ function renderDeckBuilder() {
           sfx("cardCancel");
           return;
         }
-        if (workingDeck.cards.filter((id) => id === c.id).length >= 2) {
+        if (workingDeck.cards.filter((id) => id === c.id).length >= maxCop) {
           sfx("cardCancel");
-          showDeckPresetHint("Максимум 2 копии");
+          showDeckPresetHint(maxCop === 1 ? "Карта с КД: макс. 1 копия" : "Максимум 2 копии");
           return;
         }
         workingDeck.cards.push(c.id);

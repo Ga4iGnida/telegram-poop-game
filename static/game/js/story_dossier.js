@@ -1400,6 +1400,19 @@ function buyTrader(id) {
     const fights = (endlessCfg().buff || {}).fights || 3;
     e.buffs.atk = Math.max(e.buffs.atk || 0, fights);
     logMsg("Копия баффа: +15% урона на 3 боя.");
+  } else if (id === "max_hp_up") {
+    state.hero.maxHp += 12;
+    state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + 12);
+    logMsg("Термос с бульоном: +12 макс. HP и +12 HP.");
+  } else if (id === "epic_relic") {
+    grantForkItem("epic");
+  } else if (id === "buff_summon") {
+    const fights = (endlessCfg().buff || {}).fights || 3;
+    e.buffs.summon = Math.max(e.buffs.summon || 0, fights);
+    logMsg("Премия бригаде: +30% к статам суммонов на 3 боя.");
+  } else if (id === "rage_boost") {
+    state.hero.rage = Math.min(100, (state.hero.rage || 0) + 50);
+    logMsg("Заряд злости: +50% Ярости.");
   }
   saveRunProgress();
   openTraderScreen();
@@ -1487,6 +1500,12 @@ function applyEndlessMutatorToBattle(mutatorId) {
   if (!mut) return;
   if (mut.heal_cut) state.hero.healCutPct = mut.heal_cut;
   if (mut.poison) state.hero.poison = (state.hero.poison || 0) + mut.poison;
+  if (mut.hero_frost) state.hero.frostTurns = Math.max(state.hero.frostTurns || 0, mut.hero_frost);
+  if (mut.hero_crit) state.hero.critBuffTurns = Math.max(state.hero.critBuffTurns || 0, 99), state.hero.critBuffPct = Math.max(state.hero.critBuffPct || 0, mut.hero_crit);
+  if (mut.enemy_atk) state.boss.atkBonus = (state.boss.atkBonus || 0) + mut.enemy_atk;
+  if (mut.boss_reflect) state.boss.reflectTurns = Math.max(state.boss.reflectTurns || 0, mut.boss_reflect);
+  if (mut.boss_shield) state.boss.block = (state.boss.block || 0) + mut.boss_shield;
+  if (mut.boss_rage_drain) state.boss.mechanic = { id: "rage_drain_hit", val: mut.boss_rage_drain, label: `Выгорание -${mut.boss_rage_drain}%`, desc: mut.desc };
   if (mut.tax) {
     state.boss.mechanic = { id: "debt_tax", val: mut.tax, label: `Налог +${mut.tax} ОД`, desc: mut.desc };
     state.boss.mechanicId = mut.id;

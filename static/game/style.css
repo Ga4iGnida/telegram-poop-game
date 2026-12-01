@@ -6063,3 +6063,11 @@ html.no-shake .secret-ult-overlay {
 .is-busy { opacity: .6; }
 .menu-newbie #btn-start-run { font-size: 18px; padding: 16px 12px; }
 .menu-locked-hint { text-align: center; color: #b9b2a1; font-size: 11px; border: 2px dashed #3a352c; padding: 8px 10px; margin: 6px 0; }
+
+.db-card.is-unowned { opacity: 0.58; filter: grayscale(0.7); }
+.daily-quests-box { background: rgba(255,255,255,0.03); border: 1px solid #3a324d; padding: 10px; margin-bottom: 12px; }
+.dq-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.dq-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; background: rgba(0,0,0,0.25); border: 1px solid #2d263d; }
+.dq-row.is-ready { border-color: #6ae08c; }
+.dq-row.is-claimed { opacity: 0.55; }
+.case-open-actions { display: flex; gap: 6px; flex-wrap: wrap; }

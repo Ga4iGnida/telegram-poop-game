@@ -7,6 +7,8 @@ import {
   awardAllyXp,
   awardRunRewards,
   claimAchievement,
+  claimDailyQuest,
+  ensureDailyQuests,
   getHardmodeProgress,
   getMetaAggregateStats,
   getOrCreateMetaProfile,
@@ -391,6 +393,34 @@ describe("admin", () => {
 
     expect(await adminMetaAction(env, 518, "all_cosmetics")).toContain("косметика");
     expect(await adminMetaAction(env, 518, "???")).toBe("Неизвестное действие");
+  });
+
+  it("tracks and claims daily quests", async () => {
+    const env = createTestEnv();
+    const prof = await getOrCreateMetaProfile(env, 519);
+    const dq = ensureDailyQuests(prof.stats);
+    expect(dq.quests.length).toBe(3);
+
+    for (let i = 0; i < 3; i += 1) {
+      await awardRunRewards(env, {
+        user_id: 519,
+        damage: 2000,
+        mode: "endless",
+        battle_won: true,
+        enemy_kind: "boss",
+        synergies_triggered: 5,
+        summons_spawned: 5,
+        endless_wave: 5,
+      });
+    }
+    const after = await getOrCreateMetaProfile(env, 519);
+    const ready = ensureDailyQuests(after.stats).quests.find((q) => q.metric !== "cases");
+    expect(ready?.progress).toBe(ready?.goal);
+    const claim = await claimDailyQuest(env, 519, String(ready?.id));
+    expect(claim.ok).toBe(true);
+    expect(claim.reward).toBeGreaterThan(0);
+    const twice = await claimDailyQuest(env, 519, String(ready?.id));
+    expect(twice.ok).toBe(false);
   });
 
   it("aggregates meta stats", async () => {

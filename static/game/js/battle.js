@@ -22,7 +22,8 @@ const DOT_FROST_WEAK = 0.25;     // мороз: Слабость, цель на�
 function burnTurnsFor(val) { return 2 + Math.floor(Math.max(0, Number(val) || 0) / 5); }
 function applyBurn(target, val) {
   if (!target || !(Number(val) > 0)) return;
-  const best = Math.max(target.burn || 0, Math.round(Number(val)));
+  const bonus = (state && target === state.boss) ? getItemEffect("burn_bonus") : 0;
+  const best = Math.max(target.burn || 0, Math.round(Number(val)) + bonus);
   target.burn = best;
   target.burnTurns = burnTurnsFor(best);
 }
@@ -144,8 +145,20 @@ function getHeroDmgMultiplier(isPreview = true) {
   return mult;
 }
 
-// Card category ("type") -> category synergy bucket. Old type aliases kept for safety.
-const SYNERGY_CAT_MAP = { toxic: "toxic", attack: "attack", defense: "guard", guard: "guard", debuff: "toxic", heal: "support", skill: "tactic" };
+// Card category ("type") -> category synergy bucket.
+const SYNERGY_CAT_MAP = {
+  toxic: "toxic",
+  control: "toxic",
+  debuff: "toxic",
+  attack: "attack",
+  defense: "guard",
+  guard: "guard",
+  support: "guard",
+  heal: "guard",
+  tactic: "combo",
+  skill: "combo",
+  summon: "combo"
+};
 
 function getCardSynergyCategory(cardId) {
   const def = (typeof findCardDef === "function") ? findCardDef(cardId) : ((CONFIG && CONFIG.cards && CONFIG.cards[cardId]) || null);
@@ -157,11 +170,10 @@ function getCardSynergyCategory(cardId) {
 function triggerSynergyCategory(cat) {
   if (!cat || !state || !state.hero || !state.boss) return;
   const key = SYNERGY_CAT_MAP[cat] || cat;
-  // Triple bonus exists only for the three OG buckets; other categories count nothing.
-  if (key !== "toxic" && key !== "attack" && key !== "guard") return;
+  if (key !== "toxic" && key !== "attack" && key !== "guard" && key !== "combo") return;
   const h = state.hero;
   const b = state.boss;
-  if (!h.synergy) h.synergy = { toxic: 0, attack: 0, guard: 0 };
+  if (!h.synergy) h.synergy = { toxic: 0, attack: 0, guard: 0, combo: 0 };
   h.synergy[key] = (h.synergy[key] || 0) + 1;
   if (h.synergy[key] < 3) return;
   h.synergy[key] = 0;
@@ -193,6 +205,17 @@ function triggerSynergyCategory(cat) {
     playAnimeFX("barrier", "hero-float-layer", { label: "ОБОРОНА +1 ОД!" });
     sfx("energy");
     logMsg("СИНЕРГИЯ «ГЛУХАЯ ОБОРОНА»! +8 Брони и +1 ОД!");
+  } else if (key === "combo") {
+    drawCards(1);
+    dealAnimationNeeded = true;
+    reduceAllAllyCooldowns(1);
+    const liveSummons = ensureSummons().filter((s) => s.hp > 0);
+    liveSummons.forEach((s) => { s.atk += 2; s.hp += 4; s.max_hp += 4; });
+    if (!liveSummons.length) addHeroBlock(4);
+    spawnFloat("hero-float-layer", "РЕЗЕРВ +1К!", "crit");
+    playAnimeFX("energy", "hero-float-layer", { label: "РЕЗЕРВ!", color: "#7cc9ff" });
+    sfx("energy");
+    logMsg(`СИНЕРГИЯ «РЕЗЕРВ И КОМБО»! +1 карта, -1 КД напарницам${liveSummons.length ? " и +2/+4 суммонам" : " и +4 Щита"}!`);
   }
 }
 
@@ -839,12 +862,13 @@ function tryArtemCounter(applyDebuffFn) {
   applyDebuffFn();
 }
 
-// Стан по уже оглушённой цели не накладывается: повтор уходит в 6 чистого урона
-// (как «Урон 6» Жени: сквозь Щит, без статусов и без крита).
+// Стан по уже оглушённой цели не накладывается: повтор уходит в масштабируемый чистый урон + 1 х. Уязвимости.
 function stunBossOrPure6(b, label = "СТАН!") {
   if (!b || b.hp <= 0) return { applied: false, dmg: 0 };
   if (b.stunned) {
-    return { applied: false, dmg: dealDamageToBoss(6, { pierce: true, direct: false, applyDepression: false }) };
+    const pureAmt = Math.min(45, 6 + Math.round((b.max_hp || 0) * 0.025));
+    b.vulnTurns = Math.max(b.vulnTurns || 0, 1);
+    return { applied: false, dmg: dealDamageToBoss(pureAmt, { pierce: true, direct: false, applyDepression: false }) };
   }
   return { applied: tryStunBoss(b, label), dmg: 0 };
 }
@@ -1202,7 +1226,7 @@ function healHero(amount) {
     actual = Math.max(1, Math.floor(actual * (1 - (state.boss.mechanic.val || 0.3))));
   }
   h.healCut = false;
-  actual = Math.round(actual * (1 + T("heal_pct")));
+  actual = Math.round(actual * (1 + T("heal_pct") + getItemEffect("heal_bonus")));
   const hpBefore = h.hp;
   h.hp = Math.min(h.maxHp, h.hp + actual);
   const overheal = actual - (h.hp - hpBefore);
@@ -3858,12 +3882,13 @@ function renderBattle() {
 
   const synEl = $("hero-synergies");
   if (synEl) {
-    const syn = h.synergy || { toxic: 0, attack: 0, guard: 0 };
+    const syn = h.synergy || { toxic: 0, attack: 0, guard: 0, combo: 0 };
     const mkSyn = (lbl, val, title) => `<span class="synergy-chip ${val >= 2 ? "is-primed" : ""}" title="${title}">${lbl} ${val}/3</span>`;
     synEl.innerHTML = [
-      mkSyn("ЯД", syn.toxic || 0, "3 дебафф/яд карты = Супер-Яд"),
+      mkSyn("ЯД", syn.toxic || 0, "3 яда/контроля = Супер-Яд"),
       mkSyn("АТК", syn.attack || 0, "3 атаки = Натиск +30% ур., +20% крит, +10% Яр."),
-      mkSyn("ЩИТ", syn.guard || 0, "3 защиты/хила = +8 Щит, +1 ОД")
+      mkSyn("ЩИТ", syn.guard || 0, "3 защиты/поддержки = +8 Щит, +1 ОД"),
+      mkSyn("РЕЗ", syn.combo || 0, "3 тактики/суммона = +1 карта, -1 КД напарницам, +2/+4 суммонам")
     ].join("");
   }
 
@@ -3953,7 +3978,8 @@ function renderBattle() {
     const cardCd = (state.cardCooldowns && state.cardCooldowns[cid]) || 0;
     const canAfford = h.energy >= cost && cardCd === 0;
     const pairSyn = getSynergyPair(state.lastPlayedCardId, cid);
-    const typeIco = card.type === "attack" ? "sword" : card.type === "defense" ? "shield" : (card.type === "heal" || card.type === "support") ? "hp" : "poison";
+    const typeIcoMap = { attack: "sword", defense: "shield", guard: "shield", support: "hp", heal: "hp", toxic: "poison", debuff: "poison", control: "lock", tactic: "energy", skill: "energy", summon: "crown" };
+    const typeIco = typeIcoMap[card.type] || "sword";
     const div = document.createElement("div");
     const lvlCls = card.lvl >= 3 ? "lvl-3" : card.lvl === 2 ? "lvl-2" : "";
     const costCls = `cost-${Math.min(2, card.cost)}`;

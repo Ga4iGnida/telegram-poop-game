@@ -38,8 +38,21 @@ function renderShopScreen() {
 
 function renderDailyShowcase(body) {
   const shop = META.daily_shop || { slots: [], reroll_cost: 50 };
+  const dq = (META.daily_quests && Array.isArray(META.daily_quests.quests)) ? META.daily_quests : ((META.profile.stats && META.profile.stats.daily_quests) || { quests: [] });
   const owned = META.cards || {};
-  let html = `
+  let html = "";
+  if (Array.isArray(dq.quests) && dq.quests.length) {
+    html += `<div class="daily-quests-box"><div class="shop-top-row"><strong>ЕЖЕДНЕВНЫЕ ЗАДАНИЯ</strong><span class="muted">Сброс 00:00 МСК</span></div><div class="dq-list">`;
+    dq.quests.forEach((q) => {
+      const done = (q.progress || 0) >= (q.goal || 1);
+      html += `<div class="dq-row ${q.claimed ? "is-claimed" : done ? "is-ready" : ""}">
+        <div class="dq-info"><strong>${escHtml(q.title)}</strong><div class="muted">${Math.min(q.goal, q.progress || 0)} / ${q.goal} · Награда: ${q.reward} Тугр.</div></div>
+        <button class="btn-small btn-dq-claim" data-qid="${escHtml(q.id)}" ${q.claimed || !done ? "disabled" : ""}>${q.claimed ? "ЗАБРАНО" : done ? "ЗАБРАТЬ" : "В ПРОЦЕССЕ"}</button>
+      </div>`;
+    });
+    html += `</div></div>`;
+  }
+  html += `
     <div class="shop-top-row">
       <div class="muted">Ежедневная витрина · Обновляется в 00:00 МСК</div>
       <button id="btn-daily-reroll" class="btn-small">ОБНОВИТЬ (${shop.reroll_cost} Тугр.)</button>
@@ -74,6 +87,19 @@ function renderDailyShowcase(body) {
       renderMenuProfile();
     };
   }
+  body.querySelectorAll(".btn-dq-claim").forEach((btn) => {
+    btn.onclick = async () => {
+      const res = await metaApiPost("/api/game/meta/daily-quest/claim", { quest_id: btn.dataset.qid });
+      if (!res.ok) return showToast(res.error || "Ошибка");
+      META.daily_quests = res.daily_quests;
+      META.profile.tugriki = res.tugriki;
+      if (META.profile.stats) META.profile.stats.daily_quests = res.daily_quests;
+      sfx("heal");
+      showToast(`+${res.reward} Тугриков!`);
+      renderShopScreen();
+      renderMenuProfile();
+    };
+  });
   body.querySelectorAll(".btn-daily-buy").forEach((btn) => {
     btn.onclick = async () => {
       const res = await metaApiPost("/api/game/shop/daily/buy", { slot: Number(btn.dataset.slot) });
@@ -107,9 +133,14 @@ function renderCasesTab(body, mc) {
             <div class="muted">${escHtml(b.subtitle)}</div>
           </div>
         </div>
-        <button class="btn-primary btn-open-case" data-bid="${b.id}" data-price="${b.price}" data-free="${useFree ? 1 : 0}">
-          ${useFree ? `БЕСПЛАТНО (${freeStd})` : `ОТКРЫТЬ · ${b.price} ТУГР.`}
-        </button>
+        <div class="case-open-actions">
+          <button class="btn-primary btn-open-case" data-bid="${b.id}" data-count="1" data-price="${b.price}" data-free="${useFree ? 1 : 0}">
+            ${useFree ? `БЕСПЛАТНО (${freeStd})` : `ОТКРЫТЬ · ${b.price}`}
+          </button>
+          <button class="btn-secondary btn-open-case" data-bid="${b.id}" data-count="5" data-price="${b.price * 5}" data-free="${useFree && freeStd >= 5 ? 1 : 0}">
+            ×5 · ${useFree ? Math.max(0, 5 - freeStd) * b.price : b.price * 5}
+          </button>
+        </div>
       </div>
       <p class="muted">${escHtml(b.desc)}</p>
       <div class="pity-bar-wrap">
@@ -134,7 +165,8 @@ function renderCasesTab(body, mc) {
       }
       btn.dataset.busy = "1";
       btn.classList.add("is-busy");
-      const res = await metaApiPost("/api/game/shop/case/open", { banner_id: btn.dataset.bid });
+      const cnt = Number(btn.dataset.count) === 5 ? 5 : 1;
+      const res = await metaApiPost("/api/game/shop/case/open", { banner_id: btn.dataset.bid, count: cnt });
       btn.dataset.busy = "0";
       btn.classList.remove("is-busy");
       if (!res.ok) return showShopNeedToast(price);
@@ -170,12 +202,12 @@ function playGenshinCaseAnimation(res) {
   revAllBtn.classList.add("hidden");
   closeBtn.classList.add("hidden");
 
-  // TastyDrop-style spinning roulette tape (3.0s - 5.0s random spin)
-  const spinMs = VIS(3000 + Math.floor(Math.random() * 2001));
+  // TastyDrop-style spinning roulette tape (skip for x5 multi-pull)
+  const spinMs = rewards.length > 3 ? 0 : VIS(3000 + Math.floor(Math.random() * 2001));
   const pool = Object.values((CONFIG && CONFIG.cards) || {});
   const WIN_IDX = 30;
   const TOTAL_SLOTS = 36;
-  if (rouletteStage && rouletteTrack && topRw && pool.length) {
+  if (spinMs > 0 && rouletteStage && rouletteTrack && topRw && pool.length) {
     rouletteStage.classList.remove("hidden");
     rouletteTrack.style.transition = "none";
     rouletteTrack.style.transform = "translateX(0px)";

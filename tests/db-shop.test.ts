@@ -349,4 +349,14 @@ describe("case banners", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
+
+  it("opens 5 cases in a single multi-pull", async () => {
+    const env = createTestEnv();
+    setMeta(env, 405, 1000);
+    const res = await openCaseBanner(env, 405, "standard", 5);
+    expect(res.ok).toBe(true);
+    expect(res.count).toBe(5);
+    expect(res.rewards.length).toBe(15);
+    expect(res.tugriki).toBe(400);
+  });
 });

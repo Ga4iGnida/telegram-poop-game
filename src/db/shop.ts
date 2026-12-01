@@ -2,7 +2,7 @@ import type { Env } from "../env";
 import type { AnyObj } from "../types";
 import { baseGameConfig } from "../game/config";
 import { all, first, jparse, run } from "./client";
-import { addTugriki, getOrCreateMetaProfile, syncAchievementMetrics } from "./meta";
+import { addTugriki, getOrCreateMetaProfile, syncAchievementMetrics, syncDailyQuests } from "./meta";
 
 const META = baseGameConfig().meta_config as AnyObj;
 const CARDS = baseGameConfig().cards as Record<string, AnyObj>;
@@ -291,105 +291,112 @@ function rollRarityNoPity(banner: AnyObj, legProb: number): string {
   return "common";
 }
 
-export async function openCaseBanner(env: Env, userId: number, bannerId: string): Promise<AnyObj> {
+export async function openCaseBanner(env: Env, userId: number, bannerId: string, openCount = 1): Promise<AnyObj> {
   const uid = Number(userId);
   const banner = CASE_BANNERS[bannerId];
   if (!banner) return { ok: false, error: "Кейс не найден" };
+  const pulls = openCount === 5 ? 5 : 1;
 
   const prof = await getOrCreateMetaProfile(env, uid);
   const stats = (prof.stats ?? {}) as AnyObj;
   const freeBefore = bannerId === "standard" ? Math.max(0, Math.trunc(Number(stats.free_standard_cases ?? 0))) : 0;
-  let usedFree = false;
+  let usedFreeCount = 0;
 
   if (freeBefore > 0) {
-    // Consume the free case atomically; a failed write means it was already spent, so fall back to paid.
+    const spendFree = Math.min(pulls, freeBefore);
     const consumed = await run(
       env,
       `UPDATE player_meta
-          SET stats = json_set(COALESCE(stats, '{}'), '$.free_standard_cases', COALESCE(json_extract(stats, '$.free_standard_cases'), 0) - 1),
+          SET stats = json_set(COALESCE(stats, '{}'), '$.free_standard_cases', COALESCE(json_extract(stats, '$.free_standard_cases'), 0) - ?),
               updated_at = CURRENT_TIMESTAMP
-        WHERE user_id = ? AND COALESCE(json_extract(stats, '$.free_standard_cases'), 0) > 0`,
+        WHERE user_id = ? AND COALESCE(json_extract(stats, '$.free_standard_cases'), 0) >= ?`,
+      spendFree,
       uid,
+      spendFree,
     );
-    usedFree = consumed > 0;
+    if (consumed > 0) usedFreeCount = spendFree;
   }
 
-  const overallOdds = (banner.odds ?? {}) as Record<string, number>;
-  if (!usedFree) {
-    const price = Math.trunc(Number(banner.price));
-    if (Number(prof.tugriki) < price) return { ok: false, error: `Нужно ${price} Тугриков` };
+  const paidPulls = pulls - usedFreeCount;
+  const price = Math.trunc(Number(banner.price));
+  const totalCost = price * paidPulls;
+  if (totalCost > 0) {
+    if (Number(prof.tugriki) < totalCost) return { ok: false, error: `Нужно ${totalCost} Тугриков` };
     const paid = await run(
       env,
       "UPDATE player_meta SET tugriki = tugriki - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND tugriki >= ?",
-      price,
+      totalCost,
       uid,
-      price,
+      totalCost,
     );
-    if (paid === 0) return { ok: false, error: `Нужно ${price} Тугриков` };
+    if (paid === 0) return { ok: false, error: `Нужно ${totalCost} Тугриков` };
   }
 
+  const overallOdds = (banner.odds ?? {}) as Record<string, number>;
   const pity = (await getPityStates(env, uid))[bannerId];
-  // Guarantee counts opened cases, not granted cards.
-  pity.pulls_since_rare += 1;
-  pity.pulls_since_epic += 1;
-  pity.pulls_since_leg += 1;
-
   const softPity = Number(banner.leg_soft_pity);
   const hardPity = Number(banner.leg_hard_pity);
-  let legProb = Number(overallOdds.legendary ?? 0);
-  if (pity.pulls_since_leg >= softPity) {
-    const span = Math.max(1, hardPity - softPity);
-    const step = pity.pulls_since_leg - softPity + 1;
-    legProb = Math.min(0.85, legProb + (0.65 * step) / span);
-  }
-
-  const count = Math.trunc(Number(banner.cards_count ?? 3));
-  const rolled: string[] = [];
-  for (let i = 0; i < count; i += 1) rolled.push(rollRarityNoPity(banner, legProb));
-
-  if (pity.pulls_since_leg >= hardPity && !rolled.includes("legendary")) {
-    rolled[0] = "legendary";
-  } else if (pity.pulls_since_epic >= Number(banner.epic_pity) && !rolled.some((r) => r === "epic" || r === "legendary")) {
-    rolled[0] = "epic";
-  } else if (pity.pulls_since_rare >= Number(banner.rare_pity) && !rolled.some((r) => r === "rare" || r === "epic" || r === "legendary")) {
-    rolled[0] = "rare";
-  }
-
-  if (rolled.includes("legendary")) {
-    pity.pulls_since_leg = 0;
-    pity.pulls_since_epic = 0;
-    pity.pulls_since_rare = 0;
-  } else if (rolled.includes("epic")) {
-    pity.pulls_since_epic = 0;
-    pity.pulls_since_rare = 0;
-  } else if (rolled.includes("rare")) {
-    pity.pulls_since_rare = 0;
-  }
-
+  const cardsPerCase = Math.trunc(Number(banner.cards_count ?? 3));
   const rateUp = new Set<string>(Array.isArray(banner.rate_up_cards) ? banner.rate_up_cards.map(String) : []);
   const rank: Record<string, number> = { common: 0, rare: 1, epic: 2, legendary: 3 };
   const allIds = Object.keys(CARDS);
   let highestRarity = "common";
   const rewards: AnyObj[] = [];
 
-  for (const rarity of rolled) {
-    if (rank[rarity] > rank[highestRarity]) highestRarity = rarity;
-    let pool = allIds.filter((id) => String(CARDS[id].rarity ?? "common") === rarity);
-    if (!pool.length) pool = allIds;
-    if (rarity === "legendary" && rateUp.size) {
-      const ruPool = pool.filter((id) => rateUp.has(id));
-      if (ruPool.length) {
-        if (pity.guaranteed_featured) {
-          pool = ruPool;
-          pity.guaranteed_featured = false;
-        } else if (rand() < 0.5) {
-          pool = ruPool;
-        } else {
-          pity.guaranteed_featured = true;
+  for (let pIdx = 0; pIdx < pulls; pIdx += 1) {
+    // Guarantee counts opened cases, not granted cards.
+    pity.pulls_since_rare += 1;
+    pity.pulls_since_epic += 1;
+    pity.pulls_since_leg += 1;
+
+    let legProb = Number(overallOdds.legendary ?? 0);
+    if (pity.pulls_since_leg >= softPity) {
+      const span = Math.max(1, hardPity - softPity);
+      const step = pity.pulls_since_leg - softPity + 1;
+      legProb = Math.min(0.85, legProb + (0.65 * step) / span);
+    }
+
+    const rolled: string[] = [];
+    for (let i = 0; i < cardsPerCase; i += 1) rolled.push(rollRarityNoPity(banner, legProb));
+
+    if (pity.pulls_since_leg >= hardPity && !rolled.includes("legendary")) {
+      rolled[0] = "legendary";
+    } else if (pity.pulls_since_epic >= Number(banner.epic_pity) && !rolled.some((r) => r === "epic" || r === "legendary")) {
+      rolled[0] = "epic";
+    } else if (pity.pulls_since_rare >= Number(banner.rare_pity) && !rolled.some((r) => r === "rare" || r === "epic" || r === "legendary")) {
+      rolled[0] = "rare";
+    }
+
+    if (rolled.includes("legendary")) {
+      pity.pulls_since_leg = 0;
+      pity.pulls_since_epic = 0;
+      pity.pulls_since_rare = 0;
+    } else if (rolled.includes("epic")) {
+      pity.pulls_since_epic = 0;
+      pity.pulls_since_rare = 0;
+    } else if (rolled.includes("rare")) {
+      pity.pulls_since_rare = 0;
+    }
+
+    for (const rarity of rolled) {
+      if (rank[rarity] > rank[highestRarity]) highestRarity = rarity;
+      let pool = allIds.filter((id) => String(CARDS[id].rarity ?? "common") === rarity);
+      if (!pool.length) pool = allIds;
+      if (rarity === "legendary" && rateUp.size) {
+        const ruPool = pool.filter((id) => rateUp.has(id));
+        if (ruPool.length) {
+          if (pity.guaranteed_featured) {
+            pool = ruPool;
+            pity.guaranteed_featured = false;
+          } else if (rand() < 0.5) {
+            pool = ruPool;
+          } else {
+            pity.guaranteed_featured = true;
+          }
         }
       }
+      rewards.push(await grantCardCopy(env, uid, pool[randInt(pool.length)]));
     }
-    rewards.push(await grantCardCopy(env, uid, pool[randInt(pool.length)]));
   }
 
   // shortcut: pity/stats/rewards span tables without an interactive transaction; a crash mid-open can leave
@@ -407,19 +414,22 @@ export async function openCaseBanner(env: Env, userId: number, bannerId: string)
   await run(
     env,
     `UPDATE player_meta
-        SET stats = json_set(COALESCE(stats, '{}'), '$.cases_opened', COALESCE(json_extract(stats, '$.cases_opened'), 0) + 1),
+        SET stats = json_set(COALESCE(stats, '{}'), '$.cases_opened', COALESCE(json_extract(stats, '$.cases_opened'), 0) + ?),
             updated_at = CURRENT_TIMESTAMP
       WHERE user_id = ?`,
+    pulls,
     uid,
   );
-  await syncAchievementMetrics(env, uid, { cases_opened: 1 });
+  await syncAchievementMetrics(env, uid, { cases_opened: pulls });
   await syncCollectionAchievements(env, uid);
+  await syncDailyQuests(env, uid, { cases: pulls });
 
   const fresh = await getOrCreateMetaProfile(env, uid);
   return {
     ok: true,
     banner_id: bannerId,
-    used_free: usedFree,
+    count: pulls,
+    used_free: usedFreeCount > 0,
     highest_rarity: highestRarity,
     rewards,
     pity: await getPityStates(env, uid),

@@ -657,6 +657,14 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   const firstClearBonus = act1Clear && !prof.story_cleared_tanya ? 600 : 0;
   const tugrikiDelta = gainedTugriki + firstClearBonus + bonusTugriki;
 
+  applyDailyQuestProgress(stats, {
+    bosses: battleWon && enemyKind === "boss" ? 1 : 0,
+    synergies: Math.max(0, synergiesTriggered),
+    summons: Math.max(0, summonsSpawned),
+    damage: Math.max(0, damage),
+    endless_waves: mode === "endless" && battleWon ? 1 : 0,
+  });
+
   await saveMetaFields(env, uid, {
     xp,
     level: lv,
@@ -1202,4 +1210,102 @@ export async function claimAchievement(
     profile: await getOrCreateMetaProfile(env, uid),
     achievements: await getPlayerAchievements(env, uid),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Daily quests (3 quests/day in player_meta.stats.daily_quests, UTC+3)
+// ---------------------------------------------------------------------------
+
+interface DailyQuestDef {
+  id: string;
+  metric: "bosses" | "synergies" | "summons" | "damage" | "endless_waves" | "cases";
+  title: string;
+  goal: number;
+  reward: number;
+}
+
+const DAILY_QUEST_POOL: DailyQuestDef[] = [
+  { id: "dq_bosses", metric: "bosses", title: "Победи 2 боссов", goal: 2, reward: 100 },
+  { id: "dq_synergy", metric: "synergies", title: "Активируй 3 синергии", goal: 3, reward: 90 },
+  { id: "dq_summon", metric: "summons", title: "Призови 4 суммона", goal: 4, reward: 90 },
+  { id: "dq_dmg", metric: "damage", title: "Нанеси 1 500 урона", goal: 1500, reward: 110 },
+  { id: "dq_endless", metric: "endless_waves", title: "Пройди 3 волны в Бесконечности", goal: 3, reward: 120 },
+  { id: "dq_cases", metric: "cases", title: "Открой 1 кейс", goal: 1, reward: 80 },
+];
+
+function moscowDayKey(now = Date.now()): string {
+  return new Date(now + 3 * 3600_000).toISOString().slice(0, 10);
+}
+
+export function ensureDailyQuests(stats: AnyObj, day = moscowDayKey()): { date: string; quests: AnyObj[] } {
+  const cur = stats?.daily_quests;
+  if (cur && cur.date === day && Array.isArray(cur.quests) && cur.quests.length === 3) {
+    return cur;
+  }
+  const seed = [...day].reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) >>> 0, 7);
+  const pool = [...DAILY_QUEST_POOL];
+  const picked: AnyObj[] = [];
+  let s = seed;
+  for (let i = 0; i < 3 && pool.length; i += 1) {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    const def = pool.splice(s % pool.length, 1)[0];
+    picked.push({ id: def.id, metric: def.metric, title: def.title, goal: def.goal, reward: def.reward, progress: 0, claimed: false });
+  }
+  const next = { date: day, quests: picked };
+  if (stats) stats.daily_quests = next;
+  return next;
+}
+
+export function applyDailyQuestProgress(stats: AnyObj, deltas: Partial<Record<DailyQuestDef["metric"], number>>): boolean {
+  const dq = ensureDailyQuests(stats);
+  let changed = false;
+  for (const q of dq.quests) {
+    const inc = Math.max(0, int(deltas[q.metric as DailyQuestDef["metric"]]));
+    if (inc > 0 && !q.claimed && q.progress < q.goal) {
+      q.progress = Math.min(q.goal, int(q.progress) + inc);
+      changed = true;
+    }
+  }
+  stats.daily_quests = dq;
+  return changed;
+}
+
+export async function syncDailyQuests(
+  env: Env,
+  userId: number,
+  deltas: Partial<Record<DailyQuestDef["metric"], number>>,
+): Promise<void> {
+  const uid = int(userId);
+  const prof = await getOrCreateMetaProfile(env, uid);
+  const stats: AnyObj = { ...prof.stats };
+  if (!applyDailyQuestProgress(stats, deltas)) return;
+  await run(env, "UPDATE player_meta SET stats = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", JSON.stringify(stats), uid);
+}
+
+export async function claimDailyQuest(env: Env, userId: number, questId: string): Promise<AnyObj> {
+  const uid = int(userId);
+  const prof = await getOrCreateMetaProfile(env, uid);
+  const stats: AnyObj = { ...prof.stats };
+  const dq = ensureDailyQuests(stats);
+  const q = dq.quests.find((x) => x.id === questId);
+  if (!q) return { ok: false, error: "Задание не найдено" };
+  if (q.claimed) return { ok: false, error: "Награда уже получена" };
+  if (int(q.progress) < int(q.goal)) return { ok: false, error: "Задание ещё не выполнено" };
+
+  q.claimed = true;
+  stats.daily_quests = dq;
+  const reward = int(q.reward);
+  await saveMetaFields(env, uid, {
+    xp: prof.xp,
+    level: prof.level,
+    tugrikiDelta: reward,
+    unlockedHeroes: prof.unlocked_heroes,
+    storyCleared: prof.story_cleared_tanya,
+    selectedCosmetics: prof.selected_cosmetics,
+    ownedCosmetics: prof.owned_cosmetics,
+    stats,
+    apBonus: prof.ascendancy_points_bonus,
+  });
+  const fresh = await getOrCreateMetaProfile(env, uid);
+  return { ok: true, tugriki: fresh.tugriki, reward, daily_quests: dq };
 }

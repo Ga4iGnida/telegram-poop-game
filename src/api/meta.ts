@@ -2,7 +2,7 @@
 import {
   getPlayerAllies, getTalentsState, unlockHero, handleCosmeticAction, unlockTalentNode,
   unlockAscendancyNode, resetTalents, resetHeroAscendancy, getOrCreateMetaProfile,
-  getPlayerAchievements, claimAchievement, setActiveLoadout,
+  getPlayerAchievements, claimAchievement, setActiveLoadout, ensureDailyQuests, claimDailyQuest,
 } from "../db/meta";
 import { getPlayerCards, getDailyShop, getPityStates, rerollDailyShop, buyDailyShopSlot, openCaseBanner } from "../db/shop";
 import { apiError, json, readJson } from "../lib/http";
@@ -31,7 +31,7 @@ async function metaBundle(env: Env, uid: number): Promise<Record<string, unknown
     getPityStates(env, uid),
     getPlayerAchievements(env, uid),
   ]);
-  return { ok: true, profile, talents, allies, cards, daily_shop: daily, pity, achievements };
+  return { ok: true, profile, talents, allies, cards, daily_shop: daily, pity, achievements, daily_quests: ensureDailyQuests(profile.stats) };
 }
 
 export async function handleMetaState(req: Request, env: Env): Promise<Response> {
@@ -82,6 +82,10 @@ export async function handleMetaApi(req: Request, env: Env): Promise<Response | 
       const res = await claimAchievement(env, uid, String(data.achievement_id || ""));
       return json(res, { status: res.ok ? 200 : 400 });
     }
+    if (p === "/api/game/meta/daily-quest/claim") {
+      const res = await claimDailyQuest(env, uid, String(data.quest_id || ""));
+      return json(res, { status: res.ok ? 200 : 400 });
+    }
     if (p === "/api/game/meta/loadout") {
       const res = await setActiveLoadout(env, uid, String(data.hero_id || ""), Array.isArray(data.allies) ? data.allies.map(String) : []);
       return json(res, { status: res.ok ? 200 : 400 });
@@ -103,7 +107,8 @@ export async function handleMetaApi(req: Request, env: Env): Promise<Response | 
       return json(res, { status: res.ok ? 200 : 400 });
     }
     if (p === "/api/game/shop/case/open") {
-      const res = await openCaseBanner(env, uid, String(data.banner_id || ""));
+      const count = Number(data.count) === 5 ? 5 : 1;
+      const res = await openCaseBanner(env, uid, String(data.banner_id || ""), count);
       return json(res, { status: res.ok ? 200 : 400 });
     }
   }
