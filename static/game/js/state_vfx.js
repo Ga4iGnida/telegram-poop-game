@@ -14,6 +14,21 @@ if (TOKEN) {
 }
 let GUEST_MODE = false;
 
+let _storyLoadPromise = null;
+function ensureStoryLoaded() {
+  if (CONFIG && CONFIG.story) return Promise.resolve(CONFIG.story);
+  if (_storyLoadPromise) return _storyLoadPromise;
+  if (typeof fetch !== "function") return Promise.resolve(null);
+  _storyLoadPromise = fetch("/game/data/story.json")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((st) => {
+      if (st && CONFIG) CONFIG.story = st;
+      return st;
+    })
+    .catch(() => null);
+  return _storyLoadPromise;
+}
+
 function authHeaders(extra = {}) {
   return TOKEN ? { ...extra, Authorization: `Bearer ${TOKEN}` } : { ...extra };
 }
@@ -1856,6 +1871,7 @@ async function init() {
     const data = await resp.json();
     if (data.ok) {
       CONFIG = data.game;
+      ensureStoryLoaded().then(() => { if (typeof renderStoryChronicle === "function") renderStoryChronicle(); });
       META = data.meta || null;
       PLAYER = data.player;
       SERVER_SAVED_RUN = data.saved_run || null;

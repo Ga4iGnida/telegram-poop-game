@@ -1,0 +1,24 @@
+import fs from "node:fs";
+import path from "node:path";
+import { transform } from "esbuild";
+
+const root = process.cwd();
+const jsFiles = [
+  "static/game/sfx.js",
+  ...fs.readdirSync(path.join(root, "static/game/js"))
+    .filter((f) => f.endsWith(".js"))
+    .map((f) => `static/game/js/${f}`),
+];
+
+let totalJs = 0;
+for (const rel of jsFiles) {
+  const src = fs.readFileSync(path.join(root, rel), "utf8");
+  const out = await transform(src, { loader: "js", minify: true, target: "es2020" });
+  totalJs += out.code.length;
+}
+
+const cssSrc = fs.readFileSync(path.join(root, "static/game/style.css"), "utf8");
+const cssOut = await transform(cssSrc, { loader: "css", minify: true });
+fs.writeFileSync(path.join(root, "static/game/style.min.css"), cssOut.code);
+
+console.log(`esbuild ok: ${jsFiles.length} JS files (${(totalJs / 1024).toFixed(1)} KB min), style.min.css (${(cssOut.code.length / 1024).toFixed(1)} KB min)`);

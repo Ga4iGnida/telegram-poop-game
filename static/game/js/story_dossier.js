@@ -87,7 +87,13 @@ function renderStoryChapterRail() {
 }
 
 function renderStoryChronicle() {
-  if (!CONFIG || !CONFIG.story) return;
+  if (!CONFIG) return;
+  if (!CONFIG.story) {
+    if (typeof ensureStoryLoaded === "function") {
+      ensureStoryLoaded().then(() => { if (CONFIG && CONFIG.story) renderStoryChronicle(); });
+    }
+    return;
+  }
   const list = $("story-chronicle-list");
   if (!list) return;
   renderHardmodePicker();
