@@ -93,10 +93,13 @@ describe("http api", () => {
     const tok = await token(env);
     const progress = await (await post(env, "/api/game/score", {
       token: tok, mode: "story", score: 100, stage: 1, won: false, turns: 10, damage: 400, run_id: "run-progress",
+      battle_won: true, enemy_kind: "creep",
     })).json() as any;
     expect(progress.stats.total_runs).toBe(1);
     expect(progress.stats.wins_count).toBe(0);
     expect(progress.stats.total_damage).toBe(400);
+    const allyMeta = await (await call(env, `/api/game/meta/state?token=${encodeURIComponent(tok)}`)).json() as any;
+    expect(allyMeta.allies.liza.xp).toBe(5);
 
     const finish = await (await post(env, "/api/game/score", {
       token: tok, mode: "story", score: 900, stage: 3, won: true, turns: 20, damage: 900, run_id: "run-progress",

@@ -221,6 +221,7 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
     metaRewards = await awardRunRewards(env, {
       user_id: user.uid,
       damage: rewardDamage,
+      turns,
       mode,
       won,
       stage,
