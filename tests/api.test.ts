@@ -113,6 +113,7 @@ describe("http api", () => {
     expect(meta.profile.stats.story_wins).toBe(1);
     expect(meta.profile.xp).toBeGreaterThan(0);
     expect(meta.profile.tugriki).toBeGreaterThan(0);
+    expect(meta.achievements.find((a: any) => a.id === "ach_story_clear").progress).toBe(1);
 
     const retry = await (await post(env, "/api/game/score", {
       token: tok, mode: "story", score: 900, stage: 3, won: true, turns: 20, damage: 900, run_id: "run-progress",
