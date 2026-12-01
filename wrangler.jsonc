@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "telegram-poop-game",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "upload_source_maps": true,
+  "assets": {
+    "directory": "./static",
+    "binding": "ASSETS"
+  },
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "PUBLIC_URL": "https://telegram-poop-game.klaksivex.workers.dev",
+    "GAME_SHORT_NAME": "tanya_vs_ex",
+    "BOT_USERNAME": "Ga4iGnida_bot"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "telegram-poop-bot",
+      "database_id": "f26fef67-3ab0-439b-9e7e-1c5a0cca76bd",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

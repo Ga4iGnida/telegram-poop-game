@@ -1,0 +1,241 @@
+// Module: boot.js
+updateContinueButton();
+window.addEventListener("beforeunload", saveRunProgress);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") saveRunProgress();
+});
+$("btn-tutorial").onclick = () => {
+  openTutorialHub();
+};
+if ($("btn-start-run")) {
+  $("btn-start-run").onclick = () => {
+    window.GameSFX.click();
+    storySkipAll = false;
+    renderStoryChronicle();
+    showScreen("story");
+  };
+}
+if ($("btn-watch-intro")) {
+  $("btn-watch-intro").onclick = () => {
+    sfx("click");
+    openIntroVideo(true);
+  };
+}
+if ($("btn-intro-play-tap")) {
+  $("btn-intro-play-tap").onclick = () => {
+    const vid = $("intro-video");
+    const tapGate = $("intro-tap-gate");
+    if (tapGate) tapGate.classList.add("hidden");
+    syncIntroVolume();
+    if (vid && typeof vid.play === "function") {
+      try { vid.play().catch(() => closeIntroVideo()); } catch (_) { closeIntroVideo(); }
+    }
+  };
+}
+if ($("btn-intro-mute")) {
+  $("btn-intro-mute").onclick = () => {
+    const vid = $("intro-video");
+    if (!vid) return;
+    if (introSoundOn) {
+      introSoundOn = false;
+      syncIntroVolume();
+      return;
+    }
+    // Разблокировка строго синхронно внутри клика: иначе iOS режет play() и AudioContext.
+    introSoundOn = true;
+    sfx("unlockAudio");
+    syncIntroVolume();
+    try {
+      const res = vid.play();
+      if (res && typeof res.catch === "function") res.catch(() => {});
+    } catch (_) {}
+  };
+}
+if ($("btn-intro-skip")) $("btn-intro-skip").onclick = () => {
+  sfx("unlockAudio"); sfx("click");
+  closeIntroVideo();
+  showToast("ЦЕЛЬ: пройти 9 бывших и опустить Никиту 10/10.");
+};
+if ($("btn-intro-gate-skip")) $("btn-intro-gate-skip").onclick = () => {
+  sfx("unlockAudio"); sfx("click");
+  closeIntroVideo();
+  showToast("ЦЕЛЬ: пройти 9 бывших и опустить Никиту 10/10.");
+};
+$("btn-dossier").onclick = () => { window.GameSFX.click(); showScreen("dossier"); };
+if ($("btn-profile")) $("btn-profile").onclick = () => { sfx("click"); renderProfileScreen(); showScreen("profile"); };
+if ($("btn-shop")) $("btn-shop").onclick = () => { sfx("click"); renderShopScreen(); showScreen("shop"); };
+if ($("btn-achievements")) $("btn-achievements").onclick = () => { sfx("click"); renderAchievementsScreen(); showScreen("achievements"); };
+
+$("btn-story-next").onclick = () => {
+  sfx("storyNext");
+  if (!storyQueue) {
+    closeStoryModal(true);
+    return;
+  }
+  if (storyQueue.idx >= storyQueue.lines.length - 1) {
+    closeStoryModal(true);
+  } else {
+    storyQueue.idx += 1;
+    renderStoryLine();
+  }
+};
+$("btn-story-skip").onclick = () => {
+  window.GameSFX.click();
+  storySkipAll = true;
+  closeStoryModal(true);
+  // Цепочка сцен раскрывается синхронно; сбрасываем флаг сразу после неё.
+  setTimeout(() => { storySkipAll = false; }, 0);
+};
+
+$("btn-tut-next").onclick = () => {
+  window.GameSFX.click();
+  const steps = (CONFIG && CONFIG.tutorial) || [];
+  if (tutStepIdx >= steps.length - 1) {
+    closeTutorial(true);
+  } else {
+    tutStepIdx += 1;
+    renderTutorialStep();
+  }
+};
+$("btn-tut-skip").onclick = () => {
+  window.GameSFX.click();
+  closeTutorial(true);
+};
+$("btn-leaderboard").onclick = async () => {
+  window.GameSFX.click();
+  try {
+    const r = await fetchWithTimeout("/api/game/leaderboard", {}, 8000);
+    const d = await r.json();
+    if (d.ok) {
+      LEADERBOARD = d.leaderboard;
+      if (d.endless_leaderboard) ENDLESS_LEADERBOARD = d.endless_leaderboard;
+      if (d.raid) RAID_STATE = d.raid;
+      if (d.raid_leaderboard) RAID_LEADERBOARD = d.raid_leaderboard;
+      if (d.total_players) TOTAL_PLAYERS = d.total_players;
+      renderRaidMenuBanner();
+    }
+  } catch (_) {}
+  renderLeaderboard();
+  showScreen("leaderboard");
+};
+
+document.querySelectorAll("[data-goto]").forEach((btn) => {
+  btn.onclick = () => {
+    window.GameSFX.click();
+    showScreen(btn.dataset.goto);
+  };
+});
+document.querySelectorAll("#story-tabs .db-filter-btn").forEach((btn) => {
+  btn.onclick = () => {
+    window.GameSFX.click();
+    storyTab = btn.dataset.storyTab || "main";
+    renderStoryChronicle();
+  };
+});
+document.querySelectorAll("#dossier-tabs .db-filter-btn").forEach((btn) => {
+  btn.onclick = () => {
+    window.GameSFX.click();
+    dossierTab = btn.dataset.dossierTab || "main";
+    renderDossier();
+  };
+});
+
+$("btn-ally-liza").onclick = () => openAllyModal("liza");
+$("btn-ally-rita").onclick = () => openAllyModal("rita");
+if ($("btn-close-raid-tut")) $("btn-close-raid-tut").onclick = () => { sfx("click"); closeRaidTutorial(); };
+if ($("btn-raid-tut-go")) $("btn-raid-tut-go").onclick = () => { sfx("click"); closeRaidTutorial(); };
+if ($("btn-raid-bonuses")) $("btn-raid-bonuses").onclick = () => { sfx("click"); openRaidBonusesModal(); };
+if ($("btn-close-raid-bonuses")) $("btn-close-raid-bonuses").onclick = () => { sfx("click"); $("modal-raid-bonuses").classList.add("hidden"); };
+if ($("btn-close-raid-bonuses-ok")) $("btn-close-raid-bonuses-ok").onclick = () => { sfx("click"); $("modal-raid-bonuses").classList.add("hidden"); };
+if ($("btn-close-raid-victory")) {
+  $("btn-close-raid-victory").onclick = () => {
+    sfx("click");
+    closeRaidVictoryModal();
+    showScreen("menu");
+  };
+}
+$("btn-close-ally").onclick = () => {
+  $("modal-ally").classList.add("hidden");
+  if (tutActive) positionTutorialUI();
+};
+$("boss-portrait-box").onclick = () => {
+  if (!state || !state.boss) return;
+  window.GameSFX.click();
+  openEnemyModal(state.boss);
+};
+$("boss-name-row").onclick = () => {
+  if (!state || !state.boss) return;
+  window.GameSFX.click();
+  openEnemyModal(state.boss);
+};
+$("btn-close-enemy").onclick = () => $("modal-enemy").classList.add("hidden");
+$("btn-ult").onclick = triggerUlt;
+$("hero-rage-wrap").onclick = () => {
+  window.GameSFX.click();
+  showUltPreview();
+};
+$("btn-end-turn").onclick = endTurn;
+
+$("btn-play-selected").onclick = () => {
+  if (previewingUlt) {
+    triggerUlt();
+  } else if (selectedHandIdx !== null) {
+    playHandCard(selectedHandIdx);
+  }
+};
+$("btn-cancel-selected").onclick = () => {
+  sfx("cardCancel");
+  selectedHandIdx = null;
+  previewingUlt = false;
+  $("card-preview").classList.add("hidden");
+  if (tutActive) {
+    const steps = (CONFIG && CONFIG.tutorial) || [];
+    if (steps[tutStepIdx] && steps[tutStepIdx].id === "play_card") {
+      tutStepIdx = 0;
+      renderTutorialStep();
+    }
+  }
+  renderBattle();
+};
+
+$("btn-play-again").onclick = () => {
+  if (state && state.mode === "raid" && state.raid && state.raid.isSolo) {
+    if (typeof showEventsHub === "function") showEventsHub();
+    else showScreen("menu");
+  } else if (state && state.mode === "raid") startRaidRun();
+  else if (state && state.mode === "endless") startEndlessRun();
+  else startNewRun(false);
+};
+$("btn-end-to-top").onclick = () => {
+  lbTab = (state && state.mode === "raid") ? "raid" : (state && state.mode === "endless") ? "endless" : "global";
+  renderLeaderboard();
+  showScreen("leaderboard");
+};
+$("btn-share-score").onclick = () => {
+  const modeName = (state && state.mode === "raid")
+    ? `Рейд: ${(state.boss && state.boss.name) || (RAID_STATE && RAID_STATE.boss_name) || "Ивент"}`
+    : (state && state.mode === "endless")
+      ? `Бесконечный режим (волна ${state.endlessWave || 1})`
+      : "Сюжетный режим";
+  const valTxt = (state && state.mode === "raid" && state.raid)
+    ? `${(state.raid.runDamage || 0).toLocaleString("ru-RU")} урона`
+    : `${state ? state.score : 0} очков`;
+  const shareText = `Таня vs Бывшие · ${modeName}: ${valTxt}! Попробуй побить мой рекорд:`;
+  const shareUrl = `https://t.me/share/url?url=${encodeURIComponent("https://t.me/Ga4iGnida_bot")}&text=${encodeURIComponent(shareText)}`;
+  if (window.Telegram && window.Telegram.WebApp && typeof window.Telegram.WebApp.openTelegramLink === "function") {
+    window.Telegram.WebApp.openTelegramLink(shareUrl);
+  } else if (window.TelegramGameProxy && typeof window.TelegramGameProxy.shareScore === "function") {
+    window.TelegramGameProxy.shareScore();
+  } else if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    navigator.clipboard.writeText(`${shareText} https://t.me/Ga4iGnida_bot`).catch(() => {});
+    alert(`Результат скопирован: ${valTxt}`);
+  } else {
+    alert(`Твой результат (${modeName}): ${valTxt}`);
+  }
+};
+
+window.addEventListener("resize", () => {
+  syncSettingsUI();
+  if (tutActive) positionTutorialUI();
+});
+window.addEventListener("DOMContentLoaded", init);

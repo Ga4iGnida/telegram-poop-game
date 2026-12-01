@@ -1,0 +1,390 @@
+﻿import type { Env } from "../env";
+import { all, jparse } from "../db/client";
+import { getGameOverrides, isAdmin } from "../db/settings";
+import { getGameDeck, getGameLeaderboard, getGameLeaderboardMeta, getEndlessLeaderboard, getPlayerGameStats, getGameRun, saveGameDeck, saveGameRun, clearGameRun, submitGameRun } from "../db/scores";
+import { getRaidEvent, getRaidLeaderboard, getRaidParticipant } from "../db/raid";
+import { getDmBlockedUids } from "../db/targets";
+import { getOrCreateMetaProfile, getTalentsState, awardRunRewards, getPlayerAllies, getPlayerAchievements, getPublicPlayerProfile, enrichLeaderboardDifficulty } from "../db/meta";
+import { getPlayerCards, getDailyShop, getPityStates } from "../db/shop";
+import { buildGameConfig } from "../game/config";
+import { apiError, json, readJson, safeInt } from "../lib/http";
+import { allowRate } from "../lib/rate-limit";
+import { getBotUsername, tgApi, downloadTelegramFile } from "../lib/telegram";
+import { signGameToken, verifyGameToken } from "../lib/token";
+import { verifyLoginWidget, verifyWebAppInitData } from "../lib/telegram-auth";
+import { extractToken, gameUser, hasMaintenanceAccess, jsonWithSerializedField, maintenanceState, resolveEventId } from "./common";
+
+const GAME_JSON_CACHE = new Map<string, string>();
+
+function applyHardmodeScore(score: number, tier: number): number {
+  const t = Math.max(0, Math.min(10, Math.trunc(tier || 0)));
+  return Math.max(0, Math.round(Math.max(0, Math.trunc(score)) * Math.round((1 + 0.3 * t) * 10000) / 10000));
+}
+
+export async function getGameConfigJson(_env: Env, overrides: Record<string, any>, eventId: string): Promise<string> {
+  const key = `${eventId}|${JSON.stringify(overrides || {})}`;
+  const cached = GAME_JSON_CACHE.get(key);
+  if (cached) return cached;
+  const raw = JSON.stringify(buildGameConfig(overrides || {}, eventId));
+  if (GAME_JSON_CACHE.size > 8) GAME_JSON_CACHE.clear();
+  GAME_JSON_CACHE.set(key, raw);
+  return raw;
+}
+
+export async function buildMetaBundle(env: Env, uid: number): Promise<Record<string, unknown>> {
+  const profile = await getOrCreateMetaProfile(env, uid);
+  const [talents, allies, cards, daily, pity, achievements] = await Promise.all([
+    getTalentsState(env, uid),
+    getPlayerAllies(env, uid),
+    getPlayerCards(env, uid),
+    getDailyShop(env, uid),
+    getPityStates(env, uid),
+    getPlayerAchievements(env, uid),
+  ]);
+  return { profile, talents, allies, cards, daily_shop: daily, pity, achievements };
+}
+
+export async function handleGameConfig(req: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(req.url);
+  const eventId = await resolveEventId(env, url.searchParams.get("event_id"));
+  if (!eventId) return apiError(400, "bad_event");
+
+  const overrides = await getGameOverrides(env);
+  const maint = await maintenanceState(env, overrides);
+  const payload = await verifyGameToken(extractToken(req, url), env.BOT_TOKEN);
+  const uid = payload ? Number(payload.uid || 0) || 0 : 0;
+  const username = payload ? String(payload.un || "") : "";
+  const displayName = payload ? String(payload.fn || "Гость") : "Гость";
+
+  const [stats, lbMeta, savedRunRaw, deckRaw, raid, participant, raidLb, leaderboard, endless, dmBlocked] = await Promise.all([
+    uid ? getPlayerGameStats(env, uid) : Promise.resolve(null),
+    getGameLeaderboardMeta(env, uid || null),
+    uid ? getGameRun(env, uid) : Promise.resolve(null),
+    uid ? getGameDeck(env, uid) : Promise.resolve(null),
+    getRaidEvent(env, eventId),
+    uid ? getRaidParticipant(env, eventId, uid, true, username, displayName) : Promise.resolve(null),
+    getRaidLeaderboard(env, eventId, 50),
+    getGameLeaderboard(env, 50),
+    getEndlessLeaderboard(env, 50),
+    uid ? getDmBlockedUids(env) : Promise.resolve(new Set<number>()),
+  ]);
+
+  const [meta, adminFlag, botUsername, enriched] = await Promise.all([
+    uid ? buildMetaBundle(env, uid) : Promise.resolve(null),
+    uid ? isAdmin(env, uid) : Promise.resolve(false),
+    getBotUsername(env),
+    enrichLeaderboardDifficulty(env, leaderboard),
+  ]);
+
+  const gameJson = await getGameConfigJson(env, overrides, eventId);
+  return jsonWithSerializedField(
+    {
+      ok: true,
+      player: {
+        user_id: uid || 0,
+        username,
+        display_name: displayName,
+        authorized: Boolean(payload),
+        is_admin: adminFlag,
+        is_tester: Boolean(maint.settings.maintenance_testers?.some((t: any) => (t.uid && Number(t.uid) === uid) || (t.username && String(t.username).toLowerCase() === username.toLowerCase()))),
+        dm_blocked: dmBlocked.has(uid),
+        bot_username: botUsername,
+        stats: stats || null,
+      },
+      saved_run: savedRunRaw ? jparse<Record<string, unknown> | null>(savedRunRaw, null) : null,
+      custom_deck: deckRaw ? jparse<Record<string, unknown> | null>(deckRaw, null) : null,
+      raid,
+      raid_participant: participant,
+      raid_leaderboard: raidLb,
+      meta,
+      leaderboard: enriched,
+      endless_leaderboard: endless,
+      total_players: lbMeta.total_players,
+      player_rank: lbMeta.player_rank,
+    },
+    "game",
+    gameJson,
+  );
+}
+
+export async function handleLeaderboard(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url);
+  const eventId = await resolveEventId(env, url.searchParams.get("event_id"));
+  if (!eventId) return apiError(400, "bad_event");
+  const [lbMeta, leaderboard, endless, raid, raidLb] = await Promise.all([
+    getGameLeaderboardMeta(env, null),
+    getGameLeaderboard(env, 50),
+    getEndlessLeaderboard(env, 50),
+    getRaidEvent(env, eventId),
+    getRaidLeaderboard(env, eventId, 50),
+  ]);
+  return json({
+    ok: true,
+    leaderboard: await enrichLeaderboardDifficulty(env, leaderboard),
+    endless_leaderboard: endless,
+    raid,
+    raid_leaderboard: raidLb,
+    total_players: lbMeta.total_players,
+    player_rank: null,
+  });
+}
+
+export async function handleScore(req: Request, env: Env): Promise<Response> {
+  const parsed = await readJson<Record<string, any>>(req, 65536);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  const user = await gameUser(env, String(body.token || ""));
+  if (!user) return apiError(403, "Invalid or expired game token");
+  const maint = await maintenanceState(env);
+  if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
+  if (!allowRate(`${user.uid}:score`, 15, 10_000)) return apiError(429, "rate_limited");
+
+  const modeRaw = String(body.mode || "story");
+  const mode = modeRaw === "endless" ? "endless" : "story";
+  const difficulty = safeInt(body.difficulty, 0, 10, 0);
+  let score = safeInt(body.score, 0, 999999, 0);
+  if (mode === "story" && difficulty > 0) score = applyHardmodeScore(score, difficulty);
+  const stage = safeInt(body.stage, 0, 12, 0);
+  const won = Boolean(body.won);
+  const turns = safeInt(body.turns, 1, 9999, 1);
+  const damage = safeInt(body.damage, 0, 999999, 0);
+  const endlessWave = safeInt(body.endless_wave, 0, 9999, 0);
+  const runId = String(body.run_id || "").trim().slice(0, 64);
+
+  let damageDelta = damage;
+  let prevStats: Record<string, any> | null = null;
+  if (runId) {
+    prevStats = (await getOrCreateMetaProfile(env, user.uid)).stats;
+    const baseline = prevStats.score_run_id === runId ? Number(prevStats.score_run_damage || 0) : 0;
+    damageDelta = Math.max(0, damage - baseline);
+  }
+  const wonDuplicate = Boolean(runId && won && prevStats && prevStats.score_won_run_id === runId);
+
+  if (maint.frozen) {
+    const lbMeta = await getGameLeaderboardMeta(env, user.uid);
+    return json({
+      ok: true,
+      frozen: true,
+      stats: await getPlayerGameStats(env, user.uid),
+      tg_synced: false,
+      leaderboard: await enrichLeaderboardDifficulty(env, await getGameLeaderboard(env, 50)),
+      endless_leaderboard: await getEndlessLeaderboard(env, 50),
+      total_players: lbMeta.total_players,
+      player_rank: lbMeta.player_rank,
+    });
+  }
+
+  const stats = await submitGameRun(env, {
+    userId: user.uid,
+    username: user.username,
+    displayName: user.displayName,
+    score,
+    stage,
+    won,
+    turns,
+    damage,
+    mode,
+    endlessWave,
+    runId: runId || undefined,
+    difficulty,
+  });
+
+  let tgSynced = false;
+  const cid = user.payload.cid, mid = user.payload.mid, imid = user.payload.imid;
+  if (score > 0 && ((cid && mid) || imid)) {
+    try {
+      await tgApi(env, "setGameScore", {
+        user_id: user.uid,
+        score: Math.max(score, Number(stats.best_score || score)),
+        force: true,
+        disable_edit_message: false,
+        ...(cid ? { chat_id: cid } : {}),
+        ...(mid ? { message_id: mid } : {}),
+        ...(imid ? { inline_message_id: imid } : {}),
+      });
+      tgSynced = true;
+    } catch {
+      // Telegram may reject a score for an inline message that no longer exists.
+    }
+  }
+
+  let rewardDamage = mode === "endless"
+    ? Math.min(damageDelta, Math.max(3000, (endlessWave || stage) * 4000))
+    : Math.min(damageDelta, Math.max(2000, stage * 3000));
+  if (turns > 300) rewardDamage = 0;
+  const forkPct = Math.max(0, Math.min(0.2, Number(body.fork_tug_pct) || 0));
+
+  let metaRewards: Record<string, any> | null = null;
+  if (!runId || damageDelta > 0 || (won && !wonDuplicate)) {
+    metaRewards = await awardRunRewards(env, {
+      damage: rewardDamage,
+      mode,
+      won,
+      stage,
+      endless_wave: endlessWave,
+      battle_won: Boolean(body.battle_won),
+      enemy_kind: String(body.enemy_kind || ""),
+      synergies_triggered: safeInt(body.synergies_triggered, 0, 10000, 0),
+      summons_spawned: safeInt(body.summons_spawned, 0, 10000, 0),
+      starter_lv1: Boolean(body.starter_lv1),
+      fork_tug_pct: forkPct,
+      run_id: runId,
+      run_total: damage,
+      difficulty: mode === "story" ? difficulty : 0,
+    });
+  }
+  const lbMeta = await getGameLeaderboardMeta(env, user.uid);
+  return json({
+    ok: true,
+    stats,
+    meta_rewards: metaRewards,
+    tg_synced: tgSynced,
+    leaderboard: await enrichLeaderboardDifficulty(env, await getGameLeaderboard(env, 50)),
+    endless_leaderboard: await getEndlessLeaderboard(env, 50),
+    total_players: lbMeta.total_players,
+    player_rank: lbMeta.player_rank,
+  });
+}
+
+export async function handleSave(req: Request, env: Env): Promise<Response> {
+  const parsed = await readJson<Record<string, any>>(req, 65536);
+  if (!parsed.ok) return parsed.response;
+  const data = parsed.data;
+  const user = await gameUser(env, String(data.token || ""));
+  if (!user) return apiError(403, "unauthorized");
+  const maint = await maintenanceState(env);
+  if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
+  if (!allowRate(`${user.uid}:save`, 30, 10_000)) return apiError(429, "rate_limited");
+  if (data.clear) {
+    await clearGameRun(env, user.uid);
+    return json({ ok: true, cleared: true });
+  }
+  if (!data.save || typeof data.save !== "object" || Array.isArray(data.save)) return apiError(400, "bad_save");
+  const raw = JSON.stringify(data.save);
+  if (new TextEncoder().encode(raw).length > 32768) return apiError(413, "save_too_large");
+  await saveGameRun(env, user.uid, raw);
+  return json({ ok: true });
+}
+
+export async function handleDeck(req: Request, env: Env): Promise<Response> {
+  const parsed = await readJson<Record<string, any>>(req, 65536);
+  if (!parsed.ok) return parsed.response;
+  const data = parsed.data;
+  const user = await gameUser(env, String(data.token || ""));
+  if (!user) return apiError(403, "unauthorized");
+  const maint = await maintenanceState(env);
+  if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
+  if (!allowRate(`${user.uid}:deck`, 20, 10_000)) return apiError(429, "rate_limited");
+  const deck = data.deck;
+  if (!deck || typeof deck !== "object" || Array.isArray(deck) || !Array.isArray(deck.cards)) return apiError(400, "bad_deck");
+  if (deck.cards.length < 8) return apiError(400, "deck_too_small");
+  const raw = JSON.stringify(deck);
+  if (new TextEncoder().encode(raw).length > 32768) return apiError(413, "deck_too_large");
+  await saveGameDeck(env, user.uid, raw);
+  return json({ ok: true });
+}
+
+export async function handleAuthTelegram(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const parsed = await readJson<Record<string, any>>(req, 65536);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  const ip = req.headers.get("cf-connecting-ip") || "unknown";
+  if (!allowRate(`auth:${ip}`, 10, 60_000)) return apiError(429, "rate_limited");
+  let tgUser = null;
+  if (body.initData) tgUser = await verifyWebAppInitData(String(body.initData), env.BOT_TOKEN);
+  else if (body.user) tgUser = await verifyLoginWidget(body.user, env.BOT_TOKEN);
+  if (!tgUser || !tgUser.id) return apiError(403, "unauthorized");
+  const uid = Number(tgUser.id);
+  const un = String(tgUser.username || "");
+  const fn = String(tgUser.first_name || un || `Игрок #${uid}`);
+  const token = await signGameToken({ uid, un, fn }, env.BOT_TOKEN);
+  ctx.waitUntil(
+    tgApi(env, "sendMessage", {
+      chat_id: uid,
+      text: "✅ Вы успешно авторизованы в игре «Таня vs Бывшие».\nПрогресс сохранён за твоим Telegram-аккаунтом.",
+    }).catch(() => undefined),
+  );
+  return json({ ok: true, token });
+}
+
+export async function handlePublicProfile(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url);
+  if (!(await verifyGameToken(extractToken(req, url), env.BOT_TOKEN))) return apiError(403, "unauthorized");
+  const uid = Number(url.pathname.split("/").pop() || 0);
+  if (!Number.isInteger(uid) || uid <= 0) return apiError(404, "not_found");
+  const profile = await getPublicPlayerProfile(env, uid);
+  if (!profile) return apiError(404, "not_found");
+  return json({ ok: true, profile });
+}
+
+export async function handleAvatar(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const url = new URL(req.url);
+  const payload = await verifyGameToken(extractToken(req, url), env.BOT_TOKEN);
+  if (!payload) return new Response(null, { status: 403 });
+  const uid = Number(url.pathname.split("/").pop() || 0);
+  if (!Number.isInteger(uid) || uid <= 0) return new Response(null, { status: 404 });
+  const caller = Number(payload.uid || 0);
+  if (!allowRate(`${caller}:avatar`, 30, 60_000)) return new Response(null, { status: 429 });
+  if (uid !== caller) {
+    const known = await all<{ user_id: number }>(
+      env,
+      "SELECT user_id FROM game_scores WHERE user_id = ? UNION SELECT user_id FROM player_meta WHERE user_id = ? UNION SELECT user_id FROM raid_participants WHERE user_id = ? LIMIT 1",
+      uid, uid, uid,
+    );
+    if (!known.length) return new Response(null, { status: 404 });
+  }
+
+  const cache = (globalThis as any).caches?.default as Cache | undefined;
+  const cacheKey = new Request(`${url.origin}/__avatar/${uid}`, { method: "GET" });
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return hit;
+  }
+
+  let bytes: Uint8Array | null = null;
+  try {
+    const photos = await tgApi<any>(env, "getUserProfilePhotos", { user_id: uid, limit: 1 }, { signal: AbortSignal.timeout(5000) });
+    const sizes = photos?.photos?.[0];
+    if (Array.isArray(sizes) && sizes.length) {
+      const fileId = sizes[sizes.length - 1].file_id;
+      const file = await tgApi<any>(env, "getFile", { file_id: fileId }, { signal: AbortSignal.timeout(5000) });
+      if (file?.file_path && Number(file.file_size || 0) <= 2 * 1024 * 1024) {
+        bytes = await downloadTelegramFile(env, file.file_path);
+      }
+    }
+  } catch {
+    bytes = null;
+  }
+
+  if (!bytes) {
+    return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
+  }
+  const response = new Response(bytes as unknown as BodyInit, {
+    status: 200,
+    headers: {
+      "content-type": "image/jpeg",
+      "cache-control": "private, max-age=1800",
+      "x-content-type-options": "nosniff",
+    },
+  });
+  if (cache && typeof cache.put === "function") ctx.waitUntil(cache.put(cacheKey, response.clone()).catch(() => undefined));
+  return response;
+}
+
+export async function handleGameApi(req: Request, env: Env, ctx: ExecutionContext): Promise<Response | null> {
+  const url = new URL(req.url);
+  const p = url.pathname;
+  const m = req.method;
+  if (m === "GET" && p === "/api/game/config") return handleGameConfig(req, env, ctx);
+  if (m === "GET" && p === "/api/game/leaderboard") return handleLeaderboard(req, env);
+  if (m === "POST" && p === "/api/game/score") return handleScore(req, env);
+  if (m === "POST" && p === "/api/game/save") return handleSave(req, env);
+  if (m === "POST" && p === "/api/game/deck") return handleDeck(req, env);
+  if (m === "POST" && p === "/api/game/auth/telegram") return handleAuthTelegram(req, env, ctx);
+  if (m === "GET" && p.startsWith("/api/game/profile/")) return handlePublicProfile(req, env);
+  if (m === "GET" && p.startsWith("/api/game/avatar/")) return handleAvatar(req, env, ctx);
+  return null;
+}
+
+
+

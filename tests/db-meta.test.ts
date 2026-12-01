@@ -1,0 +1,393 @@
+import { describe, expect, it } from "vitest";
+import { createTestEnv, queryTestDb } from "./helpers/d1";
+import {
+  addTugriki,
+  adminMetaAction,
+  adminUpdateMeta,
+  awardAllyXp,
+  awardRunRewards,
+  claimAchievement,
+  getHardmodeProgress,
+  getMetaAggregateStats,
+  getOrCreateMetaProfile,
+  getPlayerAchievements,
+  getPlayerAllies,
+  getPublicPlayerProfile,
+  getTalentsState,
+  grantEventRewards,
+  handleCosmeticAction,
+  resetHeroAscendancy,
+  resetTalents,
+  setActiveLoadout,
+  unlockAscendancyNode,
+  unlockHero,
+  unlockTalentNode,
+} from "../src/db/meta";
+
+describe("meta profile", () => {
+  it("creates a default profile", async () => {
+    const env = createTestEnv();
+    const p = await getOrCreateMetaProfile(env, 501);
+    expect(p.user_id).toBe(501);
+    expect(p.level).toBe(1);
+    expect(p.xp).toBe(0);
+    expect(p.xp_next).toBe(1000);
+    expect(p.tugriki).toBe(0);
+    expect(p.unlocked_heroes).toEqual(["tanya"]);
+    expect(p.active_hero).toBe("tanya");
+    expect(p.active_allies).toEqual(["liza", "rita"]);
+    expect(p.selected_cosmetics.frames).toBe("frame_default");
+    expect(p.owned_cosmetics).toContain("frame_default");
+    expect(p.stats).toEqual({});
+  });
+
+  it("adds tugriki atomically and clamps at zero", async () => {
+    const env = createTestEnv();
+    expect(await addTugriki(env, 502, 125)).toBe(125);
+    expect(await addTugriki(env, 502, -500)).toBe(0);
+    expect((await getOrCreateMetaProfile(env, 502)).tugriki).toBe(0);
+  });
+});
+
+describe("heroes and cosmetics", () => {
+  it("enforces hero unlock cost and prevents double unlocks", async () => {
+    const env = createTestEnv();
+    await addTugriki(env, 503, 1000);
+    let res = await unlockHero(env, 503, "rita");
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain("1200");
+
+    await addTugriki(env, 503, 200);
+    res = await unlockHero(env, 503, "rita");
+    expect(res.ok).toBe(true);
+    expect(res.profile.tugriki).toBe(0);
+    expect(res.profile.unlocked_heroes).toContain("rita");
+
+    res = await unlockHero(env, 503, "rita");
+    expect(res.ok).toBe(false);
+
+    res = await unlockHero(env, 503, "artem", { free: true });
+    expect(res.ok).toBe(true);
+    expect((await unlockHero(env, 503, "nobody")).ok).toBe(false);
+
+    const achs = await getPlayerAchievements(env, 503);
+    const heroesAch = achs.find((a) => a.id === "ach_heroes_all")!;
+    expect(heroesAch.progress).toBe(3);
+  });
+
+  it("buys cosmetics once and blocks event exclusives", async () => {
+    const env = createTestEnv();
+    await addTugriki(env, 504, 500);
+    let res = await handleCosmeticAction(env, 504, "frames", "frame_biysk");
+    expect(res.ok).toBe(true);
+    expect(res.profile.tugriki).toBe(100);
+    expect(res.profile.selected_cosmetics.frames).toBe("frame_biysk");
+
+    res = await handleCosmeticAction(env, 504, "frames", "frame_biysk");
+    expect(res.ok).toBe(true);
+    expect(res.profile.tugriki).toBe(100);
+
+    res = await handleCosmeticAction(env, 504, "frames", "frame_straponessa");
+    expect(res.ok).toBe(false);
+    res = await handleCosmeticAction(env, 504, "frames", "frame_top1_crown");
+    expect(res.ok).toBe(false);
+    res = await handleCosmeticAction(env, 504, "nope", "frame_biysk");
+    expect(res.ok).toBe(false);
+  });
+
+  it("grants event rewards idempotently", async () => {
+    const env = createTestEnv();
+    const added = await grantEventRewards(env, 505, "sonya_syphilis", 1);
+    expect(added.length).toBe(6);
+    expect(await grantEventRewards(env, 505, "sonya_syphilis", 1)).toEqual([]);
+    // Shared Top-3 items were already granted by Sonya; only the Vlad title is new.
+    expect(await grantEventRewards(env, 505, "vlad_husband", 3)).toEqual(["title_vlad_top3"]);
+  });
+});
+
+describe("talents", () => {
+  it("unlocks adjacent nodes and escalates reset cost", async () => {
+    const env = createTestEnv();
+    await adminUpdateMeta(env, 506, "level", 5);
+
+    let res = await unlockTalentNode(env, 506, "cr_k1");
+    expect(res.ok).toBe(false);
+    res = await unlockTalentNode(env, 506, "cr_1");
+    expect(res.ok).toBe(true);
+    expect(res.talents.unlocked_nodes).toContain("cr_1");
+    expect(res.talents.skill_points_avail).toBe(3);
+    expect((await unlockTalentNode(env, 506, "cr_1")).ok).toBe(false);
+
+    const r1 = await resetTalents(env, 506);
+    expect(r1.ok).toBe(true);
+    expect(r1.tugriki).toBe(0);
+    expect(r1.talents.reset_count).toBe(1);
+    expect(r1.talents.reset_cost).toBe(100);
+    expect(r1.talents.unlocked_nodes).toEqual(["origin"]);
+
+    const r2 = await resetTalents(env, 506);
+    expect(r2.ok).toBe(false);
+    await addTugriki(env, 506, 500);
+    const r3 = await resetTalents(env, 506);
+    expect(r3.ok).toBe(true);
+    expect(r3.tugriki).toBe(400);
+    expect(r3.talents.reset_count).toBe(2);
+    expect(r3.talents.reset_cost).toBe(200);
+  });
+
+  it("unlocks ascendancy nodes against the per-hero AP budget", async () => {
+    const env = createTestEnv();
+    await adminUpdateMeta(env, 507, "ascendancy_points_bonus", 2);
+
+    let res = await unlockAscendancyNode(env, 507, "nope", "x");
+    expect(res.ok).toBe(false);
+    res = await unlockAscendancyNode(env, 507, "tanya_bouncer", "tanya_bouncer_2");
+    expect(res.ok).toBe(false);
+    res = await unlockAscendancyNode(env, 507, "tanya_bouncer", "tanya_bouncer_1");
+    expect(res.ok).toBe(true);
+    res = await unlockAscendancyNode(env, 507, "tanya_bouncer", "tanya_bouncer_2");
+    expect(res.ok).toBe(true);
+    res = await unlockAscendancyNode(env, 507, "tanya_bouncer", "tanya_bouncer_3");
+    expect(res.ok).toBe(false);
+    expect((await getTalentsState(env, 507)).ascendancy_points_avail).toBe(0);
+
+    const reset = await resetHeroAscendancy(env, 507);
+    expect(reset.ok).toBe(true);
+    expect(reset.talents.ascendancy_nodes).toEqual([]);
+    expect(reset.talents.ascendancy_points_avail).toBe(2);
+  });
+});
+
+describe("allies and loadout", () => {
+  it("grants ally combat XP only to participating allies", async () => {
+    const env = createTestEnv();
+    const allies = await getPlayerAllies(env, 508);
+    expect(Object.keys(allies).length).toBe(6);
+    expect(allies.liza).toMatchObject({ level: 1, xp: 0, xp_next: 30 });
+
+    let after = await awardAllyXp(env, 508, ["liza"], 30);
+    expect(after.liza).toMatchObject({ level: 2, xp: 0, xp_next: 50 });
+    expect(after.rita).toMatchObject({ level: 1, xp: 0 });
+
+    after = await awardAllyXp(env, 508, ["liza"], 60);
+    expect(after.liza).toMatchObject({ level: 3, xp: 10 });
+
+    after = await awardAllyXp(env, 508, ["unknown"], 100);
+    expect(after.liza).toMatchObject({ level: 3, xp: 10 });
+  });
+
+  it("validates hero ownership and hero/ally exclusion in loadout", async () => {
+    const env = createTestEnv();
+    let res = await setActiveLoadout(env, 509, "ruslan", ["liza"]);
+    expect(res.ok).toBe(false);
+
+    await unlockHero(env, 509, "liza", { free: true });
+    res = await setActiveLoadout(env, 509, "liza", ["liza", "rita", "artem"]);
+    expect(res.ok).toBe(true);
+    expect(res.profile.active_hero).toBe("liza");
+    expect(res.profile.active_allies).toEqual(["rita", "artem"]);
+  });
+});
+
+describe("award run rewards", () => {
+  it("pays story stage tugriki and the first stage-8 clear bonus once", async () => {
+    const env = createTestEnv();
+    let rew = await awardRunRewards(env, { user_id: 510, damage: 500, mode: "story", won: true, stage: 1 });
+    expect(rew.gained_tugriki).toBe(45);
+    expect(rew.gained_clear_bonus).toBe(0);
+    expect(rew.tugriki).toBe(45);
+    expect(rew.leveled_up).toBe(0);
+    expect(rew.level).toBe(1);
+
+    let prof = await getOrCreateMetaProfile(env, 510);
+    expect(prof.stats.story_wins).toBe(1);
+    expect(prof.stats.total_damage).toBe(500);
+
+    rew = await awardRunRewards(env, { user_id: 511, damage: 500, mode: "story", won: true, stage: 8 });
+    expect(rew.gained_tugriki).toBe(135);
+    expect(rew.gained_clear_bonus).toBe(0);
+    expect(rew.tugriki).toBe(735);
+    prof = await getOrCreateMetaProfile(env, 511);
+    expect(prof.story_cleared_tanya).toBe(true);
+    expect(prof.ascendancy_points_bonus).toBe(2);
+
+    rew = await awardRunRewards(env, { user_id: 511, damage: 500, mode: "story", won: true, stage: 8 });
+    expect(rew.tugriki).toBe(870);
+  });
+
+  it("pays endless waves, boss chest and ally XP", async () => {
+    const env = createTestEnv();
+    const rew = await awardRunRewards(env, {
+      user_id: 512,
+      damage: 400,
+      mode: "endless",
+      won: false,
+      stage: 1,
+      battle_won: true,
+      enemy_kind: "boss",
+      endless_wave: 5,
+    });
+    expect(rew.gained_tugriki).toBe(116); // 5*15*0.75 = 56 + boss chest 60
+    expect(rew.ally_xp).toBe(20);
+    expect(rew.allies.liza).toMatchObject({ level: 1, xp: 20 });
+
+    const prof = await getOrCreateMetaProfile(env, 512);
+    expect(prof.stats.max_endless_wave).toBe(5);
+    expect(prof.stats.endless_wave20).toBeUndefined();
+    expect(prof.ascendancy_points_bonus).toBe(0);
+
+    await awardRunRewards(env, {
+      user_id: 512,
+      damage: 400,
+      mode: "endless",
+      won: false,
+      stage: 1,
+      battle_won: true,
+      enemy_kind: "boss",
+      endless_wave: 20,
+    });
+    const prof2 = await getOrCreateMetaProfile(env, 512);
+    expect(prof2.stats.endless_wave20).toBe(1);
+    expect(prof2.ascendancy_points_bonus).toBe(0);
+    expect(prof2.stats.max_endless_wave).toBe(20);
+  });
+
+  it("zeroes damage rewards after 300 turns", async () => {
+    const env = createTestEnv();
+    const rew = await awardRunRewards(env, {
+      user_id: 513,
+      damage: 5000,
+      mode: "story",
+      won: false,
+      stage: 1,
+      turns: 301,
+    });
+    expect(rew.gained_xp).toBe(0);
+    expect((await getOrCreateMetaProfile(env, 513)).stats.total_damage).toBe(0);
+  });
+
+  it("pays hardmode AP idempotently", async () => {
+    const env = createTestEnv();
+    const rew = await awardRunRewards(env, {
+      user_id: 514,
+      damage: 500,
+      mode: "story",
+      won: true,
+      stage: 12,
+      difficulty: 0,
+    });
+    expect(rew.hardmode_ap_gained).toBe(2);
+    const prof = await getOrCreateMetaProfile(env, 514);
+    expect(prof.stats.hardmode_ap).toBe(2);
+    expect(prof.stats.act2_cleared).toBe(1);
+
+    const again = await awardRunRewards(env, {
+      user_id: 514,
+      damage: 500,
+      mode: "story",
+      won: true,
+      stage: 12,
+      difficulty: 0,
+    });
+    expect(again.hardmode_ap_gained).toBe(0);
+
+    const hm = await getHardmodeProgress(env, 514);
+    expect(hm.best_tier).toBe(0);
+    expect(hm.cleared_tiers).toEqual([0]);
+    expect(hm.ap).toBe(2);
+    expect(hm.ap_cap).toBe(12);
+    expect(hm.next_tier).toBe(1);
+  });
+});
+
+describe("achievements", () => {
+  it("claims a reward exactly once", async () => {
+    const env = createTestEnv();
+    await awardRunRewards(env, { user_id: 515, damage: 6000, mode: "story", won: true, stage: 8 });
+
+    const list = await getPlayerAchievements(env, 515);
+    expect(list.length).toBe(25);
+    expect(list.find((a) => a.id === "ach_dmg_5k")!.ready).toBe(true);
+
+    const before = (await getOrCreateMetaProfile(env, 515)).tugriki;
+    const first = await claimAchievement(env, 515, "ach_dmg_5k");
+    expect(first.ok).toBe(true);
+    expect(first.profile.tugriki).toBe(before + 150);
+    expect(first.profile.stats.free_standard_cases).toBe(1);
+
+    const second = await claimAchievement(env, 515, "ach_dmg_5k");
+    expect(second.ok).toBe(false);
+    expect(second.error).toContain("уже забрана");
+    expect((await getOrCreateMetaProfile(env, 515)).tugriki).toBe(before + 150);
+
+    const notDone = await claimAchievement(env, 515, "ach_heroes_all");
+    expect(notDone.ok).toBe(false);
+    expect((await claimAchievement(env, 515, "missing")).ok).toBe(false);
+  });
+});
+
+describe("public profile", () => {
+  it("is read-only and returns null for unknown players", async () => {
+    const env = createTestEnv();
+    expect(await getPublicPlayerProfile(env, 999)).toBeNull();
+
+    env.__db.exec(
+      "INSERT INTO game_scores (user_id, display_name, username, best_score, wins_count) VALUES (516, 'Вася', 'vasya', 1234, 2)",
+    );
+    const pub = await getPublicPlayerProfile(env, 516);
+    expect(pub).not.toBeNull();
+    expect(pub!.display_name).toBe("Вася");
+    expect(pub!.best_score).toBe(1234);
+    expect(pub!.wins_count).toBe(2);
+    expect(pub!.level).toBe(1);
+    expect(pub!.computed_stats.max_hp).toBe(4);
+    expect(pub!.cards_owned).toBe(7);
+
+    expect(queryTestDb<{ c: number }>(env, "SELECT COUNT(*) AS c FROM player_meta WHERE user_id=?", 516)[0].c).toBe(0);
+    expect(queryTestDb<{ c: number }>(env, "SELECT COUNT(*) AS c FROM player_talents WHERE user_id=?", 516)[0].c).toBe(0);
+    expect(queryTestDb<{ c: number }>(env, "SELECT COUNT(*) AS c FROM player_achievements WHERE user_id=?", 516)[0].c).toBe(0);
+  });
+
+  it("reports an existing meta player", async () => {
+    const env = createTestEnv();
+    await getOrCreateMetaProfile(env, 517);
+    const pub = await getPublicPlayerProfile(env, 517);
+    expect(pub!.display_name).toBe("Игрок #517");
+    expect(pub!.difficulty).toBe(0);
+    expect(pub!.achievements_total).toBe(25);
+    expect(pub!.achievements_done).toBe(0);
+  });
+});
+
+describe("admin", () => {
+  it("updates fields and runs bulk actions", async () => {
+    const env = createTestEnv();
+    let prof = await adminUpdateMeta(env, 518, "tugriki", 777);
+    expect(prof.tugriki).toBe(777);
+    prof = await adminUpdateMeta(env, 518, "level", 999);
+    expect(prof.level).toBe(60);
+    prof = await adminUpdateMeta(env, 518, "unknown", 1);
+    expect(prof.tugriki).toBe(777);
+
+    expect(await adminMetaAction(env, 518, "all_heroes")).toContain("Открыты");
+    prof = await getOrCreateMetaProfile(env, 518);
+    expect(prof.unlocked_heroes.length).toBe(6);
+    expect(prof.story_cleared_tanya).toBe(true);
+
+    expect(await adminMetaAction(env, 518, "cards_10")).toContain("Ур. 10");
+    expect(queryTestDb<{ c: number }>(env, "SELECT COUNT(*) AS c FROM player_cards WHERE user_id=? AND level=10", 518)[0].c).toBeGreaterThan(50);
+
+    expect(await adminMetaAction(env, 518, "all_cosmetics")).toContain("косметика");
+    expect(await adminMetaAction(env, 518, "???")).toBe("Неизвестное действие");
+  });
+
+  it("aggregates meta stats", async () => {
+    const env = createTestEnv();
+    await getOrCreateMetaProfile(env, 519);
+    await addTugriki(env, 519, 50);
+    const agg = await getMetaAggregateStats(env);
+    expect(agg.meta_players).toBe(1);
+    expect(agg.total_tugriki).toBe(50);
+    expect(agg.max_level).toBe(1);
+  });
+});

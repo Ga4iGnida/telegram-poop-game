@@ -1,0 +1,304 @@
+﻿import type { Env } from "../env";
+import { getRaidEvent, getRaidLeaderboard, getRaidParticipant, syncRaidDamage, saveRaidProgressState, getRaidSoloRun, startRaidSoloRun, saveRaidSoloProgress, finishRaidSoloRun } from "../db/raid";
+import { getOrCreateMetaProfile, awardRunRewards, awardAllyXp } from "../db/meta";
+import { baseGameConfig } from "../game/config";
+import { apiError, json, readJson, safeInt } from "../lib/http";
+import { allowRate } from "../lib/rate-limit";
+import { extractToken, gameUser, hasMaintenanceAccess, maintenanceState, resolveEventId } from "./common";
+
+const HIT_FEED: Array<Record<string, any>> = [];
+let HIT_SEQ = 0;
+
+async function allyBattleXp(env: Env, uid: number, battleWon: boolean, enemyKind: string): Promise<Record<string, any> | null> {
+  if (!battleWon) return null;
+  const xp = ({ creep: 5, boss: 20, event: 30 } as Record<string, number>)[String(enemyKind || "")] || 0;
+  if (xp <= 0) return null;
+  const prof = await getOrCreateMetaProfile(env, uid);
+  const allies = await awardAllyXp(env, uid, prof.active_allies || [], xp);
+  return { xp, allies };
+}
+
+async function readSoloBody(
+  req: Request,
+  env: Env,
+  rateKey: string,
+): Promise<{ data: Record<string, any>; uid: number; eventId: string; user: { username: string; displayName: string } } | Response> {
+  const parsed = await readJson<Record<string, any>>(req, 65536);
+  if (!parsed.ok) return parsed.response;
+  const data = parsed.data;
+  const eventId = await resolveEventId(env, data.event_id);
+  if (!eventId) return apiError(400, "bad_event");
+  const user = await gameUser(env, extractToken(req, new URL(req.url), data.token));
+  if (!user) return apiError(403, "unauthorized");
+  const maint = await maintenanceState(env);
+  if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
+  if (!allowRate(`${user.uid}:${rateKey}`, 30, 10_000)) return apiError(429, "rate_limited");
+  return { data, uid: user.uid, eventId, user: { username: user.username, displayName: user.displayName } };
+}
+
+export async function handleRaidState(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url);
+  const eventId = await resolveEventId(env, url.searchParams.get("event_id"));
+  if (!eventId) return apiError(400, "bad_event");
+  const user = await gameUser(env, extractToken(req, url));
+  const [raid, participant, leaderboard] = await Promise.all([
+    getRaidEvent(env, eventId),
+    user ? getRaidParticipant(env, eventId, user.uid, true, user.username, user.displayName) : Promise.resolve(null),
+    getRaidLeaderboard(env, eventId, 50),
+  ]);
+  return json({ ok: true, raid, participant, leaderboard });
+}
+
+export async function handleRaidSync(req: Request, env: Env): Promise<Response> {
+  const parsed = await readJson<Record<string, any>>(req, 65536);
+  if (!parsed.ok) return parsed.response;
+  const data = parsed.data;
+  const eventId = await resolveEventId(env, data.event_id);
+  if (!eventId) return apiError(400, "bad_event");
+  const user = await gameUser(env, String(data.token || ""));
+  if (!user) return apiError(403, "unauthorized");
+  const maint = await maintenanceState(env);
+  if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
+  if (!allowRate(`${user.uid}:raid_sync`, 30, 10_000)) return apiError(429, "rate_limited");
+
+  if (maint.frozen) {
+    const [ev, part, leaderboard] = await Promise.all([
+      getRaidEvent(env, eventId),
+      getRaidParticipant(env, eventId, user.uid, false),
+      getRaidLeaderboard(env, eventId, 50),
+    ]);
+    return json({
+      ok: true,
+      frozen: true,
+      raid: ev,
+      best_run_damage: part?.best_run_damage || 0,
+      today_best_damage: 0,
+      delta: 0,
+      participant: part,
+      leaderboard,
+    });
+  }
+
+  const rawCl = data.card_levels;
+  const cardLevels = rawCl && typeof rawCl === "object" && !Array.isArray(rawCl)
+    ? Object.fromEntries(Object.entries(rawCl).slice(0, 40).map(([k, v]) => [String(k).slice(0, 48), safeInt(v, 1, 10, 1)]))
+    : undefined;
+  const rawEc = data.extra_cards;
+  const extraCards = Array.isArray(rawEc) ? rawEc.slice(0, 40).map((x) => String(x).slice(0, 48)) : undefined;
+
+  const res = await syncRaidDamage(env, {
+    eventId,
+    userId: user.uid,
+    username: user.username,
+    displayName: user.displayName,
+    runDamage: safeInt(data.run_damage, 0, 5_000_000, 0),
+    runId: String(data.run_id || "").slice(0, 64),
+    kentsKilled: safeInt(data.kents_killed, 0, 100, 0),
+    runFinished: Boolean(data.run_finished),
+    cardLevels,
+    extraCards,
+  });
+
+  const allyRewards = res.raid?.active !== false
+    ? await allyBattleXp(env, user.uid, Boolean(data.battle_won), String(data.enemy_kind || ""))
+    : null;
+  let metaRewards: Record<string, any> | null = null;
+  if (res.delta > 0) {
+    metaRewards = await awardRunRewards(env, {
+      damage: Math.max(0, Math.trunc(res.delta)),
+      mode: "event_active",
+      won: Boolean(data.run_finished),
+      battle_won: Boolean(data.run_finished && data.run_won),
+      enemy_kind: "event",
+    });
+  }
+  return json({
+    ok: true,
+    raid: res.raid,
+    best_run_damage: res.participant?.best_run_damage || 0,
+    today_best_damage: res.todayBestDamage,
+    today_damage: res.todayDamage,
+    today_contribution: res.todayContribution,
+    delta: res.delta,
+    participant: res.participant,
+    meta_rewards: metaRewards,
+    ally_rewards: allyRewards,
+    leaderboard: await getRaidLeaderboard(env, eventId, 50),
+  });
+}
+
+export async function handleRaidRoulette(req: Request, env: Env): Promise<Response> {
+  const parsed = await readJson<Record<string, any>>(req, 65536);
+  if (!parsed.ok) return parsed.response;
+  const data = parsed.data;
+  const eventId = await resolveEventId(env, data.event_id);
+  if (!eventId) return apiError(400, "bad_event");
+  const user = await gameUser(env, String(data.token || ""));
+  if (!user) return apiError(403, "unauthorized");
+  const maint = await maintenanceState(env);
+  if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
+  if (!allowRate(`${user.uid}:raid_roulette`, 20, 10_000)) return apiError(429, "rate_limited");
+
+  const rawCl = data.card_levels;
+  const cardLevels = rawCl && typeof rawCl === "object" && !Array.isArray(rawCl)
+    ? Object.fromEntries(Object.entries(rawCl).slice(0, 40).map(([k, v]) => [String(k).slice(0, 48), safeInt(v, 1, 10, 1)]))
+    : undefined;
+  const extraCards = Array.isArray(data.extra_cards) ? data.extra_cards.slice(0, 40).map((x) => String(x).slice(0, 48)) : undefined;
+  const seenStory = Array.isArray(data.seen_story) ? data.seen_story.slice(0, 30).map((x) => String(x).slice(0, 48)) : undefined;
+  const participant = await saveRaidProgressState(env, eventId, user.uid, user.username, user.displayName, {
+    append_roulette_id: String(data.bonus_id || "").slice(0, 48),
+    card_levels: cardLevels,
+    extra_cards: extraCards,
+    seen_story: seenStory,
+  });
+  return json({ ok: true, participant });
+}
+
+export async function handleRaidHit(req: Request, env: Env): Promise<Response> {
+  const parsed = await readJson<Record<string, any>>(req, 16384);
+  if (!parsed.ok) return parsed.response;
+  const data = parsed.data;
+  if (!(await resolveEventId(env, data.event_id))) return apiError(400, "bad_event");
+  const user = await gameUser(env, String(data.token || ""));
+  if (!user) return apiError(403, "unauthorized");
+  const maint = await maintenanceState(env);
+  if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
+  if (!allowRate(`${user.uid}:raid_hit`, 60, 10_000)) return apiError(429, "rate_limited");
+  const dmg = safeInt(data.dmg, 0, 99999, 0);
+  if (dmg <= 0) return json({ ok: true, seq: HIT_SEQ });
+  HIT_SEQ += 1;
+  HIT_FEED.push({
+    seq: HIT_SEQ,
+    user_id: user.uid,
+    display_name: user.displayName.slice(0, 32),
+    username: user.username.slice(0, 32),
+    dmg,
+    is_crit: Boolean(data.is_crit),
+    is_ult: Boolean(data.is_ult),
+    card_name: String(data.card_name || "").slice(0, 32),
+    ts: Date.now() / 1000,
+  });
+  // shortcut: hit feed is per-isolate, so players on different isolates may not see every hit.
+  while (HIT_FEED.length > 80) HIT_FEED.shift();
+  return json({ ok: true, seq: HIT_SEQ });
+}
+
+export async function handleRaidFeed(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url);
+  const eventId = await resolveEventId(env, url.searchParams.get("event_id"));
+  if (!eventId) return apiError(400, "bad_event");
+  const user = await gameUser(env, extractToken(req, url));
+  let since = Number(url.searchParams.get("since") || 0);
+  if (!Number.isFinite(since)) since = 0;
+  const now = Date.now() / 1000;
+  const hits = HIT_FEED
+    .filter((h) => h.seq > since && h.user_id !== (user?.uid || 0) && now - h.ts <= 35)
+    .slice(-10)
+    .map(({ ts, ...rest }) => rest);
+  return json({ ok: true, raid: await getRaidEvent(env, eventId), hits, latest_seq: HIT_SEQ });
+}
+
+export async function handleEventsHub(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url);
+  const user = await gameUser(env, extractToken(req, url));
+  const cfg = baseGameConfig();
+  const active: Array<Record<string, any>> = [];
+  const archive: Array<Record<string, any>> = [];
+  for (const eventCfg of cfg.raid_events || []) {
+    const eid = String(eventCfg.id || eventCfg.event_id || "");
+    if (!eid) continue;
+    const [ev, leaderboard, run] = await Promise.all([
+      getRaidEvent(env, eid),
+      getRaidLeaderboard(env, eid, 10),
+      user ? getRaidSoloRun(env, user.uid, eid) : Promise.resolve(null),
+    ]);
+    const solo = eventCfg.solo_config || {};
+    const item: Record<string, any> = {
+      event_id: eid,
+      title: ev.title,
+      boss_name: ev.boss_name,
+      max_hp: ev.max_hp,
+      current_hp: ev.current_hp,
+      status: ev.status,
+      kent_count: (eventCfg.kents || []).length,
+      solo_config: { hp: solo.hp, kent_count: solo.kent_count, clear_tugriki: solo.clear_tugriki },
+    };
+    if (ev.status === "archived") item.hall_of_fame = ev.hall_of_fame;
+    else item.leaderboard = leaderboard;
+    if (user) item.my = { completions_count: run?.completions_count || 0, run_state: run?.run_state || null };
+    (ev.status === "archived" ? archive : active).push(item);
+  }
+  return json({ ok: true, active, archive });
+}
+
+export async function handleSoloStart(req: Request, env: Env): Promise<Response> {
+  const r = await readSoloBody(req, env, "raid_solo_start");
+  if (r instanceof Response) return r;
+  const run = await startRaidSoloRun(env, r.uid, r.eventId);
+  return json({ ok: true, run });
+}
+
+export async function handleSoloProgress(req: Request, env: Env): Promise<Response> {
+  const r = await readSoloBody(req, env, "raid_solo_progress");
+  if (r instanceof Response) return r;
+  const { clampSoloPayload } = await import("./common");
+  const state = clampSoloPayload(r.data, r.eventId);
+  const run = await saveRaidSoloProgress(env, r.uid, r.eventId, state);
+  const allyRewards = await allyBattleXp(env, r.uid, Boolean(r.data.battle_won), String(r.data.enemy_kind || ""));
+  return json({ ok: true, run, ally_rewards: allyRewards });
+}
+
+export async function handleSoloFinish(req: Request, env: Env): Promise<Response> {
+  const r = await readSoloBody(req, env, "raid_solo_finish");
+  if (r instanceof Response) return r;
+  const cfg = baseGameConfig();
+  const eventCfg: any = (cfg.raid_events || []).find((e: any) => (e.id || e.event_id) === r.eventId) || {};
+  const solo = eventCfg.solo_config || {};
+  const prior = await getRaidSoloRun(env, r.uid, r.eventId);
+  const state = prior?.run_state || {};
+  const proven = Number(state.phase_index) === 5 && Number(state.boss_hp) === 0;
+  const won = Boolean(r.data.won) && proven;
+  const maxDamage = Number(solo.hp || 0) + (eventCfg.kents || []).reduce((s: number, k: any) => s + Number(k.max_hp || 0), 0);
+  const damage = safeInt(r.data.damage, 0, Math.max(0, maxDamage), 0);
+  const clearBonus = Math.max(0, Number(solo.clear_tugriki || 0));
+  const res = await finishRaidSoloRun(env, r.uid, r.eventId, won);
+  let rewards: Record<string, any> | null = null;
+  if (res.awarded && res.reward_eligible) {
+    const base = await awardRunRewards(env, {
+      damage,
+      mode: "event_archive",
+      won: true,
+      battle_won: true,
+      enemy_kind: "boss",
+      bonus_tugriki: clearBonus,
+      win_metric: String(solo.solo_win_metric || ""),
+    });
+    rewards = {
+      xp: base.gained_xp,
+      tugriki: Number(base.gained_tugriki || 0) + Number(base.gained_clear_bonus || 0),
+      clear_bonus: base.gained_clear_bonus || 0,
+      level: base.level,
+      leveled_up: base.leveled_up,
+    };
+  } else if (res.awarded) {
+    rewards = { xp: 0, tugriki: 0, clear_bonus: 0, leveled_up: 0, daily_capped: true };
+  }
+  return json({ ok: true, rewards, completions_count: res.completions_count });
+}
+
+export async function handleRaidApi(req: Request, env: Env): Promise<Response | null> {
+  const url = new URL(req.url);
+  const p = url.pathname;
+  const m = req.method;
+  if (m === "GET" && p === "/api/game/raid/state") return handleRaidState(req, env);
+  if (m === "POST" && p === "/api/game/raid/sync") return handleRaidSync(req, env);
+  if (m === "POST" && p === "/api/game/raid/roulette") return handleRaidRoulette(req, env);
+  if (m === "POST" && p === "/api/game/raid/hit") return handleRaidHit(req, env);
+  if (m === "GET" && p === "/api/game/raid/feed") return handleRaidFeed(req, env);
+  if (m === "GET" && p === "/api/game/events/hub") return handleEventsHub(req, env);
+  if (m === "POST" && p === "/api/game/raid/solo/start") return handleSoloStart(req, env);
+  if (m === "POST" && p === "/api/game/raid/solo/progress") return handleSoloProgress(req, env);
+  if (m === "POST" && p === "/api/game/raid/solo/finish") return handleSoloFinish(req, env);
+  return null;
+}
+

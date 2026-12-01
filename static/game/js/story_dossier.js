@@ -1,0 +1,1497 @@
+// Module: story_dossier.js
+let storyTypeTimer = null;
+
+// Line-wipe typing for dialogue, <=480 ms total. Falls back to instant text where timers are stubbed.
+function typeStoryText(el, text) {
+  if (!el) return;
+  if (typeof clearInterval === "function") clearInterval(storyTypeTimer);
+  storyTypeTimer = null;
+  const str = String(text || "");
+  if (!str || typeof setInterval !== "function" || prefersReducedMotion()) {
+    el.textContent = str;
+    return;
+  }
+  const step = Math.max(1, Math.ceil(str.length / 24));
+  let i = 0;
+  el.textContent = "";
+  storyTypeTimer = setInterval(() => {
+    i += step;
+    el.textContent = str.slice(0, i);
+    if (Math.floor(i / step) % 3 === 0) sfx("storyTyping");
+    if (i >= str.length) {
+      clearInterval(storyTypeTimer);
+      storyTypeTimer = null;
+      el.textContent = str;
+    }
+  }, VIS(20));
+}
+
+function renderStoryLinesHtml(lines) {
+  return (lines || []).map((ln) => `
+    <div class="story-line">
+      <img class="story-line-avatar" src="${escHtml(ln.avatar)}" onerror="this.src='/game/assets/card_back.jpg'" alt="${escHtml(ln.speaker)}" />
+      <div class="story-line-body">
+        <b>${escHtml(ln.speaker)}</b> <span class="muted">(${escHtml(ln.role)})</span>: ${escHtml(ln.text)}
+      </div>
+    </div>
+  `).join("");
+}
+
+let storyTab = "main";
+let storyRailButtons = [];
+
+// Главы = те же карточки хроники, что рендерит renderStoryChronicle: якорная перемотка + подсветка.
+function jumpToStoryCard(key, btn) {
+  const list = $("story-chronicle-list");
+  if (!list) return;
+  if (typeof sfx === "function") sfx("click");
+  const cards = Array.from(list.children || []);
+  const card = cards.find((c) => c && c.dataset && c.dataset.storyJump === key);
+  storyRailButtons.forEach((b) => b.classList.toggle("active", b === btn));
+  cards.forEach((c) => { if (c.style) c.style.borderColor = ""; });
+  if (!card) return;
+  if (card.style) card.style.borderColor = "#ffd24d";
+  const top = card.getBoundingClientRect().top - list.getBoundingClientRect().top + (list.scrollTop || 0) - 4;
+  if (typeof list.scrollTo === "function") list.scrollTo({ top, behavior: "smooth" });
+  else list.scrollTop = top;
+}
+
+function renderStoryChapterRail() {
+  const rail = $("story-chapter-rail");
+  if (!rail) return;
+  rail.innerHTML = "";
+  storyRailButtons = [];
+  rail.classList.toggle("hidden", storyTab !== "main");
+  if (storyTab !== "main" || !CONFIG || !CONFIG.story) return;
+  const story = CONFIG.story;
+  const entries = [];
+  if (story.prologue && story.prologue.lines) {
+    entries.push({ key: "prologue", label: "Пролог", title: story.prologue.title });
+  }
+  (CONFIG.bosses || []).forEach((b, i) => {
+    const ch = story.chapters && story.chapters[b.id];
+    if (ch) entries.push({ key: `ch:${i}`, label: `Глава ${i + 1}`, title: ch.title });
+  });
+  entries.forEach((e) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "db-filter-btn";
+    btn.textContent = e.label;
+    if (e.title) btn.title = e.title;
+    btn.style.flex = "0 0 auto";
+    btn.dataset.storyJump = e.key;
+    btn.onclick = () => jumpToStoryCard(e.key, btn);
+    rail.appendChild(btn);
+    storyRailButtons.push(btn);
+  });
+}
+
+function renderStoryChronicle() {
+  if (!CONFIG || !CONFIG.story) return;
+  const list = $("story-chronicle-list");
+  if (!list) return;
+  renderHardmodePicker();
+  document.querySelectorAll("#story-tabs .db-filter-btn").forEach((tb) => {
+    tb.classList.toggle("active", tb.dataset.storyTab === storyTab);
+  });
+  list.innerHTML = "";
+  const story = CONFIG.story;
+  const newbie = !PLAYER.stats || (PLAYER.stats.wins_count || 0) === 0;
+
+  const addSimpleCard = (sec, jumpKey = null) => {
+    if (!sec) return;
+    const card = document.createElement("div");
+    card.className = "story-chapter-card";
+    if (jumpKey) card.dataset.storyJump = jumpKey;
+    card.innerHTML = `
+      <div class="story-chapter-head">
+        <strong>${escHtml(sec.title)}</strong>
+        <span class="rating-chip">${escHtml(sec.tag)}</span>
+      </div>
+      ${renderStoryLinesHtml(sec.lines)}
+    `;
+    list.appendChild(card);
+  };
+
+  if (storyTab === "raid") {
+    const rStory = (CONFIG.raid_event && CONFIG.raid_event.story) || {};
+    const order = [...((CONFIG.raid_event && CONFIG.raid_event.story_order) || []), "epilogue"];
+    order.forEach((k) => addSimpleCard(rStory[k]));
+    renderStoryChapterRail();
+    return;
+  }
+
+  if (storyTab === "archive") {
+    const vlad = (CONFIG.raid_events || []).find((e) => e.id === "vlad_husband");
+    const vStory = (vlad && vlad.story) || {};
+    const order = [...((vlad && vlad.story_order) || []), "epilogue"];
+    order.forEach((k) => addSimpleCard(vStory[k]));
+    if (!order.length) {
+      list.innerHTML = `<div class="muted">Архивный сюжет пока пуст.</div>`;
+    }
+    renderStoryChapterRail();
+    return;
+  }
+
+  addSimpleCard(story.prologue, "prologue");
+
+  CONFIG.bosses.forEach((b, i) => {
+    if (newbie && i > 0) return;
+    const ch = story.chapters && story.chapters[b.id];
+    const creepsHtml = (b.creeps || []).map((c, idx) => {
+      const cScene = story.creeps && story.creeps[c.id];
+      if (!cScene) return "";
+      return `
+        <div class="story-subhead">ШЕСТЁРКА ${idx + 1}/2 · ${escHtml(c.name)}</div>
+        ${renderStoryLinesHtml(cScene.lines)}
+      `;
+    }).join("");
+    const bossHtml = ch ? `
+      <div class="story-subhead boss-subhead">БОСС ЭТАПА · ${escHtml(b.name)} (${b.rating}/10)</div>
+      ${renderStoryLinesHtml(ch.lines)}
+    ` : "";
+    if (!creepsHtml && !bossHtml) return;
+
+    const card = document.createElement("div");
+    card.className = "story-chapter-card";
+    card.dataset.storyJump = `ch:${i}`;
+    card.innerHTML = `
+      <div class="story-chapter-head">
+        <strong>${escHtml((ch && ch.title) || b.name)}</strong>
+        <span class="rating-chip">${escHtml((ch && ch.tag) || `${b.rating}/10`)}</span>
+      </div>
+      ${creepsHtml}
+      ${bossHtml}
+    `;
+    list.appendChild(card);
+  });
+
+  if (!newbie) addSimpleCard(story.epilogue);
+  if (newbie) {
+    const hint = document.createElement("div");
+    hint.className = "muted";
+    hint.style.marginTop = "8px";
+    hint.textContent = "Остальные главы откроются после первой победы.";
+    if (list.parentElement) list.parentElement.appendChild(hint);
+  }
+  renderStoryChapterRail();
+}
+
+// --- Хардмод: выбор сложности перед стартом сюжетки (волна D) ---
+let hardmodePick = null;
+
+function renderHardmodePicker() {
+  const box = $("hardmode-picker");
+  if (!box) return;
+  const hm = (CONFIG && CONFIG.hardmode) || null;
+  if (!hm || !Array.isArray(hm.tiers) || storyTab !== "main") {
+    box.classList.add("hidden");
+    return;
+  }
+  const best = hardmodeBestTier();
+  const unlocked = hardmodeUnlockedTier();
+  if (hardmodePick === null || hardmodePick > unlocked) hardmodePick = unlocked;
+  const pick = Math.max(0, Math.min(unlocked, hardmodePick));
+  const row = hardmodeTierRow(pick) || {};
+  const ap = (hm.ap || {});
+  const newbie = !PLAYER.stats || (PLAYER.stats.wins_count || 0) === 0;
+  const visibleTiers = newbie ? (hm.tiers || []).filter((t) => t.tier <= 0) : (hm.tiers || []);
+  if (newbie && hardmodePick > 0) hardmodePick = 0;
+  const chip = (t) => {
+    const state = t <= best ? "ПРОЙДЕН" : t <= unlocked ? "ОТКРЫТ" : "ЗАКРЫТ";
+    const isPick = t === pick;
+    const canPick = t <= unlocked;
+    const color = isPick ? "#d8b870" : t <= best ? "#7ce38b" : canPick ? "#c49bff" : "#555";
+    return `<button id="hm-tier-${t}" class="btn-small hm-tier-chip" type="button" ${canPick ? "" : "disabled"} style="margin:2px;border:1px solid ${color};color:${color};${canPick ? "" : "opacity:.45;cursor:default;"}">
+      ${escHtml(hardmodeTierLabel(t))}<br /><span style="font-size:9px;opacity:.8;">${isPick ? "ВЫБРАНО" : state}</span>
+    </button>`;
+  };
+  const mods = (hm.modifiers || []).filter((m) => Number(m.tier) <= pick);
+  box.classList.remove("hidden");
+  box.innerHTML = `
+    <div class="story-chapter-card">
+      <div class="story-chapter-head">
+        <strong>СЛОЖНОСТЬ СЮЖЕТА</strong>
+        <span class="rating-chip">AP ${ap.cap || 12}</span>
+      </div>
+      <div class="muted" style="margin-bottom:6px;">Статы врагов: <b>${row.stat_pct || 100}%</b> от базовых · очки рейтинга: <b>×${row.score_mult || 1}</b>. Пройденные ступени открыты всегда, следующая — тоже.</div>
+      <div class="hm-tier-row" style="display:flex;flex-wrap:wrap;">${visibleTiers.map((t) => chip(t.tier)).join("")}</div>
+      ${newbie && (hm.tiers || []).length > 1 ? `<div class="muted" style="margin:6px 0;">Остальные ступени AP откроются после первой победы.</div>` : ""}
+      <div class="muted" style="margin:6px 0;">Моды ступени: ${mods.length ? escHtml(mods.map((m) => m.label).join(" · ")) : "нет (базовая сложность)"}</div>
+      <button id="btn-hardmode-start" class="btn-primary" type="button">В БОЙ · ${escHtml(hardmodeTierLabel(pick))}</button>
+    </div>
+  `;
+  visibleTiers.forEach((t) => {
+    const btn = $(`hm-tier-${t.tier}`);
+    if (btn && t.tier <= unlocked) {
+      btn.onclick = () => {
+        sfx("click");
+        hardmodePick = t.tier;
+        renderHardmodePicker();
+      };
+    }
+  });
+  const startBtn = $("btn-hardmode-start");
+  if (startBtn) {
+    startBtn.onclick = () => {
+      window.GameSFX.click();
+      startStoryRunAtTier(pick);
+    };
+  }
+}
+
+function renderStoryLine() {
+  if (!storyQueue || !storyQueue.lines.length) {
+    closeStoryModal(true);
+    return;
+  }
+  const ln = storyQueue.lines[storyQueue.idx];
+  const total = storyQueue.lines.length;
+  $("story-stage-tag").textContent = storyQueue.tag || "VHS·94";
+  $("story-modal-title").textContent = storyQueue.title || "";
+  $("story-progress").textContent = `${storyQueue.idx + 1} / ${total}`;
+  $("story-speaker-avatar").src = ln.avatar || "/game/assets/chars/tanya.jpg";
+  $("story-speaker-name").textContent = ln.speaker || "Таня";
+  $("story-speaker-role").textContent = ln.role || "";
+  typeStoryText($("story-dialogue-text"), ln.text || "");
+  const isLast = storyQueue.idx >= total - 1;
+  $("btn-story-next").textContent = isLast ? (storyQueue.doneLabel || "В БОЙ!") : "ДАЛЬШЕ →";
+}
+
+function openStoryScene(scene, doneLabel = "В БОЙ!", onDone = null) {
+  if (!scene || !scene.lines || !scene.lines.length || storySkipAll) {
+    if (onDone) onDone();
+    return;
+  }
+  storyQueue = {
+    tag: scene.tag,
+    title: scene.title,
+    lines: scene.lines,
+    idx: 0,
+    doneLabel,
+    onDone
+  };
+  renderStoryLine();
+  $("modal-story").classList.remove("hidden");
+}
+
+function closeStoryModal(triggerCallback = true) {
+  if (typeof clearInterval === "function") clearInterval(storyTypeTimer);
+  storyTypeTimer = null;
+  const modal = $("modal-story");
+  if (modal) modal.classList.add("hidden");
+  const cb = storyQueue && storyQueue.onDone;
+  storyQueue = null;
+  if (triggerCallback && typeof cb === "function") cb();
+}
+
+function clearTutSpotlight() {
+  if (currentSpotEl) {
+    currentSpotEl.classList.remove("tut-pulse-target");
+    currentSpotEl = null;
+  }
+  const ptr = $("tut-pointer");
+  if (ptr) ptr.classList.add("hidden");
+}
+
+function getTutTargetEl(targetKey) {
+  if (!screens.battle || !screens.battle.classList.contains("active")) return null;
+  if (targetKey === "hand") {
+    const hc = $("hand-cards");
+    if (!hc) return null;
+    if (state && state.hand && CONFIG) {
+      const idx = state.hand.findIndex((cid, i) => i !== state.lockedCardIdx && getCardCost(findCardDef(cid) || { id: cid, cost: 99 }) <= state.hero.energy);
+      if (idx >= 0 && hc.children[idx]) return hc.children[idx];
+    }
+    return hc.children[0] || hc;
+  }
+  if (targetKey === "play_btn") return $("btn-play-selected");
+  if (targetKey === "boss_intent") return $("boss-intent");
+  if (targetKey === "end_turn") return $("btn-end-turn");
+  if (targetKey === "allies") return $("allies-col");
+  if (targetKey === "rage") return $("hero-rage-wrap");
+  return null;
+}
+
+function positionTutorialUI() {
+  const coach = $("tut-coach");
+  const ptr = $("tut-pointer");
+  if (!tutActive || !coach || coach.classList.contains("hidden")) return;
+
+  const steps = (CONFIG && CONFIG.tutorial) || [];
+  const st = steps[tutStepIdx];
+  if (!st) return;
+
+  const modalAlly = $("modal-ally");
+  const allyOpen = modalAlly && !modalAlly.classList.contains("hidden");
+  const storyModal = $("modal-story");
+  const storyOpen = storyModal && !storyModal.classList.contains("hidden");
+  if (allyOpen || storyOpen) {
+    clearTutSpotlight();
+    return;
+  }
+
+  clearTutSpotlight();
+  const targetEl = getTutTargetEl(st.target);
+  if (!targetEl) return;
+
+  targetEl.classList.add("tut-pulse-target");
+  currentSpotEl = targetEl;
+
+  if (ptr && typeof targetEl.getBoundingClientRect === "function") {
+    const r = targetEl.getBoundingClientRect();
+    if (r && (r.width > 0 || r.height > 0)) {
+      const vw = window.innerWidth || 420;
+      const vh = window.innerHeight || 740;
+      const pointAbove = st.target === "hand" || st.target === "play_btn" || st.target === "end_turn";
+      const arrowEl = $("tut-pointer-arrow");
+      const labelEl = $("tut-pointer-label");
+      if (arrowEl) arrowEl.textContent = pointAbove ? "▼" : "▲";
+      if (labelEl) labelEl.textContent = st.pointer || "СЮДА";
+      const cx = Math.max(76, Math.min(vw - 76, r.left + r.width / 2));
+      const topPx = pointAbove ? Math.max(54, r.top - 32) : Math.min(vh - 38, r.bottom + 6);
+      ptr.style.left = `${Math.round(cx)}px`;
+      ptr.style.top = `${Math.round(topPx)}px`;
+      ptr.classList.remove("hidden");
+    }
+  }
+}
+
+const RAID_TUTORIAL_STEPS = [
+  {
+    id: "raid_intro",
+    mode: "ack",
+    target: "boss_intent",
+    pos: "bottom",
+    pointer: "МИРОВОЙ РЕЙД / АРХИВ",
+    title: "ШАГ 1/4 · КЕНТЫ И ФАЗЫ",
+    icons: [{ icon: "sword", label: "Кенты" }, { icon: "shield", label: "5 фаз босса" }],
+    body: "В мировом ивенте «Соня Сифилисная» (600 000 HP, общий пул чата) и в Архиве Владососа сначала идут 4–5 кентов, а затем босс меняет фазу каждые 20% HP — с новой механикой и артом!",
+    tip: "Тапни по портрету босса, чтобы посмотреть его текущие механики."
+  },
+  {
+    id: "raid_roulette",
+    mode: "ack",
+    target: "hand",
+    pos: "top",
+    pointer: "РУЛЕТКА И ПРЕДМЕТЫ",
+    title: "ШАГ 2/4 · РУЛЕТКА БОНУСОВ И ПРЕДМЕТЫ",
+    icons: [{ icon: "energy", label: "Рулетка" }, { icon: "rage", label: "Предметы" }],
+    body: "За победу над каждым кентом открывается награда: выбери 1 из 3 предметов или покрути рулетку усилений! Статы, предметы и прокачка карт сохраняются в профиле.",
+    tip: "Все активные статы и предметы можно посмотреть по кнопке «Мои бонусы»."
+  },
+  {
+    id: "raid_artem",
+    mode: "ack",
+    target: "allies",
+    pos: "bottom",
+    pointer: "ГЕРОЙ РЕЙДА",
+    title: "ШАГ 3/4 · АРТЁМ, ПОХУИЗМ И СОХРАНЕНИЕ В СОЛО",
+    icons: [{ avatar: "/game/assets/chars/artem_hero.jpg", label: "Артём" }, { icon: "shield", label: "Сейв" }],
+    body: "В рейде Сони Артём доступен бесплатно всем участникам, а в Архиве Владососа прогресс сохраняется после каждого кента и фазы — можно выйти и продолжить позже!",
+    tip: "В мировой зачёт Сони идёт твой лучший урон за сутки (UTC+7)."
+  },
+  {
+    id: "raid_ult5",
+    mode: "ack",
+    target: "rage",
+    pos: "bottom",
+    pointer: "ФИНАЛЬНАЯ 5-Я ФАЗА",
+    title: "ШАГ 4/4 · УЛЬТА В 5-Й ФАЗЕ И НАГРАДЫ",
+    icons: [{ icon: "rage", label: "Ульта ×1.5" }, { icon: "poop", label: "Топ-3 Косметика" }],
+    body: "В 5-й фазе Сони Ульта «МНЕ СУПЕР ПОХУЙ» бьёт ×1.5 и станит! По итогам ивента Топ-1 и Топ-3 рейтинга получают эксклюзивные рамки, титулы, рубашку и крит-VFX.",
+    tip: "Удачи в бою! Нажми «ДОБИВАЙ!», чтобы закрыть подсказку."
+  }
+];
+
+function getActiveTutorialSteps() {
+  if (state && state.mode === "raid") return RAID_TUTORIAL_STEPS;
+  return (CONFIG && CONFIG.tutorial) || [];
+}
+
+function renderTutorialStep() {
+  const steps = getActiveTutorialSteps();
+  const inBattle = !!(screens.battle && screens.battle.classList.contains("active"));
+  if (!steps.length || !inBattle) {
+    closeTutorial(false);
+    return;
+  }
+  if (tutStepIdx < 0) tutStepIdx = 0;
+  if (tutStepIdx >= steps.length) tutStepIdx = steps.length - 1;
+
+  const st = steps[tutStepIdx];
+  const coach = $("tut-coach");
+  if (!coach) return;
+
+  $("tut-step-badge").textContent = `${tutStepIdx + 1}/${steps.length}`;
+  $("tut-title").textContent = st.title;
+  $("tut-body").textContent = st.body;
+  $("tut-tip").textContent = st.tip || "";
+
+  const iconsBar = $("tut-icons");
+  iconsBar.innerHTML = (st.icons || []).map((item) => {
+    const pic = item.icon
+      ? ico(item.icon, "px-ico-sm")
+      : `<img src="${escHtml(item.avatar)}" class="px-ico-sm" style="border:1px solid #d4b97c;" alt="" />`;
+    return `<span class="tut-ico-chip">${pic}<span>${escHtml(item.label)}</span></span>`;
+  }).join("");
+
+  coach.classList.remove("tut-pos-top", "tut-pos-bottom");
+  coach.classList.add(`tut-pos-${st.pos === "bottom" ? "bottom" : "top"}`);
+
+  const nextBtn = $("btn-tut-next");
+  const canAllySkip = st.id === "call_ally" && state && Object.values(state.allies || {}).every((al) => al.cd > 0);
+  const showNext = st.mode === "ack" || canAllySkip;
+  nextBtn.classList.toggle("hidden", !showNext);
+  if (showNext) {
+    nextBtn.textContent = tutStepIdx >= steps.length - 1 ? "ДОБИВАЙ!" : "ДАЛЬШЕ →";
+  }
+
+  coach.classList.remove("hidden");
+  positionTutorialUI();
+}
+
+function openTutorial(startIdx = 0) {
+  const steps = getActiveTutorialSteps();
+  if (!steps.length) return;
+  if (!screens.battle || !screens.battle.classList.contains("active")) {
+    startNewRun(true);
+    return;
+  }
+  tutActive = true;
+  tutStepIdx = startIdx;
+  renderTutorialStep();
+}
+
+function advanceTutorial(expectedId) {
+  if (!tutActive) return;
+  const steps = getActiveTutorialSteps();
+  const cur = steps[tutStepIdx];
+  if (!cur || cur.id !== expectedId) return;
+  if (tutStepIdx >= steps.length - 1) {
+    closeTutorial(true);
+    return;
+  }
+  tutStepIdx += 1;
+  renderTutorialStep();
+}
+
+function closeTutorial(markSeen = true) {
+  tutActive = false;
+  if (markSeen) markTutorialSeen();
+  clearTutSpotlight();
+  const coach = $("tut-coach");
+  if (coach) coach.classList.add("hidden");
+}
+
+function describeEnemyMove(m, enemy) {
+  const atkBonus = (enemy && enemy.atkBonus) || 0;
+  const rawDmg = (m.dmg || 0) + atkBonus;
+  const dmg = Math.max(0, enemy && enemy.weakTurns > 0 ? Math.round(rawDmg * 0.65) : rawDmg);
+  switch (m.type) {
+    case "attack": return `${dmg} урона`;
+    case "heavy": return `${dmg} урона, тяжёлый удар`;
+    case "multi": return `${dmg} урона ×${m.hits || 2} удара`;
+    case "buff": return `${dmg} урона и +${m.block} Щита себе`;
+    case "buff_atk": return `${dmg} урона и +${m.atk_up} АТК до конца боя`;
+    case "poison": return `${dmg} урона и +${m.poison} Яда` + (m.id === "chips" || m.id === "crunch_mic" ? " (лечение −50%!)" : "");
+    case "burn": return `+${m.block || 0} Щита, ${dmg} урона и Духота −${m.burn} HP/ход`;
+    case "lock": return `${dmg} урона и блокирует случайную карту на 1 ход`;
+    case "evade": return `+${m.block} Щита, ${dmg} урона и Уклонение (−40% от прямых атак)`;
+    case "pierce": return `${dmg} урона СКВОЗЬ половину Щита`;
+    case "steal_card": return `${dmg} урона, лечится на +10 HP и забирает 1 карту на след. ход`;
+    case "vulnerable": return `${dmg} урона и Слухи (+25% урона по герою на 2 хода)`;
+    case "drain": return `${dmg} урона, враг лечится на +${m.heal} HP`;
+    case "tax": return `${dmg} урона и следующая карта +1 ОД`;
+    case "choke": return `${dmg} урона и снимает 1 ОД на следующий ход!`;
+    case "buff_cheat": return `+${m.block} Щита и ${dmg} урона сквозь половину Щита`;
+    case "attack_self": return `${dmg} урона (сам теряет ${m.self_dmg} HP)`;
+    case "attack_discard": return `${dmg} урона и +6% Ярости герою`;
+    default: return `${dmg} урона`;
+  }
+}
+
+function openEnemyModal(enemy, overrideStage = null, isCreepFlag = null) {
+  if (!enemy) return;
+  const isCr = isCreepFlag !== null ? isCreepFlag : !!enemy.isCreep;
+  const stageNum = overrideStage || enemy.stage || "?";
+  $("enemy-modal-tag").textContent = ((state && state.mode === "raid") || enemy.isRaidBoss || enemy.isRaidKent)
+    ? ((enemy.isKent || enemy.isRaidKent) ? "КЕНТ ВЛАДОСОСА" : `РЕЙД · ФАЗА ${enemy.phaseNum || 1}/5`)
+    : (isCr
+      ? `ШЕСТЁРКА ЭТАПА ${stageNum}`
+      : `БОСС · ${enemy.rating}/10 · ЭТАП ${stageNum}/${(CONFIG && CONFIG.bosses) ? CONFIG.bosses.length : 12}`);
+  $("enemy-modal-avatar").src = enemy.avatar || "/game/assets/card_back.jpg";
+  $("enemy-modal-name").textContent = enemy.name || "Враг";
+  $("enemy-modal-sub").textContent = enemy.subtitle || "";
+  $("enemy-modal-hp").textContent = enemy.hp !== undefined
+    ? `HP: ${enemy.hp} / ${enemy.max_hp}${enemy.block ? ` · Щит: ${enemy.block}` : ""}`
+    : `Макс. HP: ${enemy.max_hp}`;
+  $("enemy-modal-trait").textContent = enemy.trait || "Коварный противник у подъезда.";
+  $("enemy-modal-intro").textContent = enemy.intro || "";
+
+  const movesList = $("enemy-modal-moves");
+  movesList.innerHTML = "";
+  (enemy.moves || []).forEach((m) => {
+    const row = document.createElement("div");
+    const isNext = !!(enemy.nextMove && enemy.nextMove.id === m.id);
+    row.className = `enemy-move-row ${isNext ? "is-next" : ""}`;
+    const nextMark = isNext ? " [СЛЕДУЮЩИЙ ХОД]" : "";
+    row.innerHTML = `<strong>${escHtml(m.name)}${nextMark}</strong>: ${escHtml(describeEnemyMove(m, enemy))}`;
+    movesList.appendChild(row);
+  });
+
+  const p2 = enemy.phase2Cfg || (typeof enemy.phase2 === "object" ? enemy.phase2 : null);
+  if (p2) {
+    const p2Row = document.createElement("div");
+    p2Row.className = "enemy-move-row enemy-phase2-row";
+    const pct = Math.round((p2.threshold || 0.5) * 100);
+    p2Row.innerHTML = `<strong>ФАЗА 2 (&lt;=${pct}% HP · ${escHtml(p2.title || "ЯРОСТЬ")})</strong>: ${escHtml(p2.desc || "")}`;
+    movesList.appendChild(p2Row);
+    if (p2.extra_move && !(enemy.moves || []).some((m) => m.id === p2.extra_move.id)) {
+      const em = p2.extra_move;
+      const emRow = document.createElement("div");
+      emRow.className = "enemy-move-row";
+      emRow.innerHTML = `<strong>[ФАЗА 2] ${escHtml(em.name)}</strong>: ${escHtml(describeEnemyMove(em, enemy))}`;
+      movesList.appendChild(emRow);
+    }
+  } else {
+    if (enemy.antistun) {
+      const asRow = document.createElement("div");
+      asRow.className = "enemy-move-row enemy-phase2-row";
+      asRow.innerHTML = `<strong>АНТИ-СТАН</strong>: После оглушения получает 1 ход невосприимчивости к новому стану.`;
+      movesList.appendChild(asRow);
+    }
+    if (Array.isArray(enemy.mechanics) && enemy.mechanics.length) {
+      enemy.mechanics.forEach((mc) => {
+        const mRow = document.createElement("div");
+        mRow.className = "enemy-move-row enemy-phase2-row";
+        mRow.innerHTML = `<strong>МЕХАНИКА ФАЗЫ (${escHtml(mc.label || "")})</strong>: ${escHtml(mc.desc || "")}`;
+        movesList.appendChild(mRow);
+      });
+    } else if (enemy.mechanic) {
+      const mRow = document.createElement("div");
+      mRow.className = "enemy-move-row enemy-phase2-row";
+      mRow.innerHTML = `<strong>ОСОБАЯ МЕХАНИКА (${escHtml(enemy.mechanic.label || "")})</strong>: ${escHtml(enemy.mechanic.desc || "")}`;
+      movesList.appendChild(mRow);
+    }
+  }
+
+  $("modal-enemy").classList.remove("hidden");
+}
+
+let dossierTab = "main";
+
+function renderDossier() {
+  if (!CONFIG) return;
+  const list = $("dossier-list");
+  if (!list) return;
+  document.querySelectorAll("#dossier-tabs .db-filter-btn").forEach((tb) => {
+    tb.classList.toggle("active", tb.dataset.dossierTab === dossierTab);
+  });
+  list.innerHTML = "";
+  if ((dossierTab === "raid" || dossierTab === "archive")) {
+    const rev = dossierTab === "archive"
+      ? ((CONFIG.raid_events || []).find((e) => e.id === "vlad_husband") || null)
+      : CONFIG.raid_event;
+    if (!rev) {
+      list.innerHTML = `<div class="muted">Данные ивента не найдены.</div>`;
+      return;
+    }
+    const boss = rev.boss;
+    const maxHpDefault = (rev.solo_config && rev.solo_config.hp) || (RAID_STATE && RAID_STATE.max_hp) || 600000;
+    const bossLabel = rev.id === "vlad_husband" ? `${boss.name} (Хаванов)` : boss.name;
+    if (boss) {
+      const phases = boss.phases || [];
+      const p0 = phases[0] || {};
+      const bossDiv = document.createElement("div");
+      bossDiv.className = "dossier-item clickable";
+      bossDiv.innerHTML = `
+        <img src="${escHtml(boss.art)}" onerror="this.src='/game/assets/card_back.jpg'" alt="${escHtml(boss.name)}" />
+        <div class="dossier-meta">
+          <div><strong>${escHtml(bossLabel)}</strong><span class="rating-chip">${boss.rating || 20}/10</span></div>
+          <div style="color:#d8b870;margin:2px 0;">${escHtml(boss.rating_label || "Босс ивента")} · 5 фаз (${maxHpDefault.toLocaleString("ru-RU")} HP)</div>
+          <div class="muted">${escHtml(boss.bio || "")}</div>
+        </div>
+      `;
+      const mkPhaseEnemy = (ph) => ({
+        id: boss.id,
+        name: boss.name,
+        rating: boss.rating || 20,
+        isRaidBoss: true,
+        phaseNum: ph.phase || 1,
+        avatar: ph.art || boss.art,
+        subtitle: ph.name,
+        max_hp: (RAID_STATE && RAID_STATE.max_hp) || 500000,
+        trait: boss.bio,
+        intro: (ph.barks && ph.barks.length) ? `Реплики: «${ph.barks.join("» · «")}»` : "",
+        moves: ph.moves || [],
+        antistun: !!boss.antistun,
+        mechanics: ph.mechanics || [],
+      });
+      bossDiv.onclick = () => {
+        window.GameSFX.click();
+        openEnemyModal(mkPhaseEnemy(p0), 1, false);
+      };
+      if (phases.length) {
+        const meta = bossDiv.children[1] || bossDiv;
+        const phRow = document.createElement("div");
+        phRow.className = "dossier-creeps-row";
+        phases.forEach((ph) => {
+          const btn = document.createElement("button");
+          btn.className = "dossier-creep-btn";
+          btn.innerHTML = `<img src="${escHtml(ph.art || boss.art)}" alt="Фаза ${ph.phase}" /><span>Фаза ${ph.phase} (${ph.max_pct}%-${ph.min_pct}%)</span>`;
+          btn.onclick = (e) => {
+            if (e && e.stopPropagation) e.stopPropagation();
+            window.GameSFX.click();
+            openEnemyModal(mkPhaseEnemy(ph), ph.phase, false);
+          };
+          phRow.appendChild(btn);
+        });
+        meta.appendChild(phRow);
+      }
+      list.appendChild(bossDiv);
+    }
+
+    (rev.kents || []).forEach((k, idx) => {
+      const kEnemy = {
+        id: k.id,
+        name: k.name,
+        rating: k.rating,
+        isKent: true,
+        isRaidKent: true,
+        avatar: k.art,
+        subtitle: `${k.rating_label} · Кент Владососа`,
+        max_hp: k.max_hp,
+        trait: k.desc,
+        intro: (k.barks && k.barks.length) ? `Фразы: «${k.barks.join("» · «")}»` : "",
+        moves: k.moves || [],
+        mechanic: { label: "Механика кента", desc: k.mech || "" },
+      };
+      const kDiv = document.createElement("div");
+      kDiv.className = "dossier-item clickable";
+      kDiv.innerHTML = `
+        <img src="${escHtml(k.art)}" onerror="this.src='/game/assets/card_back.jpg'" alt="${escHtml(k.name)}" />
+        <div class="dossier-meta">
+          <div><strong>Кент #${idx + 1}. ${escHtml(k.name)}</strong><span class="rating-chip">${escHtml(k.rating_label || `${k.rating}/10`)}</span></div>
+          <div style="color:#d8b870;margin:2px 0;">${escHtml(k.mech || "")}</div>
+          <div class="muted">${escHtml(k.desc || "")} (HP: ${k.max_hp})</div>
+        </div>
+      `;
+      kDiv.onclick = () => {
+        window.GameSFX.click();
+        openEnemyModal(kEnemy, 1, true);
+      };
+      list.appendChild(kDiv);
+    });
+    return;
+  }
+  CONFIG.bosses.forEach((b) => {
+    const div = document.createElement("div");
+    div.className = "dossier-item clickable";
+    div.innerHTML = `
+      <img src="${b.avatar}" onerror="this.src='/game/assets/card_back.jpg'" alt="${b.name}" />
+      <div class="dossier-meta">
+        <div><strong>${b.stage}. ${b.name}</strong><span class="rating-chip">${b.rating}/10</span></div>
+        <div style="color:#d8b870;margin:2px 0;">${b.subtitle}</div>
+        <div class="muted">${b.trait} (HP: ${b.max_hp})</div>
+      </div>
+    `;
+    div.onclick = () => {
+      window.GameSFX.click();
+      openEnemyModal(b, b.stage, false);
+    };
+    if (b.creeps && b.creeps.length) {
+      const meta = div.children[1] || div;
+      const crRow = document.createElement("div");
+      crRow.className = "dossier-creeps-row";
+      b.creeps.forEach((cr) => {
+        const btn = document.createElement("button");
+        btn.className = "dossier-creep-btn";
+        btn.innerHTML = `<img src="${cr.avatar}" alt="${escHtml(cr.name)}" /><span>${escHtml(cr.name)}</span>`;
+        btn.onclick = (e) => {
+          if (e && e.stopPropagation) e.stopPropagation();
+          window.GameSFX.click();
+          openEnemyModal(cr, b.stage, true);
+        };
+        crRow.appendChild(btn);
+      });
+      meta.appendChild(crRow);
+    }
+    list.appendChild(div);
+  });
+}
+
+let RAID_STATE = { event_id: "sonya_syphilis", active: true, title: "Бывшая Артёма", boss_name: "Соня Сифилисная", max_hp: 600000, current_hp: 600000 };
+let RAID_PARTICIPANT = null;
+let RAID_LEADERBOARD = [];
+let lbTab = "global";
+let crownBurstTimer = null;
+
+function renderRaidMenuBanner() {
+  const btn = $("btn-raid-event");
+  const bar = $("menu-raid-bar");
+  if (!btn || !bar) return;
+  const ev = RAID_STATE || {};
+  const active = ev.active !== false;
+  btn.classList.toggle("hidden", !active);
+  bar.classList.toggle("hidden", !active);
+  if (!active) return;
+  if (typeof isMenuNewbie === "function" && isMenuNewbie()) {
+    btn.classList.add("hidden");
+    bar.classList.add("hidden");
+    return;
+  }
+  const maxHp = Math.max(1, ev.max_hp || 500000);
+  const curHp = Math.max(0, ev.current_hp ?? maxHp);
+  const pct = Math.max(0, Math.min(100, (curHp / maxHp) * 100));
+  const evTitle = ev.title || "Ивент";
+  const bossName = ev.boss_name || "Босс";
+  if ($("btn-raid-label")) {
+    $("btn-raid-label").textContent = curHp <= 0 ? "ИВЕНТ ПРОЙДЕН · ТОП-3 И КОРОНЫ" : `ИВЕНТ: ${evTitle.toUpperCase()}`;
+  }
+  if ($("menu-raid-title")) {
+    if (curHp <= 0) {
+      $("menu-raid-title").textContent = `${bossName} ПОВЕРЖЕН!`;
+    } else {
+      const myBest = RAID_PARTICIPANT ? RAID_PARTICIPANT.best_run_damage : 0;
+      $("menu-raid-title").textContent = myBest > 0 ? `${bossName} · Твой рекорд: ${myBest.toLocaleString("ru-RU")}` : bossName;
+    }
+  }
+  if ($("menu-raid-hp-txt")) $("menu-raid-hp-txt").textContent = `${curHp.toLocaleString("ru-RU")} / ${maxHp.toLocaleString("ru-RU")}`;
+  if ($("menu-raid-hp-fill")) $("menu-raid-hp-fill").style.width = `${pct}%`;
+}
+
+function spawnCrownBurst(count = 24) {
+  const layer = $("crown-burst-layer");
+  if (!layer) return;
+  layer.innerHTML = "";
+  for (let i = 0; i < count; i++) {
+    const img = document.createElement("img");
+    img.src = "/game/assets/icons/icon_crown.png";
+    img.className = "flying-crown";
+    img.alt = "";
+    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+    const dist = 120 + Math.random() * 210;
+    const dx = Math.round(Math.cos(angle) * dist);
+    const dy = Math.round(Math.sin(angle) * dist);
+    const rot = Math.round((Math.random() - 0.5) * 540);
+    const sc = (0.85 + Math.random() * 0.85).toFixed(2);
+    const dur = ((VIS(1400) + Math.random() * VIS(1100)) / 1000).toFixed(2);
+    const delay = ((Math.random() * VIS(450)) / 1000).toFixed(2);
+    img.style.cssText = `--dx:${dx}px;--dy:${dy}px;--rot:${rot}deg;--sc:${sc};--dur:${dur}s;animation-delay:${delay}s;`;
+    layer.appendChild(img);
+  }
+}
+
+function closeRaidVictoryModal() {
+  if (crownBurstTimer && typeof clearInterval === "function") {
+    clearInterval(crownBurstTimer);
+    crownBurstTimer = null;
+  }
+  const modal = $("modal-raid-victory");
+  if (modal) modal.classList.add("hidden");
+  const layer = $("crown-burst-layer");
+  if (layer) layer.innerHTML = "";
+}
+
+function openRaidVictoryModal() {
+  const modal = $("modal-raid-victory");
+  const topBox = $("raid-victory-top3");
+  if (!modal || !topBox) return;
+  const top3 = (RAID_LEADERBOARD || []).slice(0, 3);
+  if (!top3.length) {
+    topBox.innerHTML = `<div class="victory-podium-row"><span class="muted">Нет данных о победителях.</span></div>`;
+  } else {
+    topBox.innerHTML = top3.map((r, i) => {
+      const rank = r.rank || (i + 1);
+      const uname = r.username ? ` <span class="muted">(@${escHtml(r.username)})</span>` : "";
+      return `
+        <div class="victory-podium-row top-${rank}">
+          <div>
+            <div class="victory-podium-name">
+              <strong>#${rank} ${escHtml(r.display_name || "Игрок")}</strong>${uname}
+              <img src="/game/assets/icons/icon_crown.png" class="px-ico-sm crown-ico" alt="Корона" />
+            </div>
+            <div class="muted">Макс заход: ${(r.best_run_damage || 0).toLocaleString("ru-RU")} · Кентов: ${r.kents_killed || 0}</div>
+          </div>
+          <div class="victory-podium-dmg">${(r.total_damage || 0).toLocaleString("ru-RU")}</div>
+        </div>
+      `;
+    }).join("");
+  }
+  modal.classList.remove("hidden");
+  spawnCrownBurst(28);
+  if (crownBurstTimer && typeof clearInterval === "function") clearInterval(crownBurstTimer);
+  if (typeof setInterval === "function") {
+    crownBurstTimer = setInterval(() => {
+      if (!modal.classList.contains("hidden")) spawnCrownBurst(22);
+    }, VIS(2100));
+  }
+}
+
+function showRaidVictoryWithEpilogue() {
+  const ep = CONFIG && CONFIG.raid_event && CONFIG.raid_event.story && CONFIG.raid_event.story.epilogue;
+  const seen = getRaidStorySeenSet();
+  if (ep && ep.lines && ep.lines.length && !seen.has("epilogue")) {
+    openStoryScene(ep, "К ИТОГАМ!", () => {
+      markRaidStorySeen("epilogue");
+      openRaidVictoryModal();
+    });
+    return;
+  }
+  openRaidVictoryModal();
+}
+
+async function openPlayerProfileModal(uid) {
+  const modal = $("modal-player-profile");
+  const body = $("player-prof-modal-body");
+  if (!modal || !body || !uid) return;
+  body.innerHTML = `<div class="muted">Загрузка профиля…</div>`;
+  modal.classList.remove("hidden");
+  const closeBtn = $("btn-close-player-prof");
+  if (closeBtn) closeBtn.onclick = () => { sfx("click"); modal.classList.add("hidden"); };
+  try {
+    const resp = await fetchWithTimeout(`/api/game/profile/${uid}?token=${encodeURIComponent(TOKEN || "")}`, {}, 6000);
+    const data = await resp.json();
+    if (!data || !data.ok || !data.profile) {
+      body.innerHTML = `<div class="muted">Не удалось загрузить профиль игрока.</div>`;
+      return;
+    }
+    const p = data.profile;
+    const mc = (CONFIG && CONFIG.meta_config) || {};
+    const cos = mc.cosmetics || {};
+    const selFrame = (cos.frames || []).find((f) => f.id === (p.selected_cosmetics && p.selected_cosmetics.frames)) || { css_class: "frame-default" };
+    const selTitle = (cos.titles || []).find((x) => x.id === (p.selected_cosmetics && p.selected_cosmetics.titles)) || { name: "Новичок Дым'Ок" };
+    const heroCfg = (mc.hero_roster || []).find((h) => h.id === p.active_hero) || { name: "Таня", avatar: "/game/assets/chars/tanya.jpg" };
+    const avaUrl = TOKEN ? `/api/game/avatar/${p.user_id}?token=${encodeURIComponent(TOKEN)}` : heroCfg.avatar;
+    const buffs = Object.entries(p.computed_stats || {}).map(([k, v]) => typeof formatStatBadge === "function" ? formatStatBadge(k, v) : `${k}: ${v}`).join("");
+    body.innerHTML = `
+      <div class="profile-hero-header" style="margin-bottom:10px;">
+        <div class="profile-avatar-frame ${escHtml(selFrame.css_class || "frame-default")}">
+          <img src="${escHtml(avaUrl)}" onerror="this.src='${escHtml(heroCfg.avatar)}'" alt="" />
+        </div>
+        <div class="profile-head-meta">
+          <div class="profile-name-row">
+            <strong>${escHtml(p.display_name || "Игрок")}</strong>
+            <span class="meta-chip meta-chip-lv">Ур. ${p.level}</span>
+          </div>
+          <div class="profile-title-txt"><span class="profile-title-badge ${escHtml(selTitle.css_class || "")}">${escHtml(selTitle.name)}</span></div>
+          <div class="muted">Герой: ${escHtml(heroCfg.name)} · Открыто ГГ: ${p.unlocked_heroes_count}/6</div>
+        </div>
+      </div>
+      <div class="stats-grid" style="margin-bottom:8px;">
+        <div class="stat-box"><span>Лучший счёт</span><strong>${p.best_score}</strong></div>
+        <div class="stat-box"><span>Побед в Сюжете</span><strong>${p.wins_count}</strong></div>
+        <div class="stat-box"><span>Макс. волна</span><strong>${p.endless_best_wave}</strong></div>
+        <div class="stat-box"><span>Карты / Ачивки</span><strong>${p.cards_owned} / ${p.achievements_done}</strong></div>
+        <div class="stat-box"><span>Сложность сюжета</span><strong>${p.difficulty > 0 ? "+" + p.difficulty : "Обычный"}</strong></div>
+        <div class="stat-box"><span>AP от сюжетки</span><strong>${p.hardmode_ap || 0}</strong></div>
+      </div>
+      ${buffs ? `<div class="profile-summary-box"><strong>Бонусы дерева:</strong><div class="buff-badges-grid">${buffs}</div></div>` : ""}
+    `;
+  } catch (_) {
+    body.innerHTML = `<div class="muted">Ошибка загрузки профиля.</div>`;
+  }
+}
+
+function lbTopClass(rank) {
+  return rank >= 1 && rank <= 5 ? `lb-top-${rank}` : "";
+}
+
+function lbRankBadge(rank) {
+  if (rank === 1) return `<span class="lb-rank-pill top1">TOP 1</span>`;
+  if (rank === 2) return `<span class="lb-rank-pill top2">TOP 2</span>`;
+  if (rank === 3) return `<span class="lb-rank-pill top3">TOP 3</span>`;
+  if (rank <= 5) return `<span class="lb-rank-pill top45">#${rank}</span>`;
+  return `#${rank}`;
+}
+
+function renderLeaderboard() {
+  const list = $("leaderboard-list");
+  list.innerHTML = "";
+
+  const tabBtns = document.querySelectorAll("#lb-tabs .db-filter-btn");
+  tabBtns.forEach((tb) => {
+    const k = tb.dataset.lbtab || "global";
+    tb.classList.toggle("active", k === lbTab);
+    tb.onclick = () => {
+      sfx("click");
+      lbTab = k;
+      renderLeaderboard();
+    };
+  });
+
+  if (lbTab === "endless") {
+    const head = document.createElement("div");
+    head.className = "dossier-item";
+    head.innerHTML = `<div class="dossier-meta">Бесконечный режим · Отдельный рейтинг по волнам и очкам</div>`;
+    list.appendChild(head);
+    const rows = ENDLESS_LEADERBOARD || [];
+    if (!rows.length) {
+      const empty = document.createElement("div");
+      empty.className = "dossier-item";
+      empty.innerHTML = `<div class="dossier-meta">Пока пусто. Зайди в Бесконечный режим и поставь рекорд!</div>`;
+      list.appendChild(empty);
+      return;
+    }
+    rows.forEach((r) => {
+      const isMe = PLAYER.user_id && r.user_id === PLAYER.user_id;
+      const div = document.createElement("div");
+      div.className = `lb-item lb-clickable ${lbTopClass(r.rank)} ${isMe ? "lb-me" : ""}`;
+      const uname = r.username ? ` (@${escHtml(r.username)})` : "";
+      const crown = r.raid_crown ? ` <img src="/game/assets/icons/icon_crown.png" class="px-ico-sm crown-ico" title="Топ-${r.raid_crown} рейда" alt="Корона" />` : "";
+      div.innerHTML = `
+        <div>
+          <strong>${lbRankBadge(r.rank)} ${escHtml(r.display_name)}${uname}${crown}</strong>
+          <div class="muted">Макс волна: ${r.endless_best_wave || 0}</div>
+        </div>
+        <div style="text-align:right;">
+          <strong style="color:#c49bff;font-size:15px;font-family:var(--font-pixel);">${r.endless_best_score || 0}</strong>
+          <div class="muted">очков</div>
+        </div>
+      `;
+      if (r.user_id) div.onclick = () => { sfx("click"); openPlayerProfileModal(r.user_id); };
+      list.appendChild(div);
+    });
+    return;
+  }
+
+  if (lbTab === "raid") {
+    const ev = RAID_STATE || {};
+    const head = document.createElement("div");
+    head.className = "dossier-item";
+    head.innerHTML = `<div class="dossier-meta">Рейд «${escHtml(ev.title || "Бывший Муж Риты")}» · Осталось HP: ${(ev.current_hp ?? 500000).toLocaleString("ru-RU")} / ${(ev.max_hp || 500000).toLocaleString("ru-RU")} (учитывается макс. урон за день)</div>`;
+    list.appendChild(head);
+
+    if (!RAID_LEADERBOARD.length) {
+      const empty = document.createElement("div");
+      empty.className = "dossier-item";
+      empty.innerHTML = `<div class="dossier-meta">Пока никто не бил босса ивента. Будь первым!</div>`;
+      list.appendChild(empty);
+      return;
+    }
+    RAID_LEADERBOARD.forEach((r) => {
+      const isMe = PLAYER.user_id && r.user_id === PLAYER.user_id;
+      const div = document.createElement("div");
+      div.className = `lb-item lb-clickable ${lbTopClass(r.rank)} ${isMe ? "lb-me" : ""}`;
+      const uname = r.username ? ` (@${escHtml(r.username)})` : "";
+      const crown = r.rank <= 3 ? ` <img src="/game/assets/icons/icon_crown.png" class="px-ico-sm crown-ico" alt="Корона" />` : "";
+      div.innerHTML = `
+        <div>
+          <strong>${lbRankBadge(r.rank)} ${escHtml(r.display_name)}${uname}${crown}</strong>
+          <div class="muted">Макс заход: ${r.best_run_damage.toLocaleString("ru-RU")} · Кентов: ${r.kents_killed}</div>
+        </div>
+        <div style="text-align:right;">
+          <strong style="color:#ff7ac6;font-size:15px;font-family:var(--font-pixel);">${r.total_damage.toLocaleString("ru-RU")}</strong>
+          <div class="muted">урон за рейд</div>
+        </div>
+      `;
+      if (r.user_id) div.onclick = () => { sfx("click"); openPlayerProfileModal(r.user_id); };
+      list.appendChild(div);
+    });
+    return;
+  }
+
+  const metaParts = [`Общий рейтинг по всем чатам · Игроков: ${TOTAL_PLAYERS || LEADERBOARD.length}`];
+  if (PLAYER_RANK) metaParts.push(`Твоё место: #${PLAYER_RANK}`);
+  const headCard = document.createElement("div");
+  headCard.className = "dossier-item";
+  headCard.innerHTML = `<div class="dossier-meta">${escHtml(metaParts.join(" · "))}</div>`;
+  list.appendChild(headCard);
+
+  if (!LEADERBOARD.length) {
+    const emptyCard = document.createElement("div");
+    emptyCard.className = "dossier-item";
+    emptyCard.innerHTML = `<div class="dossier-meta">Пока пусто. Стань первым, кто разъебёт Никиту (10/10)!</div>`;
+    list.appendChild(emptyCard);
+    return;
+  }
+  LEADERBOARD.forEach((r) => {
+    const isMe = PLAYER.user_id && r.user_id === PLAYER.user_id;
+    const div = document.createElement("div");
+    div.className = `lb-item lb-clickable ${lbTopClass(r.rank)} ${isMe ? "lb-me" : ""}`;
+    const uname = r.username ? ` (@${escHtml(r.username)})` : "";
+    const turns = r.best_turns ? ` · ${ico("energy", "px-ico-sm")} ${r.best_turns}х` : "";
+    const lvl = (r.difficulty_label || (r.difficulty > 0 ? `+${r.difficulty}` : "Обычный"));
+    const diffTxt = `<span class="rating-chip" title="Сложность сюжета (очки уже умножены)">${escHtml(lvl)}</span>`;
+    const rankBadge = lbRankBadge(r.rank);
+    const crown = r.raid_crown ? ` <img src="/game/assets/icons/icon_crown.png" class="px-ico-sm crown-ico" title="Топ-${r.raid_crown} рейда" alt="Корона" />` : "";
+    div.innerHTML = `
+      <div>
+        <strong>${rankBadge} ${escHtml(r.display_name)}${uname}${crown}</strong>
+        <div class="muted">Макс этап: ${r.max_stage}/${(CONFIG && CONFIG.bosses) ? CONFIG.bosses.length : 12} · Побед: ${r.wins_count}${turns} · ${diffTxt}</div>
+      </div>
+      <div style="text-align:right;">
+        <strong style="color:#d8b870;font-size:16px;font-family:var(--font-pixel);">${r.best_score}</strong>
+        <div class="muted">очков</div>
+      </div>
+    `;
+    if (r.user_id) div.onclick = () => { sfx("click"); openPlayerProfileModal(r.user_id); };
+    list.appendChild(div);
+  });
+}
+
+// --- RUN LIFECYCLE ---
+
+function getCardLevel(cardId) {
+  return (state && state.cardLevels && state.cardLevels[cardId]) || 1;
+}
+
+// --- STORY FORK (спека §8.1): шаг 2 этапа — путь А (элита) / Б (событие) / В (лагерь) ---
+
+const ITEM_RARITY_RANK = { common: 0, rare: 1, epic: 2, legendary: 3 };
+
+function forkData() {
+  return (CONFIG && CONFIG.story_fork) || { events: [], elites: {} };
+}
+
+function getForkElite(stageIdx) {
+  return (forkData().elites || {})[String(stageIdx + 1)] || null;
+}
+
+function resetForkState(stageIdx) {
+  const prev = state.fork || {};
+  state.fork = {
+    st: stageIdx, path: null, ev: null, done: false,
+    seen: prev.seen || [], atk: prev.atk || 0, tug: prev.tug || 0
+  };
+  return state.fork;
+}
+
+function renderForkModal(tag, title, desc) {
+  $("fork-tag").textContent = tag;
+  $("fork-title").textContent = title;
+  $("fork-desc").textContent = desc;
+  $("fork-options").innerHTML = "";
+  $("modal-fork").classList.remove("hidden");
+  if (state && state.boss) {
+    showScreen("battle");
+    renderBattle();
+  }
+}
+
+function addForkChoice(pathTag, label, title, desc, onClick, imgUrl = null, imgCaption = "") {
+  const btn = document.createElement("button");
+  btn.className = "reward-choice";
+  if (pathTag) btn.dataset.fork = pathTag;
+  const media = imgUrl
+    ? `<div class="fork-media"><img src="${escHtml(imgUrl)}" alt="" />${imgCaption ? `<small class="fork-img-cap">${escHtml(imgCaption)}</small>` : ""}</div>`
+    : `<div class="item-tag">${escHtml(label)}</div>`;
+  btn.innerHTML = `${media}<div><strong>${escHtml(title)}</strong><div class="muted">${escHtml(desc)}</div></div>`;
+  btn.onclick = onClick;
+  $("fork-options").appendChild(btn);
+  return btn;
+}
+
+function openForkScreen() {
+  const stageIdx = state.stageIndex || 0;
+  if (!state.fork || state.fork.st !== stageIdx || state.fork.done) resetForkState(stageIdx);
+  state.waveIndex = 1;
+  state.busy = true;
+  saveRunProgress();
+  renderForkModal(
+    `РАЗВИЛКА · ЭТАП ${stageIdx + 1}/${(CONFIG && CONFIG.bosses) ? CONFIG.bosses.length : 12}`,
+    "Куда двинуть перед боссом?",
+    "Три дороги: элитная бригада, случайная история Дым'Ока или лагерь."
+  );
+  addForkChoice("a", "ПУТЬ А", "Элитная бригада", "Мини-босс со свитой → Редкий+ предмет и больше очков.", () => chooseForkPath("a"));
+  addForkChoice("b", "ПУТЬ Б", "История Дым'Ока", "Случайная ситуация: 2–3 выбора со своими последствиями.", () => chooseForkPath("b"));
+  addForkChoice("v", "ПУТЬ В", "Лагерь", "Полечиться 35% HP / убрать слабую карту / зарядить напарниц.", () => chooseForkPath("v"));
+}
+
+function pickForkEvent() {
+  const act = (state.stageIndex || 0) >= 8 ? 2 : 1;
+  const evs = (forkData().events || []).filter((e) => (e.act || 1) === act);
+  if (!evs.length) return null;
+  const f = state.fork;
+  let pool = evs.filter((e) => !(f.seen || []).includes(e.id));
+  if (!pool.length) { f.seen = []; pool = evs; }
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function chooseForkPath(path) {
+  const f = state.fork;
+  if (!f || f.st !== state.stageIndex || f.done) return;
+  $("modal-fork").classList.add("hidden");
+  f.path = path;
+  if (path === "a") {
+    f.done = true;
+    saveRunProgress();
+    startEncounter(state.stageIndex, 1, getForkElite(state.stageIndex));
+    return;
+  }
+  if (path === "b") {
+    const ev = pickForkEvent();
+    f.ev = ev ? ev.id : null;
+    saveRunProgress();
+    openStoryEvent(ev);
+    return;
+  }
+  saveRunProgress();
+  openCampScreen();
+}
+
+function grantForkItem(floor) {
+  if (!Array.isArray(state.items)) state.items = [];
+  // Кап предметов за забег (баланс-патч): на полном рюкзаке даём хил вместо реликвии.
+  if (state.items.length >= 14) {
+    const heal = Math.max(4, Math.round((state.hero && state.hero.maxHp || 80) * 0.1));
+    state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + heal);
+    logMsg(`Рюкзак полон: вместо предмета +${heal} HP.`);
+    return;
+  }
+  const items = ((CONFIG && CONFIG.items) || []).slice();
+  const minRank = ITEM_RARITY_RANK[floor] || 0;
+  const eligible = items.filter((it) => (ITEM_RARITY_RANK[it.rarity] || 0) >= minRank);
+  const pool = eligible.length ? eligible : items;
+  const unowned = pool.filter((it) => !state.items.includes(it.id));
+  const pick = (unowned.length ? unowned : pool)[Math.floor(Math.random() * (unowned.length ? unowned.length : pool.length))];
+  if (!pick) return;
+  state.items.push(pick.id);
+  logMsg(`Награда события: предмет «${pick.name}».`);
+}
+
+function openStoryEvent(ev) {
+  const f = state.fork;
+  if (!ev) { finishForkNode(); return; }
+  f.path = "b";
+  f.ev = ev.id;
+  renderForkModal(ev.tag || "ДЫМ'ОК · ИСТОРИЯ", ev.title, ev.text);
+  (ev.choices || []).forEach((ch, idx) => {
+    const btn = addForkChoice(null, `ВАРИАНТ ${idx + 1}`, ch.label, ch.desc || "", () => applyForkChoice(ch));
+    btn.dataset.opt = String(idx);
+    btn.dataset.safe = ch.safe ? "1" : "0";
+    btn.dataset.value = String(ch.hp || 0);
+  });
+}
+
+function applyForkChoice(ch) {
+  const f = state.fork;
+  if (!f || f.done) return;
+  $("modal-fork").classList.add("hidden");
+  const h = state.hero;
+  if (ch.hp) {
+    h.hp = Math.max(1, Math.min(h.maxHp, h.hp + ch.hp));
+    logMsg(ch.hp > 0 ? `Событие: +${ch.hp} HP.` : `Событие: ${ch.hp} HP.`);
+  }
+  if (ch.tug) f.tug = Math.round((f.tug || 0) + ch.tug * 100) / 100;
+  if (ch.atk) f.atk = Math.round((f.atk || 0) + ch.atk * 100) / 100;
+  if (ch.item) grantForkItem(ch.item);
+  if (f.ev && !(f.seen || []).includes(f.ev)) f.seen = [...(f.seen || []), f.ev];
+  finishForkNode();
+}
+
+function openCampScreen() {
+  const endless = state.mode === "endless";
+  const f = state.fork;
+  if (endless) {
+    const e = ensureEndlessState();
+    e.pending = "camp";
+    saveRunProgress();
+  } else {
+    if (!f || f.st !== state.stageIndex || f.done) return;
+    f.path = "v";
+  }
+  const e = endless ? state.endless : null;
+  const heal = Math.max(1, Math.round(state.hero.maxHp * 0.35));
+  renderForkModal(
+    endless
+      ? `КОСТЁР · КРУГ ${e.cycle} · УЗЕЛ ${e.node + 1}/5`
+      : `ЛАГЕРЬ · ЭТАП ${state.stageIndex + 1}/${(CONFIG && CONFIG.bosses) ? CONFIG.bosses.length : 12}`,
+    "Перекус перед боем",
+    endless ? "Один выбор: здоровье, чистка колоды или бафф суммонов." : "Один выбор: здоровье, чистка колоды или заряд напарниц."
+  );
+  addForkChoice("heal", "ОТДЫХ", `Полечиться (+${heal} HP)`, "35% от максимального HP.", () => resolveCamp("heal"));
+  addForkChoice("remove", "КОЛОДА", "Убрать слабую карту", "Удаляет 1 слабую карту из колоды на этот забег.", () => resolveCamp("remove"));
+  if (endless) {
+    addForkChoice("summon", "СУММОНЫ", "+30% урона суммонов", "На 3 следующих боя круга.", () => resolveCamp("summon"));
+  } else {
+    addForkChoice("ally", "НАПАРНИЦЫ", "Зарядить напарниц", "Сбрасывает КД всех напарниц — приём готов сразу.", () => resolveCamp("ally"));
+  }
+}
+
+function resolveCamp(kind) {
+  const endless = state.mode === "endless";
+  const f = state.fork;
+  if (!endless && (!f || f.done)) return;
+  $("modal-fork").classList.add("hidden");
+  if (kind === "heal") {
+    const heal = Math.max(1, Math.round(state.hero.maxHp * 0.35));
+    state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + heal);
+    logMsg(`Лагерь: +${heal} HP.`);
+  } else if (kind === "remove") {
+    removeWeakestCardFromDeck();
+  } else if (kind === "summon") {
+    const e = ensureEndlessState();
+    e.buffs.summon = (((CONFIG && CONFIG.endless) || {}).buff || {}).fights || 3;
+    logMsg("Костёр: +30% урона суммонов на 3 боя.");
+  } else {
+    Object.values(state.allies || {}).forEach((al) => { al.cd = 0; });
+    logMsg("Лагерь: напарницы заряжены!");
+  }
+  if (endless) { finishEndlessNode(); return; }
+  finishForkNode();
+}
+
+function finishForkNode() {
+  const f = state.fork;
+  if (f) f.done = true;
+  saveRunProgress();
+  if (state.mode === "endless") { finishEndlessNode(); return; }
+  startEncounter(state.stageIndex, 2);
+}
+
+// --- ENDLESS ROGUELIKE (спека §8.2): круг из 5 узлов, ветки, торговец на талонах, мутаторы ---
+
+function endlessCfg() {
+  return (CONFIG && CONFIG.endless) || { branches: [], mutators: [], trader: [], tokens: {}, buff: {} };
+}
+
+function ensureEndlessState() {
+  if (!state.endless) {
+    const muts = endlessCfg().mutators || [];
+    state.endless = {
+      cycle: 1, node: 0, tokens: 0, branch: null, offers: [], pending: null, kind: null,
+      stock: [], bought: [], mutator: (muts[0] && muts[0].id) || null,
+      buffs: { atk: 0, summon: 0 }, atkPct: 0, seen: [], fog: null
+    };
+  }
+  return state.endless;
+}
+
+function startEndlessRun() {
+  const e = ensureEndlessState();
+  e.cycle = 1;
+  e.node = 0;
+  e.tokens = 0;
+  e.atkPct = 0;
+  e.buffs = { atk: 0, summon: 0 };
+  e.seen = [];
+  const muts = endlessCfg().mutators || [];
+  e.mutator = (muts[0] && muts[0].id) || null;
+  startEndlessNode();
+}
+
+function startEndlessNode() {
+  const e = ensureEndlessState();
+  state.busy = false;
+  state.endlessWave = (e.cycle - 1) * 5 + e.node + 1;
+  e.branch = null;
+  e.kind = null;
+  e.stock = [];
+  e.bought = [];
+  e.fog = null;
+  if (e.node >= 4) {
+    e.kind = "boss";
+    e.pending = null;
+    saveRunProgress();
+    startEncounter(0, 0);
+    return;
+  }
+  e.pending = "branch";
+  e.offers = pickEndlessOffers();
+  saveRunProgress();
+  openEndlessBranchScreen();
+}
+
+function pickEndlessOffers() {
+  const ids = shuffle(((endlessCfg().branches) || []).map((b) => b.id));
+  const offers = ids.slice(0, 3);
+  if (!offers.some((id) => id === "wave" || id === "elite")) offers[0] = "wave";
+  return offers;
+}
+
+function openEndlessBranchScreen() {
+  const e = ensureEndlessState();
+  const branches = endlessCfg().branches || [];
+  renderForkModal(
+    `КРУГ ${e.cycle} · УЗЕЛ ${e.node + 1}/5`,
+    "Выбери ветку",
+    `Волна ${state.endlessWave} · Талоны смены: ${e.tokens}`
+  );
+  (e.offers || []).forEach((bid) => {
+    const b = branches.find((x) => x.id === bid);
+    if (!b) return;
+    const imgName = bid === "event" ? "endless_boss" : `endless_${bid}`;
+    const btn = addForkChoice(
+      null,
+      b.name.toUpperCase(),
+      b.name,
+      b.desc,
+      () => chooseEndlessBranch(bid),
+      `/game/assets/endless/${imgName}.png`,
+      b.name
+    );
+    btn.dataset.endless = bid;
+  });
+}
+
+function chooseEndlessBranch(bid) {
+  const e = ensureEndlessState();
+  if (e.pending !== "branch" || e.branch) return;
+  e.branch = bid;
+  $("modal-fork").classList.add("hidden");
+  if (bid === "wave" || bid === "elite") {
+    e.kind = bid;
+    e.pending = null;
+    saveRunProgress();
+    startEncounter(0, 0);
+    return;
+  }
+  if (bid === "trader") { openTraderScreen(); return; }
+  if (bid === "camp") { openCampScreen(); return; }
+  openEndlessEvent();
+}
+
+function openTraderScreen() {
+  const e = ensureEndlessState();
+  e.pending = "trader";
+  if (!e.stock.length) e.stock = (endlessCfg().trader || []).map((t) => t.id);
+  saveRunProgress();
+  renderForkModal(
+    `ТОРГОВЕЦ · КРУГ ${e.cycle} · УЗЕЛ ${e.node + 1}/5`,
+    "Полевой торговец",
+    `Талоны смены: ${e.tokens}. Тугрики тут не ходят — платим талонами.`
+  );
+  (endlessCfg().trader || []).forEach((t) => {
+    const bought = (e.bought || []).includes(t.id);
+    const lbl = bought ? "КУПЛЕНО" : `${t.price} ТАЛ.`;
+    const btn = addForkChoice(
+      null,
+      lbl,
+      t.name,
+      t.desc,
+      () => buyTrader(t.id),
+      "/game/assets/endless/endless_trader.png",
+      lbl
+    );
+    btn.dataset.buy = t.id;
+    if (bought) btn.disabled = true;
+  });
+  addForkChoice(
+    null,
+    "УЙТИ",
+    "Закрыть лавку",
+    "Дальше по кругу.",
+    () => finishEndlessNode(),
+    "/game/assets/endless/endless_leave.png",
+    "Уйти"
+  );
+}
+
+function buyTrader(id) {
+  const e = ensureEndlessState();
+  if (e.pending !== "trader" || (e.bought || []).includes(id)) return;
+  const t = (endlessCfg().trader || []).find((x) => x.id === id);
+  if (!t || e.tokens < t.price) { logMsg("Не хватает талонов смены!"); return; }
+  e.tokens -= t.price;
+  e.bought.push(id);
+  if (id === "potion_full") {
+    state.hero.hp = state.hero.maxHp;
+    logMsg("Зелье: HP восстановлено полностью.");
+  } else if (id === "relic") {
+    grantForkItem("rare");
+  } else if (id === "cd_reset") {
+    state.cardCooldowns = {};
+    Object.values(state.allies || {}).forEach((al) => { al.cd = 0; });
+    logMsg("КД карт и напарниц сброшено.");
+  } else if (id === "buff_copy") {
+    const fights = (endlessCfg().buff || {}).fights || 3;
+    e.buffs.atk = Math.max(e.buffs.atk || 0, fights);
+    logMsg("Копия баффа: +15% урона на 3 боя.");
+  }
+  saveRunProgress();
+  openTraderScreen();
+}
+
+function openEndlessEvent(force) {
+  const e = ensureEndlessState();
+  e.pending = "event";
+  const chest = force === "chest" || (!force && Math.random() < 0.5);
+  if (chest) {
+    e.fog = "chest";
+    saveRunProgress();
+    renderForkModal("СУНДУК · ТАЛОНЫ СМЕНЫ", "Сундук с реликвиями", "Старый ящик смены: внутри пыль и одна вещь.");
+    addForkChoice(null, "ОТКРЫТЬ", "Открыть сундук", "Редкий+ предмет и 1 талон.", () => {
+      $("modal-fork").classList.add("hidden");
+      grantForkItem("rare");
+      e.tokens += (((endlessCfg().tokens || {}).event) || 1);
+      finishEndlessNode();
+    });
+    return;
+  }
+  const events = forkData().events || [];
+  let pool = events.filter((x) => !(e.seen || []).includes(x.id));
+  if (!pool.length) { e.seen = []; pool = events; }
+  const forced = force && events.find((x) => x.id === force);
+  const ev = forced || pool[Math.floor(Math.random() * pool.length)];
+  if (!ev) { e.tokens += 1; finishEndlessNode(); return; }
+  e.fog = ev.id;
+  saveRunProgress();
+  renderForkModal(ev.tag || "ДЫМ'ОК · ИСТОРИЯ", ev.title, ev.text);
+  (ev.choices || []).forEach((ch, idx) => {
+    const btn = addForkChoice(null, `ВАРИАНТ ${idx + 1}`, ch.label, ch.desc || "", () => applyEndlessChoice(ch));
+    btn.dataset.opt = String(idx);
+    btn.dataset.safe = ch.safe ? "1" : "0";
+  });
+}
+
+function applyEndlessChoice(ch) {
+  const e = ensureEndlessState();
+  $("modal-fork").classList.add("hidden");
+  const h = state.hero;
+  if (ch.hp) {
+    h.hp = Math.max(1, Math.min(h.maxHp, h.hp + ch.hp));
+    logMsg(ch.hp > 0 ? `Событие: +${ch.hp} HP.` : `Событие: ${ch.hp} HP.`);
+  }
+  if (ch.atk) e.atkPct = Math.round(((e.atkPct || 0) + ch.atk) * 100) / 100;
+  if (ch.tug) e.tokens += Math.max(1, Math.round(ch.tug * 20));
+  if (ch.item) grantForkItem(ch.item);
+  if (e.fog && e.fog !== "chest" && !(e.seen || []).includes(e.fog)) e.seen = [...(e.seen || []), e.fog];
+  finishEndlessNode();
+}
+
+function finishEndlessNode() {
+  const e = ensureEndlessState();
+  e.pending = null;
+  e.branch = null;
+  e.kind = null;
+  e.stock = [];
+  e.bought = [];
+  e.fog = null;
+  e.node += 1;
+  if (e.node >= 5) {
+    e.cycle += 1;
+    e.node = 0;
+    const muts = endlessCfg().mutators || [];
+    const next = muts[(e.cycle - 1) % Math.max(1, muts.length)];
+    e.mutator = (next && next.id) || null;
+    logMsg(`КРУГ ЗАКРЫТ! Новый мутатор: ${next ? next.name : "нет"} — ${next ? next.desc : ""}`);
+  }
+  saveRunProgress();
+  startEndlessNode();
+}
+
+function resumeEndlessNode() {
+  const e = ensureEndlessState();
+  if (e.pending === "branch") { openEndlessBranchScreen(); return true; }
+  if (e.pending === "trader") { openTraderScreen(); return true; }
+  if (e.pending === "camp") { openCampScreen(); return true; }
+  if (e.pending === "event") { openEndlessEvent(e.fog === "chest" ? "chest" : e.fog); return true; }
+  return false;
+}
+
+function applyEndlessMutatorToBattle(mutatorId) {
+  const mut = (endlessCfg().mutators || []).find((m) => m.id === mutatorId);
+  if (!mut) return;
+  if (mut.heal_cut) state.hero.healCutPct = mut.heal_cut;
+  if (mut.poison) state.hero.poison = (state.hero.poison || 0) + mut.poison;
+  if (mut.tax) {
+    state.boss.mechanic = { id: "debt_tax", val: mut.tax, label: `Налог +${mut.tax} ОД`, desc: mut.desc };
+    state.boss.mechanicId = mut.id;
+  }
+  logMsg(`МУТАТОР: ${mut.name} — ${mut.desc}`);
+}
+
+
+

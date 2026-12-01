@@ -1,0 +1,1197 @@
+import type { Env } from "../env";
+import type { AnyObj, PlayerMeta } from "../types";
+import { baseGameConfig } from "../game/config";
+import { all, batch, first, jparse, run, stmt } from "./client";
+
+// Meta constants live in config.json (meta_config) except the few pure Python
+// constants (story reward table, ally XP curve, mode coefficients, hardmode AP rules).
+const META: AnyObj = baseGameConfig().meta_config;
+const HARDMODE: AnyObj = (baseGameConfig() as AnyObj).hardmode || {};
+
+const MAX_PROFILE_LEVEL = Number(META.max_level ?? 60);
+const HERO_UNLOCK_COST = Number(META.hero_unlock_cost ?? 1200);
+const HERO_ROSTER: AnyObj[] = (META.hero_roster as AnyObj[]) || [];
+const HERO_IDS = new Set(HERO_ROSTER.map((h) => String(h.id)));
+const SKILL_TREE: Record<string, AnyObj> = (META.skill_tree as Record<string, AnyObj>) || {};
+const ASCENDANCIES: Record<string, AnyObj> = (META.ascendancies as Record<string, AnyObj>) || {};
+const COSMETICS: Record<string, AnyObj[]> = (META.cosmetics as Record<string, AnyObj[]>) || {};
+const CARDS: Record<string, AnyObj> = (baseGameConfig().cards as Record<string, AnyObj>) || {};
+
+const AP_CAP = Number(HARDMODE?.ap?.cap ?? 12);
+const AP_PER_TIER = Number(HARDMODE?.ap?.per_tier ?? 2);
+const AP_PAID_TIERS = Number(HARDMODE?.ap?.paid_tiers ?? 6);
+const MAX_HARDMODE_TIER = Number(HARDMODE?.max_tier ?? 10);
+
+// game_data/skills_tree.py
+const MODE_COEFFICIENTS: Record<string, number> = {
+  story: 1.0,
+  endless: 0.75,
+  event_active: 3.0,
+  event_archive: 1.5,
+};
+
+// game_data/story.py:745 — not exported into config.json.
+const STORY_TUGRIKI_BY_STAGE: Record<number, number> = {
+  1: 45, 2: 52, 3: 60, 4: 72, 5: 85, 6: 98, 7: 115, 8: 135, 9: 155, 10: 180, 11: 205, 12: 235,
+};
+
+// game_data/heroes.py — not exported into config.json.
+const MAX_ALLY_LEVEL = 10;
+const ALLY_XP_REQ = [30, 50, 80, 120, 170, 230, 300, 390, 500];
+
+const DEFAULT_COSMETICS: Record<string, string> = {
+  frames: "frame_default",
+  titles: "title_default",
+  card_backs: "back_default",
+  vfx: "vfx_default",
+};
+const DEFAULT_OWNED_COSMETICS = Object.values(DEFAULT_COSMETICS);
+
+// db/achievements.py:12 — wave-2 achievements, not present in config.json.
+const EXTRA_ACHIEVEMENTS: AnyObj[] = [
+  { id: "ach_hardmode_1", cat: "story", name: "Слово «нет» знаешь?", desc: "Пройти сюжет на ступени сложности +1.", metric: "hardmode_best_tier", target: 1, reward_tugriki: 250, reward_cases: 1, reward_cosmetic: null },
+  { id: "ach_hardmode_5", cat: "story", name: "Сюжет на нервах", desc: "Дойти до ступени сложности +5 в сюжете.", metric: "hardmode_best_tier", target: 5, reward_tugriki: 500, reward_cases: 2, reward_cosmetic: "title_don" },
+  { id: "ach_hardmode_10", cat: "story", name: "Предел подъезда", desc: "Пройти сюжет на максимальной ступени +10.", metric: "hardmode_best_tier", target: 10, reward_tugriki: 1000, reward_cases: 3, reward_cosmetic: "frame_toxic" },
+  { id: "ach_ap_12", cat: "story", name: "Шкала собрана", desc: "Собрать все 12 AP на ступенях сложности сюжета.", metric: "hardmode_ap", target: 12, reward_tugriki: 800, reward_cases: 0, reward_cosmetic: "frame_neon_hookah" },
+  { id: "ach_dmg_250k", cat: "combat", name: "Урон на весь двор", desc: "Нанести 250 000 чистого урона за всё время.", metric: "total_damage", target: 250000, reward_tugriki: 400, reward_cases: 1, reward_cosmetic: null },
+  { id: "ach_synergy_100", cat: "combat", name: "Комбинатор с опта", desc: "Активировать 100 парных синергий карт.", metric: "synergies_triggered", target: 100, reward_tugriki: 300, reward_cases: 1, reward_cosmetic: null },
+  { id: "ach_summons_150", cat: "combat", name: "Штат Дым'Ока", desc: "Призвать 150 суммонов в боях.", metric: "summons_spawned", target: 150, reward_tugriki: 300, reward_cases: 1, reward_cosmetic: null },
+  { id: "ach_endless_30", cat: "story", name: "Смена 30/30", desc: "Дойти до 30 волны в Бесконечном режиме.", metric: "max_endless_wave", target: 30, reward_tugriki: 500, reward_cases: 2, reward_cosmetic: null },
+  { id: "ach_cases_50", cat: "collection", name: "Кейсозависимость", desc: "Открыть 50 кейсов любого типа.", metric: "cases_opened", target: 50, reward_tugriki: 350, reward_cases: 1, reward_cosmetic: null },
+  { id: "ach_all_leg", cat: "collection", name: "Оптовая закупка", desc: "Собрать 5 Легендарных карт в коллекции.", metric: "legendaries_owned", target: 5, reward_tugriki: 700, reward_cases: 0, reward_cosmetic: "back_foil" },
+  { id: "ach_cards_max", cat: "collection", name: "Десятка — не приговор", desc: "Прокачать 10 карт до максимального 10 уровня.", metric: "cards_at_max", target: 10, reward_tugriki: 600, reward_cases: 1, reward_cosmetic: null },
+  { id: "ach_tugrich_10k", cat: "collection", name: "Тугричный магнат", desc: "Заработать 10 000 Тугриков за всё время.", metric: "tugriki_earned", target: 10000, reward_tugriki: 700, reward_cases: 1, reward_cosmetic: null },
+].map((a) => ({ ...a, icon: `/game/assets/ach/${a.id}.png` }));
+
+const ACHIEVEMENTS: AnyObj[] = [...((META.achievements as AnyObj[]) || []), ...EXTRA_ACHIEVEMENTS];
+const ACH_BY_ID = new Map(ACHIEVEMENTS.map((a) => [String(a.id), a]));
+
+const ALLIES: Record<string, AnyObj> = (baseGameConfig().allies as Record<string, AnyObj>) || {};
+const ALLY_IDS = new Set(Object.keys(ALLIES));
+const STARTER_CARD_COUNT = Object.values(CARDS).filter((c) => c.starter).length;
+
+function int(value: unknown, fallback = 0): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.trunc(n) : fallback;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function round4(value: number): number {
+  return Math.round(value * 10000) / 10000;
+}
+
+function jval<T>(raw: unknown, fallback: T): T {
+  if (raw && typeof raw === "object") return raw as T;
+  return jparse<T>(raw, fallback);
+}
+
+function damageToXp(damage: number, mode: string): number {
+  const dmg = Math.max(0, int(damage));
+  if (dmg <= 0) return 0;
+  const coef = MODE_COEFFICIENTS[mode] ?? 1.0;
+  return Math.max(1, Math.round(coef * 7.5 * Math.pow(dmg, 0.72)));
+}
+
+function xpToNextLevel(level: number): number {
+  if (level >= MAX_PROFILE_LEVEL) return 0;
+  const lv = Math.max(1, int(level));
+  const raw = 600.0 + 300.0 * lv + 90.0 * Math.pow(lv, 1.68);
+  return Math.max(500, Math.round(raw / 50.0) * 50);
+}
+
+function skillResetCost(resetCount: number): number {
+  const cnt = Math.max(0, int(resetCount));
+  if (cnt === 0) return 0;
+  return 100 * Math.pow(2, Math.min(cnt - 1, 30));
+}
+
+function allyXpToNext(level: number): number {
+  if (level >= MAX_ALLY_LEVEL) return 0;
+  const idx = clamp(int(level) - 1, 0, ALLY_XP_REQ.length - 1);
+  return ALLY_XP_REQ[idx];
+}
+
+function clampTier(tier: unknown): number {
+  const t = int(tier);
+  return clamp(t, 0, MAX_HARDMODE_TIER);
+}
+
+/** Port of game_data/difficulty.py hardmode_ap_gain: mutates stats, returns AP gained. */
+function hardmodeApGain(stats: AnyObj, tier: unknown): number {
+  const t = clampTier(tier);
+  const best = int(stats.hardmode_best_tier ?? -1, -1);
+  const rawCleared = Array.isArray(stats.hardmode_cleared) ? stats.hardmode_cleared : [];
+  const cleared = new Set<number>(
+    rawCleared.map((x: unknown) => String(x)).filter((s: string) => /^-?\d+$/.test(s)).map(Number),
+  );
+  const isNewTier = !cleared.has(t);
+  cleared.add(t);
+  stats.hardmode_cleared = [...cleared].sort((a, b) => a - b);
+
+  let gained = 0;
+  if (isNewTier && t > best && t < AP_PAID_TIERS) {
+    const earned = Math.max(0, int(stats.hardmode_ap));
+    gained = Math.max(0, Math.min(AP_PER_TIER, AP_CAP - earned));
+    if (gained) stats.hardmode_ap = earned + gained;
+  }
+  if (t > best) stats.hardmode_best_tier = t;
+  return gained;
+}
+
+export async function getOrCreateMetaProfile(env: Env, userId: number): Promise<PlayerMeta> {
+  const uid = int(userId);
+  const select = "SELECT xp, level, tugriki, unlocked_heroes, story_cleared_tanya, active_hero, active_allies, selected_cosmetics, owned_cosmetics, stats, ascendancy_points_bonus FROM player_meta WHERE user_id = ?";
+  let row = await first<Record<string, unknown>>(env, select, uid);
+  if (!row) {
+    await run(env, "INSERT OR IGNORE INTO player_meta (user_id) VALUES (?)", uid);
+    row = await first<Record<string, unknown>>(env, select, uid);
+  }
+  const lv = Math.max(1, int(row?.level ?? 1, 1));
+  const xp = Math.max(0, int(row?.xp));
+  return {
+    user_id: uid,
+    xp,
+    xp_next: xpToNextLevel(lv),
+    level: lv,
+    tugriki: Math.max(0, int(row?.tugriki)),
+    unlocked_heroes: jval<string[]>(row?.unlocked_heroes, ["tanya"]),
+    story_cleared_tanya: Boolean(row?.story_cleared_tanya),
+    active_hero: String(row?.active_hero || "tanya"),
+    active_allies: jval<string[]>(row?.active_allies, ["liza", "rita"]),
+    selected_cosmetics: { ...DEFAULT_COSMETICS, ...jval<Record<string, string>>(row?.selected_cosmetics, {}) },
+    owned_cosmetics: jval<string[]>(row?.owned_cosmetics, [...DEFAULT_OWNED_COSMETICS]),
+    stats: jval<AnyObj>(row?.stats, {}),
+    ascendancy_points_bonus: Math.max(0, int(row?.ascendancy_points_bonus)),
+  };
+}
+
+interface MetaFields {
+  xp: number;
+  level: number;
+  tugriki?: number;
+  tugrikiDelta?: number;
+  unlockedHeroes: string[];
+  storyCleared: boolean;
+  selectedCosmetics: AnyObj;
+  ownedCosmetics: string[];
+  stats: AnyObj;
+  apBonus: number;
+}
+
+async function saveMetaFields(env: Env, uid: number, f: MetaFields): Promise<void> {
+  const add = f.tugrikiDelta !== undefined;
+  const tugSql = add ? "MAX(0, tugriki + ?)" : "?";
+  const tugVal = add ? f.tugrikiDelta : (f.tugriki ?? 0);
+  await run(
+    env,
+    `UPDATE player_meta SET xp=?, level=?, tugriki=${tugSql}, unlocked_heroes=?, story_cleared_tanya=?,
+     selected_cosmetics=?, owned_cosmetics=?, stats=?, ascendancy_points_bonus=?, updated_at=CURRENT_TIMESTAMP
+     WHERE user_id=?`,
+    f.xp,
+    f.level,
+    tugVal,
+    JSON.stringify(f.unlockedHeroes),
+    f.storyCleared ? 1 : 0,
+    JSON.stringify(f.selectedCosmetics),
+    JSON.stringify(f.ownedCosmetics),
+    JSON.stringify(f.stats),
+    f.apBonus,
+    uid,
+  );
+}
+
+async function ensureMetaRow(env: Env, uid: number): Promise<void> {
+  await run(env, "INSERT OR IGNORE INTO player_meta (user_id) VALUES (?)", uid);
+}
+
+export async function addTugriki(env: Env, userId: number, delta: number): Promise<number> {
+  const uid = int(userId);
+  await ensureMetaRow(env, uid);
+  const row = await first<{ tugriki: number }>(
+    env,
+    "UPDATE player_meta SET tugriki = MAX(0, tugriki + ?), updated_at = CURRENT_TIMESTAMP WHERE user_id = ? RETURNING tugriki",
+    int(delta),
+    uid,
+  );
+  return Math.max(0, int(row?.tugriki));
+}
+
+// ---------------------------------------------------------------------------
+// Talents / Ascendancy
+// ---------------------------------------------------------------------------
+
+interface AscEntry {
+  id: string;
+  nodes: string[];
+}
+
+type AscMap = Record<string, AscEntry>;
+
+function normalizeAscMap(raw: unknown): AscMap {
+  const data = jval<AnyObj>(raw, {});
+  if (!data || typeof data !== "object" || Array.isArray(data)) return {};
+  const out: AscMap = {};
+  for (const [hid, ent] of Object.entries(data)) {
+    if (!ent || typeof ent !== "object" || Array.isArray(ent)) continue;
+    const e = ent as AnyObj;
+    const id = String(e.id || "");
+    const nodes = Array.isArray(e.nodes) ? (e.nodes as unknown[]).map(String) : [];
+    if (id || nodes.length) out[String(hid)] = { id, nodes };
+  }
+  return out;
+}
+
+function ascEntryCost(entry: AscEntry | undefined): number {
+  const asc = ASCENDANCIES[String(entry?.id || "")];
+  if (!asc) return 0;
+  const costMap = new Map<string, number>(((asc.nodes as AnyObj[]) || []).map((n) => [String(n.id), int(n.cost)]));
+  return (entry?.nodes || []).reduce((sum, nid) => sum + (costMap.get(nid) ?? 0), 0);
+}
+
+function computeTalentStats(unlockedNodes: string[], ascId: string, ascNodes: string[]): AnyObj {
+  const totals: AnyObj = {};
+  const bump = (stats: AnyObj | undefined) => {
+    for (const [k, v] of Object.entries(stats || {})) {
+      totals[k] = round4(Number(totals[k] ?? 0) + Number(v));
+    }
+  };
+  for (const nid of unlockedNodes) bump(SKILL_TREE[nid]?.stats as AnyObj | undefined);
+  const asc = ASCENDANCIES[ascId];
+  if (asc) {
+    const byId = new Map<string, AnyObj>(((asc.nodes as AnyObj[]) || []).map((n) => [String(n.id), n]));
+    for (const nid of ascNodes) bump(byId.get(nid)?.stats as AnyObj | undefined);
+  }
+  return totals;
+}
+
+async function readTalentsRow(env: Env, uid: number): Promise<Record<string, unknown> | null> {
+  return first<Record<string, unknown>>(
+    env,
+    "SELECT unlocked_nodes, ascendancy_id, ascendancy_nodes, reset_count, ascendancy_map FROM player_talents WHERE user_id = ?",
+    uid,
+  );
+}
+
+interface TalentState {
+  unlocked: string[];
+  ascId: string;
+  ascNodes: string[];
+  resets: number;
+  ascMap: AscMap;
+  migrated: boolean;
+}
+
+async function loadTalents(env: Env, uid: number, activeHero: string, create: boolean): Promise<TalentState> {
+  let row = await readTalentsRow(env, uid);
+  if (!row && create) {
+    await run(env, "INSERT OR IGNORE INTO player_talents (user_id) VALUES (?)", uid);
+    row = await readTalentsRow(env, uid);
+  }
+  const unlocked = row ? jval<string[]>(row.unlocked_nodes, ["origin"]) : ["origin"];
+  if (!unlocked.includes("origin")) unlocked.unshift("origin");
+  const ascId = String(row?.ascendancy_id || "");
+  const ascNodes = row ? jval<string[]>(row.ascendancy_nodes, []).map(String) : [];
+  const resets = Math.max(0, int(row?.reset_count));
+  let ascMap = normalizeAscMap(row?.ascendancy_map);
+  let migrated = false;
+  // Legacy rows: one global ascension -> migrate under the active hero (once per row).
+  if (!Object.keys(ascMap).length && ASCENDANCIES[ascId]) {
+    ascMap = { [activeHero || "tanya"]: { id: ascId, nodes: ascNodes.map(String) } };
+    migrated = true;
+  }
+  return { unlocked, ascId, ascNodes, resets, ascMap, migrated };
+}
+
+export async function getTalentsState(env: Env, userId: number): Promise<AnyObj> {
+  const uid = int(userId);
+  const prof = await getOrCreateMetaProfile(env, uid);
+  const activeHero = prof.active_hero || "tanya";
+  const st = await loadTalents(env, uid, activeHero, true);
+  if (st.migrated) {
+    await run(
+      env,
+      "UPDATE player_talents SET ascendancy_map=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=?",
+      JSON.stringify(st.ascMap),
+      uid,
+    );
+  }
+  const activeEntry = st.ascMap[activeHero] || { id: "", nodes: [] };
+
+  const spBonus = Math.max(0, int(prof.stats.skill_points_bonus));
+  const spTotal = Math.max(0, prof.level - 1) + spBonus;
+  const spSpent = Math.max(0, st.unlocked.filter((n) => n !== "origin").length);
+  // Legacy milestones (Act I/II, level 35) + hardmode AP line; total cap 12, nobody's AP burns.
+  const legacyAp = Math.min(8, prof.ascendancy_points_bonus + (prof.level >= 35 ? 2 : 0));
+  const hardmodeAp = Math.max(0, int(prof.stats.hardmode_ap));
+  const apTotal = Math.min(AP_CAP, legacyAp + hardmodeAp);
+  const apSpent = ascEntryCost(st.ascMap[activeHero]);
+
+  return {
+    unlocked_nodes: st.unlocked,
+    ascendancy_id: activeEntry.id,
+    ascendancy_nodes: [...activeEntry.nodes],
+    ascendancy_map: st.ascMap,
+    reset_count: st.resets,
+    reset_cost: skillResetCost(st.resets),
+    skill_points_total: spTotal,
+    skill_points_spent: spSpent,
+    skill_points_avail: Math.max(0, spTotal - spSpent),
+    ascendancy_points_total: apTotal,
+    ascendancy_points_spent: apSpent,
+    ascendancy_points_avail: Math.max(0, apTotal - apSpent),
+    computed_stats: computeTalentStats(st.unlocked, activeEntry.id, activeEntry.nodes),
+  };
+}
+
+export async function unlockTalentNode(env: Env, userId: number, nodeId: string): Promise<AnyObj> {
+  const uid = int(userId);
+  const node = SKILL_TREE[nodeId];
+  if (!node) return { ok: false, error: "Узел не найден" };
+  const st = await getTalentsState(env, uid);
+  if ((st.unlocked_nodes as string[]).includes(nodeId)) return { ok: false, error: "Узел уже открыт" };
+  if (int(st.skill_points_avail) <= 0) return { ok: false, error: "Нет свободных очков навыков" };
+  const edges = ((node.edges as unknown[]) || []).map(String);
+  if (!edges.some((adj) => (st.unlocked_nodes as string[]).includes(adj))) {
+    return { ok: false, error: "Сначала откройте соседний узел" };
+  }
+  const newNodes = [...(st.unlocked_nodes as string[]), nodeId];
+  const changes = await run(
+    env,
+    "UPDATE player_talents SET unlocked_nodes=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND unlocked_nodes=?",
+    JSON.stringify(newNodes),
+    uid,
+    JSON.stringify(st.unlocked_nodes),
+  );
+  if (changes !== 1) return { ok: false, error: "Узел уже открыт" };
+  return { ok: true, talents: await getTalentsState(env, uid) };
+}
+
+export async function unlockAscendancyNode(
+  env: Env,
+  userId: number,
+  ascId: string,
+  nodeId: string,
+): Promise<AnyObj> {
+  const uid = int(userId);
+  const asc = ASCENDANCIES[ascId];
+  if (!asc) return { ok: false, error: "Восхождение не найдено" };
+  const heroId = String(asc.hero_id || asc.hero || "");
+  const st = await getTalentsState(env, uid);
+  const ascMap: AscMap = { ...(st.ascendancy_map as AscMap) };
+  const entry = ascMap[heroId] || { id: "", nodes: [] };
+  const curNodes = [...entry.nodes];
+  if (entry.id && entry.id !== ascId && curNodes.length) {
+    return { ok: false, error: "Сначала сбросьте Восхождение этого героя" };
+  }
+  const target = ((asc.nodes as AnyObj[]) || []).find((n) => String(n.id) === nodeId);
+  if (!target) return { ok: false, error: "Узел Восхождения не найден" };
+  if (curNodes.includes(nodeId)) return { ok: false, error: "Уже открыто" };
+  const requires = ((target.requires as unknown[]) || []).map(String);
+  if (requires.length && !requires.some((req) => curNodes.includes(req))) {
+    return { ok: false, error: "Откройте предыдущий узел Восхождения" };
+  }
+  const spentHero = ascEntryCost(ascMap[heroId]);
+  if (int(st.ascendancy_points_total) - spentHero < int(target.cost)) {
+    return { ok: false, error: "Недостаточно очков Восхождения" };
+  }
+  ascMap[heroId] = { id: ascId, nodes: [...curNodes, nodeId] };
+  const prof = await getOrCreateMetaProfile(env, uid);
+  const active = ascMap[prof.active_hero || "tanya"] || { id: "", nodes: [] };
+  const changes = await run(
+    env,
+    "UPDATE player_talents SET ascendancy_map=?, ascendancy_id=?, ascendancy_nodes=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND ascendancy_map=?",
+    JSON.stringify(ascMap),
+    active.id,
+    JSON.stringify(active.nodes),
+    uid,
+    JSON.stringify(st.ascendancy_map),
+  );
+  if (changes !== 1) return { ok: false, error: "Не удалось открыть узел Восхождения" };
+  return { ok: true, talents: await getTalentsState(env, uid) };
+}
+
+export async function resetTalents(env: Env, userId: number): Promise<AnyObj> {
+  const uid = int(userId);
+  await ensureMetaRow(env, uid);
+  const st = await getTalentsState(env, uid);
+  const cost = int(st.reset_cost);
+  if (cost > 0) {
+    const changes = await run(
+      env,
+      "UPDATE player_meta SET tugriki=tugriki-?, updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND tugriki>=?",
+      cost,
+      uid,
+      cost,
+    );
+    if (changes !== 1) return { ok: false, error: `Нужно ${cost} Тугриков для сброса` };
+  }
+  await run(
+    env,
+    `UPDATE player_talents SET unlocked_nodes='["origin"]', ascendancy_id='', ascendancy_nodes='[]',
+     ascendancy_map='{}', reset_count=reset_count+1, updated_at=CURRENT_TIMESTAMP WHERE user_id=?`,
+    uid,
+  );
+  const prof = await getOrCreateMetaProfile(env, uid);
+  return { ok: true, tugriki: prof.tugriki, talents: await getTalentsState(env, uid) };
+}
+
+export async function resetHeroAscendancy(
+  env: Env,
+  userId: number,
+  heroId?: string | null,
+): Promise<AnyObj> {
+  const uid = int(userId);
+  const prof = await getOrCreateMetaProfile(env, uid);
+  const targetHero = String(heroId || prof.active_hero || "tanya");
+  const st = await getTalentsState(env, uid);
+  const ascMap: AscMap = { ...(st.ascendancy_map as AscMap) };
+  delete ascMap[targetHero];
+  const active = ascMap[prof.active_hero || "tanya"] || { id: "", nodes: [] };
+  const changes = await run(
+    env,
+    "UPDATE player_talents SET ascendancy_map=?, ascendancy_id=?, ascendancy_nodes=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND ascendancy_map=?",
+    JSON.stringify(ascMap),
+    active.id,
+    JSON.stringify(active.nodes),
+    uid,
+    JSON.stringify(st.ascendancy_map),
+  );
+  if (changes !== 1) return { ok: false, error: "Не удалось сбросить Восхождение" };
+  return { ok: true, talents: await getTalentsState(env, uid) };
+}
+
+// ---------------------------------------------------------------------------
+// Heroes / cosmetics
+// ---------------------------------------------------------------------------
+
+export async function unlockHero(
+  env: Env,
+  userId: number,
+  heroId: string,
+  opts?: { free?: boolean },
+): Promise<AnyObj> {
+  const uid = int(userId);
+  const hid = String(heroId);
+  if (!HERO_IDS.has(hid)) return { ok: false, error: "Неизвестный герой" };
+  const free = Boolean(opts?.free);
+  const prof = await getOrCreateMetaProfile(env, uid);
+  if (prof.unlocked_heroes.includes(hid)) return { ok: false, error: "Герой уже открыт" };
+  if (!free && prof.tugriki < HERO_UNLOCK_COST) {
+    return { ok: false, error: `Нужно ${HERO_UNLOCK_COST} Тугриков` };
+  }
+  const heroes = JSON.stringify([...prof.unlocked_heroes, hid]);
+  const needle = JSON.stringify(hid);
+  const changes = free
+    ? await run(
+        env,
+        "UPDATE player_meta SET unlocked_heroes=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND instr(unlocked_heroes, ?)=0",
+        heroes,
+        uid,
+        needle,
+      )
+    : await run(
+        env,
+        "UPDATE player_meta SET tugriki=tugriki-?, unlocked_heroes=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND tugriki>=? AND instr(unlocked_heroes, ?)=0",
+        HERO_UNLOCK_COST,
+        heroes,
+        uid,
+        HERO_UNLOCK_COST,
+        needle,
+      );
+  if (changes !== 1) {
+    const again = await getOrCreateMetaProfile(env, uid);
+    if (again.unlocked_heroes.includes(hid)) return { ok: false, error: "Герой уже открыт" };
+    if (!free && again.tugriki < HERO_UNLOCK_COST) return { ok: false, error: `Нужно ${HERO_UNLOCK_COST} Тугриков` };
+    return { ok: false, error: "Не удалось открыть героя" };
+  }
+  const profile = await getOrCreateMetaProfile(env, uid);
+  await syncAchievementMetrics(env, uid, {}, { heroes_unlocked: profile.unlocked_heroes.length });
+  return { ok: true, profile };
+}
+
+export async function handleCosmeticAction(
+  env: Env,
+  userId: number,
+  slot: string,
+  cosmeticId: string,
+): Promise<AnyObj> {
+  const uid = int(userId);
+  const pool = COSMETICS[slot];
+  if (!Array.isArray(pool) || !pool.length) return { ok: false, error: "Неизвестный слот косметики" };
+  const cid = String(cosmeticId);
+  const item = pool.find((x) => String(x.id) === cid);
+  if (!item) return { ok: false, error: "Предмет не найден" };
+  const prof = await getOrCreateMetaProfile(env, uid);
+  const owned = [...prof.owned_cosmetics];
+  const selected = { ...prof.selected_cosmetics };
+  selected[slot] = cid;
+  if (!owned.includes(cid)) {
+    if (item.event_top) return { ok: false, error: `Эксклюзив Топ-${item.event_top} по итогам ивента` };
+    const price = int(item.price);
+    if (prof.tugriki < price) return { ok: false, error: `Нужно ${price} Тугриков` };
+    const changes = await run(
+      env,
+      `UPDATE player_meta SET tugriki=tugriki-?, owned_cosmetics=?, selected_cosmetics=?, updated_at=CURRENT_TIMESTAMP
+       WHERE user_id=? AND tugriki>=? AND instr(owned_cosmetics, ?)=0`,
+      price,
+      JSON.stringify([...owned, cid]),
+      JSON.stringify(selected),
+      uid,
+      price,
+      JSON.stringify(cid),
+    );
+    if (changes !== 1) return { ok: false, error: "Не удалось купить предмет" };
+  } else {
+    await run(
+      env,
+      "UPDATE player_meta SET selected_cosmetics=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=?",
+      JSON.stringify(selected),
+      uid,
+    );
+  }
+  return { ok: true, profile: await getOrCreateMetaProfile(env, uid) };
+}
+
+// ---------------------------------------------------------------------------
+// Run rewards
+// ---------------------------------------------------------------------------
+
+export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
+  const uid = int(args.user_id ?? args.uid);
+  const mode = String(args.mode || "story");
+  let damage = clamp(int(args.damage), 0, 100000);
+  if (int(args.turns) > 300) damage = 0; // anti-farm: turn cap zeroes damage-based rewards
+  const won = Boolean(args.won);
+  const stage = int(args.stage);
+  const endlessWave = int(args.endless_wave);
+  const battleWon = Boolean(args.battle_won);
+  const enemyKind = String(args.enemy_kind || "");
+  const synergiesTriggered = int(args.synergies_triggered);
+  const summonsSpawned = int(args.summons_spawned);
+  const starterLv1 = Boolean(args.starter_lv1 || args.is_starter_lv1);
+  const winMetric = String(args.win_metric || "");
+  const runId = String(args.run_id || "").slice(0, 64);
+  const runTotal = int(args.run_total);
+  const difficulty = int(args.difficulty);
+  const forkTugPct = clamp(Number(args.fork_tug_pct) || 0, 0, 0.2);
+  const bonusTugriki = Math.max(0, int(args.bonus_tugriki));
+
+  const prof = await getOrCreateMetaProfile(env, uid);
+  const talents = await getTalentsState(env, uid);
+  const tStats = talents.computed_stats as AnyObj;
+
+  const baseXp = damageToXp(damage, mode);
+  const gainedXp = Math.round(baseXp * (1.0 + Number(tStats.xp_pct ?? 0)));
+
+  const coef = MODE_COEFFICIENTS[mode] ?? 1.0;
+  let rawTug = 15;
+  if (mode === "story") {
+    rawTug = won || battleWon ? (STORY_TUGRIKI_BY_STAGE[Math.max(1, stage)] ?? 80) : 0;
+  } else if (mode === "endless") {
+    rawTug = Math.max(12, (endlessWave || stage) * 15);
+  } else if (mode === "event_active" || mode === "event_archive") {
+    rawTug = Math.max(20, Math.round(Math.pow(Math.max(0, damage), 0.55) * 2.4));
+  }
+  let gainedTugriki = Math.max(
+    0,
+    Math.round(rawTug * coef * (1.0 + Number(tStats.tugriki_pct ?? 0)) * (1.0 + forkTugPct)),
+  );
+  // Endless boss chest (every 5th wave node).
+  if (mode === "endless" && battleWon && enemyKind === "boss") {
+    gainedTugriki += Math.min(320, 12 * Math.max(1, endlessWave || 1));
+  }
+
+  let xp = prof.xp + gainedXp;
+  let lv = prof.level;
+  let leveledUp = 0;
+  while (lv < MAX_PROFILE_LEVEL) {
+    const req = xpToNextLevel(lv);
+    if (xp < req) break;
+    xp -= req;
+    lv += 1;
+    leveledUp += 1;
+  }
+
+  const stats: AnyObj = { ...prof.stats };
+  stats.total_damage = int(stats.total_damage) + Math.max(0, damage);
+  if (runId) {
+    stats.score_run_id = runId;
+    stats.score_run_damage = Math.max(0, runTotal);
+    if (won) stats.score_won_run_id = runId;
+  }
+  if (mode === "story" && won) stats.story_wins = int(stats.story_wins) + 1;
+  if (mode === "endless") {
+    stats.max_endless_wave = Math.max(int(stats.max_endless_wave), endlessWave || stage);
+  }
+  if (mode === "event_active") stats.sonya_runs = int(stats.sonya_runs) + 1;
+  if (mode === "event_archive" && won && winMetric) stats[winMetric] = int(stats[winMetric]) + 1;
+
+  // Act I (stages 1-8) opens Act II; boss kill of stage 8 counts too.
+  const act1Clear = mode === "story" && stage >= 8 && (won || (battleWon && enemyKind === "boss"));
+  const clearedTanya = prof.story_cleared_tanya || act1Clear;
+  let apBonus = prof.ascendancy_points_bonus;
+  if (clearedTanya && apBonus < 2) apBonus = 2;
+
+  // Act II (stage 12): +2 AP milestone, once per profile.
+  if (mode === "story" && won && stage >= 12 && !stats.act2_cleared) {
+    stats.act2_cleared = 1;
+    apBonus = Math.min(8, apBonus + 2);
+  }
+
+  // Endless wave 20 pays no AP (decision 10); keep the flag for existing players.
+  if (mode === "endless" && endlessWave >= 20 && !stats.endless_wave20) stats.endless_wave20 = 1;
+
+  const hardmodeApGained = mode === "story" && won && stage >= 12 ? hardmodeApGain(stats, difficulty) : 0;
+
+  const firstClearBonus = act1Clear && !prof.story_cleared_tanya ? 600 : 0;
+  const tugrikiDelta = gainedTugriki + firstClearBonus + bonusTugriki;
+
+  await saveMetaFields(env, uid, {
+    xp,
+    level: lv,
+    tugrikiDelta,
+    unlockedHeroes: prof.unlocked_heroes,
+    storyCleared: clearedTanya,
+    selectedCosmetics: prof.selected_cosmetics,
+    ownedCosmetics: prof.owned_cosmetics,
+    stats,
+    apBonus,
+  });
+
+  let allyXp = 0;
+  if (battleWon && enemyKind === "creep") allyXp = 5;
+  else if (battleWon && enemyKind === "boss") allyXp = 20;
+  else if (battleWon && (mode === "event_active" || mode === "event_archive")) allyXp = 30;
+  // shortcut: reading allies then writing them is not atomic; combat XP is small and
+  // allies are per-user, so concurrent run posts are the only (rare) lost-update case.
+  const updatedAllies = allyXp ? await awardAllyXp(env, uid, prof.active_allies, allyXp) : null;
+
+  const inc: Record<string, number> = { total_damage: Math.max(0, damage) };
+  inc.tugriki_earned = gainedTugriki + firstClearBonus + bonusTugriki;
+  const mx: Record<string, number> = {
+    max_endless_wave: int(stats.max_endless_wave),
+    hardmode_best_tier: Math.max(0, int(stats.hardmode_best_tier)),
+    hardmode_ap: Math.max(0, int(stats.hardmode_ap)),
+  };
+  if (synergiesTriggered) inc.synergies_triggered = synergiesTriggered;
+  if (summonsSpawned) inc.summons_spawned = summonsSpawned;
+  if (mode === "story" && won) {
+    inc.story_wins = 1;
+    if (starterLv1) inc.starter_lv1_story_win = 1;
+  }
+  if (mode === "event_active") inc.sonya_runs = 1;
+  if (mode === "event_archive" && won && winMetric) inc[winMetric] = 1;
+  await syncAchievementMetrics(env, uid, inc, mx);
+
+  return {
+    gained_xp: gainedXp,
+    gained_tugriki: gainedTugriki,
+    gained_clear_bonus: bonusTugriki,
+    leveled_up: leveledUp,
+    level: lv,
+    xp,
+    xp_next: xpToNextLevel(lv),
+    tugriki: Math.max(0, prof.tugriki + tugrikiDelta),
+    ally_xp: allyXp,
+    allies: updatedAllies,
+    hardmode_ap_gained: hardmodeApGained,
+    ap_gained: hardmodeApGained,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Admin
+// ---------------------------------------------------------------------------
+
+export async function adminUpdateMeta(
+  env: Env,
+  userId: number,
+  field: string,
+  value: number,
+): Promise<AnyObj> {
+  const uid = int(userId);
+  const prof = await getOrCreateMetaProfile(env, uid);
+  let xp = prof.xp;
+  let lv = prof.level;
+  let tug = prof.tugriki;
+  let apBonus = prof.ascendancy_points_bonus;
+  const stats: AnyObj = { ...prof.stats };
+  const val = int(value);
+  switch (field) {
+    case "tugriki":
+      tug = clamp(val, 0, 9999999);
+      break;
+    case "level":
+      lv = clamp(val, 1, MAX_PROFILE_LEVEL);
+      break;
+    case "xp":
+      xp = clamp(val, 0, 9999999);
+      break;
+    case "skill_points_bonus":
+      stats.skill_points_bonus = clamp(val, 0, 999);
+      break;
+    case "ascendancy_points_bonus":
+      apBonus = clamp(val, 0, 99);
+      break;
+    case "free_standard_cases":
+      stats.free_standard_cases = clamp(val, 0, 999);
+      break;
+    default:
+      return prof;
+  }
+  await saveMetaFields(env, uid, {
+    xp,
+    level: lv,
+    tugriki: tug,
+    unlockedHeroes: prof.unlocked_heroes,
+    storyCleared: prof.story_cleared_tanya,
+    selectedCosmetics: prof.selected_cosmetics,
+    ownedCosmetics: prof.owned_cosmetics,
+    stats,
+    apBonus,
+  });
+  return getOrCreateMetaProfile(env, uid);
+}
+
+export async function adminMetaAction(env: Env, userId: number, action: string): Promise<string> {
+  const uid = int(userId);
+  const prof = await getOrCreateMetaProfile(env, uid);
+  if (action === "all_heroes") {
+    const allHeroes = HERO_ROSTER.map((h) => String(h.id));
+    await saveMetaFields(env, uid, {
+      xp: prof.xp,
+      level: prof.level,
+      tugriki: prof.tugriki,
+      unlockedHeroes: allHeroes,
+      storyCleared: true,
+      selectedCosmetics: prof.selected_cosmetics,
+      ownedCosmetics: prof.owned_cosmetics,
+      stats: prof.stats,
+      apBonus: prof.ascendancy_points_bonus,
+    });
+    return "Открыты все 6 ГГ (+доступ в Сюжет)";
+  }
+  if (action === "reset_tree") {
+    await getTalentsState(env, uid);
+    await run(
+      env,
+      `UPDATE player_talents SET unlocked_nodes='["origin"]', ascendancy_id='', ascendancy_nodes='[]',
+       ascendancy_map='{}', reset_count=0, updated_at=CURRENT_TIMESTAMP WHERE user_id=?`,
+      uid,
+    );
+    return "Дерево и Восхождение сброшены (счётчик сбросов = 0)";
+  }
+  if (action === "cards_1" || action === "cards_10") {
+    const targetLv = action === "cards_10" ? 10 : 1;
+    const statements = Object.keys(CARDS).map((cid) =>
+      stmt(env, "INSERT OR REPLACE INTO player_cards (user_id, card_id, level) VALUES (?, ?, ?)", uid, cid, targetLv),
+    );
+    await batch(env, statements);
+    return `Все карты выданы на Ур. ${targetLv}`;
+  }
+  if (action === "all_cosmetics") {
+    const owned = [...prof.owned_cosmetics];
+    for (const pool of Object.values(COSMETICS)) {
+      for (const item of pool) {
+        const cid = String(item.id || "");
+        if (cid && !owned.includes(cid)) owned.push(cid);
+      }
+    }
+    await saveMetaFields(env, uid, {
+      xp: prof.xp,
+      level: prof.level,
+      tugriki: prof.tugriki,
+      unlockedHeroes: prof.unlocked_heroes,
+      storyCleared: prof.story_cleared_tanya,
+      selectedCosmetics: prof.selected_cosmetics,
+      ownedCosmetics: owned,
+      stats: prof.stats,
+      apBonus: prof.ascendancy_points_bonus,
+    });
+    return `Выдана вся косметика (${owned.length} шт.)`;
+  }
+  if (["ev_vlad_top3", "ev_vlad_top1", "ev_sonya_top3", "ev_sonya_top1"].includes(action)) {
+    const evId = action.includes("vlad") ? "vlad_husband" : "sonya_syphilis";
+    const rank = action.endsWith("top1") ? 1 : 3;
+    const added = await grantEventRewards(env, uid, evId, rank);
+    return `Выданы награды ${evId} (Топ-${rank}): +${added.length} предметов`;
+  }
+  return "Неизвестное действие";
+}
+
+export async function grantEventRewards(
+  env: Env,
+  userId: number,
+  eventId: string,
+  rank = 3,
+): Promise<string[]> {
+  const uid = int(userId);
+  const prof = await getOrCreateMetaProfile(env, uid);
+  const owned = [...prof.owned_cosmetics];
+  let pool: string[];
+  if (eventId === "vlad_husband") {
+    pool = ["title_vlad_top3", "frame_top3_vhs", "back_top_gold"];
+    if (rank === 1) pool.push("frame_vlad_top1", "title_vlad_top1");
+  } else {
+    pool = ["frame_top3_vhs", "title_top3_raid", "back_top_gold"];
+    if (rank === 1) pool.push("frame_top1_crown", "title_top1_raid", "vfx_top_prism");
+  }
+  const added = pool.filter((cid) => !owned.includes(cid));
+  if (added.length) {
+    // shortcut: idempotency relies on this read-modify-write; concurrent grants of the
+    // same event can theoretically both pass the filter and duplicate the array.
+    owned.push(...added);
+    await saveMetaFields(env, uid, {
+      xp: prof.xp,
+      level: prof.level,
+      tugriki: prof.tugriki,
+      unlockedHeroes: prof.unlocked_heroes,
+      storyCleared: prof.story_cleared_tanya,
+      selectedCosmetics: prof.selected_cosmetics,
+      ownedCosmetics: owned,
+      stats: prof.stats,
+      apBonus: prof.ascendancy_points_bonus,
+    });
+  }
+  return added;
+}
+
+// ---------------------------------------------------------------------------
+// Public profile / progress / aggregate
+// ---------------------------------------------------------------------------
+
+function cosmeticSlot(cosmeticId: string): string | null {
+  for (const [slot, pool] of Object.entries(COSMETICS)) {
+    if (pool.some((item) => String(item.id) === cosmeticId)) return slot;
+  }
+  return null;
+}
+
+/** Read-only: never creates rows and returns null for unknown players. */
+export async function getPublicPlayerProfile(env: Env, userId: number): Promise<AnyObj | null> {
+  const uid = int(userId);
+  const scoreRow = await first<Record<string, unknown>>(
+    env,
+    "SELECT display_name, username, best_score, wins_count, endless_best_wave, endless_best_score FROM game_scores WHERE user_id=?",
+    uid,
+  );
+  const metaRow = await first<Record<string, unknown>>(
+    env,
+    "SELECT level, active_hero, selected_cosmetics, unlocked_heroes, stats FROM player_meta WHERE user_id=?",
+    uid,
+  );
+  if (!scoreRow && !metaRow) return null;
+
+  const activeHero = String(metaRow?.active_hero || "tanya");
+  const stats = metaRow ? jval<AnyObj>(metaRow.stats, {}) : {};
+  const unlocked = metaRow ? jval<string[]>(metaRow.unlocked_heroes, ["tanya"]) : ["tanya"];
+  const talents = await loadTalents(env, uid, activeHero, false);
+  const activeEntry = talents.ascMap[activeHero] || { id: "", nodes: [] };
+  const cardRow = await first<{ c: number }>(env, "SELECT COUNT(*) AS c FROM player_cards WHERE user_id=?", uid);
+  const achs = await getPlayerAchievements(env, uid);
+  const bestTier = Math.max(0, int(stats.hardmode_best_tier ?? -1, -1));
+
+  return {
+    user_id: uid,
+    display_name: String(scoreRow?.display_name || `Игрок #${uid}`),
+    username: String(scoreRow?.username || ""),
+    best_score: int(scoreRow?.best_score),
+    wins_count: int(scoreRow?.wins_count),
+    endless_best_wave: int(scoreRow?.endless_best_wave),
+    endless_best_score: int(scoreRow?.endless_best_score),
+    level: metaRow ? Math.max(1, int(metaRow.level, 1)) : 1,
+    active_hero: activeHero,
+    selected_cosmetics: metaRow
+      ? { ...DEFAULT_COSMETICS, ...jval<Record<string, string>>(metaRow.selected_cosmetics, {}) }
+      : { ...DEFAULT_COSMETICS },
+    unlocked_heroes_count: unlocked.length,
+    cards_owned: int(cardRow?.c) || STARTER_CARD_COUNT,
+    achievements_done: achs.filter((a) => a.claimed || a.ready).length,
+    achievements_total: achs.length,
+    difficulty: bestTier,
+    hardmode_ap: Math.max(0, int(stats.hardmode_ap)),
+    computed_stats: computeTalentStats(talents.unlocked, activeEntry.id, activeEntry.nodes),
+  };
+}
+
+export async function enrichLeaderboardDifficulty(env: Env, rows: AnyObj[]): Promise<AnyObj[]> {
+  const list = rows || [];
+  const ids = [...new Set(list.map((r) => int(r.user_id)).filter((id) => id > 0))];
+  if (!ids.length) return list;
+  try {
+    const meta = await all<{ user_id: number; stats: string }>(
+      env,
+      `SELECT user_id, stats FROM player_meta WHERE user_id IN (${ids.map(() => "?").join(", ")})`,
+      ...ids,
+    );
+    const info = new Map<number, { best: number; ap: number }>();
+    for (const r of meta) {
+      const st = jval<AnyObj>(r.stats, {});
+      info.set(int(r.user_id), {
+        best: Math.max(0, int(st.hardmode_best_tier ?? -1, -1)),
+        ap: Math.max(0, int(st.hardmode_ap)),
+      });
+    }
+    for (const row of list) {
+      const { best, ap } = info.get(int(row.user_id)) || { best: 0, ap: 0 };
+      row.difficulty = best;
+      row.difficulty_label = best > 0 ? `+${best}` : "Обычный";
+      row.hardmode_ap = ap;
+    }
+  } catch {
+    // Leaderboard must render even if the meta lookup fails.
+  }
+  return list;
+}
+
+export async function getHardmodeProgress(env: Env, userId: number): Promise<AnyObj> {
+  const stats = (await getOrCreateMetaProfile(env, userId)).stats;
+  const best = int(stats.hardmode_best_tier ?? -1, -1);
+  const rawCleared = Array.isArray(stats.hardmode_cleared) ? stats.hardmode_cleared : [];
+  const cleared = rawCleared
+    .map((x: unknown) => String(x))
+    .filter((s: string) => /^-?\d+$/.test(s))
+    .map(Number)
+    .sort((a: number, b: number) => a - b);
+  return {
+    best_tier: best,
+    cleared_tiers: cleared,
+    ap: Math.max(0, int(stats.hardmode_ap)),
+    ap_cap: AP_CAP,
+    next_tier: clampTier(best + 1),
+  };
+}
+
+export async function getMetaAggregateStats(env: Env): Promise<AnyObj> {
+  const row = await first<Record<string, unknown>>(
+    env,
+    "SELECT COUNT(*) AS c, COALESCE(SUM(tugriki), 0) AS t, COALESCE(MAX(level), 1) AS m FROM player_meta",
+  );
+  return {
+    meta_players: int(row?.c),
+    total_tugriki: int(row?.t),
+    max_level: int(row?.m, 1),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Allies / loadout
+// ---------------------------------------------------------------------------
+
+export async function getPlayerAllies(env: Env, userId: number): Promise<AnyObj> {
+  const uid = int(userId);
+  const rows = await all<{ ally_id: string; level: number; xp: number }>(
+    env,
+    "SELECT ally_id, level, xp FROM player_allies WHERE user_id=?",
+    uid,
+  );
+  const map = new Map(rows.map((r) => [String(r.ally_id), r]));
+  const missing = [...ALLY_IDS].filter((aid) => !map.has(aid));
+  if (missing.length) {
+    await batch(
+      env,
+      missing.map((aid) => stmt(env, "INSERT OR IGNORE INTO player_allies (user_id, ally_id, level, xp) VALUES (?, ?, 1, 0)", uid, aid)),
+    );
+  }
+  const out: AnyObj = {};
+  for (const aid of Object.keys(ALLIES)) {
+    const r = map.get(aid);
+    const lv = r ? clamp(int(r.level, 1), 1, MAX_ALLY_LEVEL) : 1;
+    const xp = r ? Math.max(0, int(r.xp)) : 0;
+    out[aid] = { ally_id: aid, level: lv, xp, xp_next: allyXpToNext(lv) };
+  }
+  return out;
+}
+
+export async function awardAllyXp(
+  env: Env,
+  userId: number,
+  allyIds: string[] | null,
+  xpGain: number,
+): Promise<AnyObj> {
+  const uid = int(userId);
+  const gain = Math.max(0, int(xpGain));
+  const allies = await getPlayerAllies(env, uid);
+  if (gain <= 0) return allies;
+  const targets = [...new Set((allyIds || []).map(String).filter((aid) => ALLY_IDS.has(aid)))].slice(0, 2);
+  const statements: D1PreparedStatement[] = [];
+  for (const aid of targets) {
+    const cur = allies[aid] as AnyObj;
+    let lv = int(cur.level, 1);
+    let xp = int(cur.xp) + gain;
+    while (lv < MAX_ALLY_LEVEL) {
+      const req = allyXpToNext(lv);
+      if (xp < req) break;
+      xp -= req;
+      lv += 1;
+    }
+    if (lv >= MAX_ALLY_LEVEL) xp = 0;
+    statements.push(stmt(env, "UPDATE player_allies SET level=?, xp=? WHERE user_id=? AND ally_id=?", lv, xp, uid, aid));
+  }
+  if (statements.length) await batch(env, statements);
+  return getPlayerAllies(env, uid);
+}
+
+export async function setActiveLoadout(
+  env: Env,
+  userId: number,
+  heroId: string,
+  allyIds: string[],
+): Promise<AnyObj> {
+  const uid = int(userId);
+  const prof = await getOrCreateMetaProfile(env, uid);
+  const hid = String(heroId);
+  if (!prof.unlocked_heroes.includes(hid)) {
+    return { ok: false, error: "Сначала откройте этого героя в Магазине" };
+  }
+  const clean: string[] = [];
+  for (const aid of allyIds || []) {
+    const a = String(aid);
+    if (ALLY_IDS.has(a) && a !== hid && !clean.includes(a)) clean.push(a);
+    if (clean.length >= 2) break;
+  }
+  if (!clean.length) {
+    for (const aid of Object.keys(ALLIES)) {
+      if (aid !== hid && clean.length < 2) clean.push(aid);
+    }
+  }
+  await run(
+    env,
+    "UPDATE player_meta SET active_hero=?, active_allies=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=?",
+    hid,
+    JSON.stringify(clean),
+    uid,
+  );
+  return {
+    ok: true,
+    profile: await getOrCreateMetaProfile(env, uid),
+    allies: await getPlayerAllies(env, uid),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Achievements
+// ---------------------------------------------------------------------------
+
+export async function getPlayerAchievements(env: Env, userId: number): Promise<AnyObj[]> {
+  const uid = int(userId);
+  const rows = await all<{ achievement_id: string; progress: number; claimed: number }>(
+    env,
+    "SELECT achievement_id, progress, claimed FROM player_achievements WHERE user_id=?",
+    uid,
+  );
+  const rowMap = new Map(rows.map((r) => [String(r.achievement_id), { progress: int(r.progress), claimed: Boolean(r.claimed) }]));
+  return ACHIEVEMENTS.map((ach) => {
+    const row = rowMap.get(String(ach.id));
+    const target = int(ach.target);
+    const prog = row?.progress ?? 0;
+    const claimed = row?.claimed ?? false;
+    return {
+      ...ach,
+      progress: Math.min(target, prog),
+      claimed,
+      ready: prog >= target && !claimed,
+    };
+  });
+}
+
+export async function syncAchievementMetrics(
+  env: Env,
+  userId: number,
+  increments: Record<string, number> = {},
+  setMax: Record<string, number> = {},
+): Promise<void> {
+  const uid = int(userId);
+  const inc = increments || {};
+  const mx = setMax || {};
+  const tracked = ACHIEVEMENTS.filter((a) => String(a.metric) in inc || String(a.metric) in mx);
+  if (!tracked.length) return;
+  const rows = await all<{ achievement_id: string; progress: number }>(
+    env,
+    "SELECT achievement_id, progress FROM player_achievements WHERE user_id=?",
+    uid,
+  );
+  const cur = new Map(rows.map((r) => [String(r.achievement_id), int(r.progress)]));
+  const statements: D1PreparedStatement[] = [];
+  for (const ach of tracked) {
+    const id = String(ach.id);
+    const metric = String(ach.metric);
+    const curVal = cur.get(id) ?? 0;
+    let nxt = curVal + int(inc[metric]);
+    if (metric in mx) nxt = Math.max(nxt, int(mx[metric]));
+    if (nxt === curVal && cur.has(id)) continue;
+    statements.push(
+      stmt(
+        env,
+        `INSERT INTO player_achievements (user_id, achievement_id, progress, claimed) VALUES (?, ?, ?, 0)
+         ON CONFLICT (user_id, achievement_id) DO UPDATE SET progress = MAX(player_achievements.progress, excluded.progress)`,
+        uid,
+        id,
+        nxt,
+      ),
+    );
+  }
+  if (statements.length) await batch(env, statements);
+}
+
+export async function claimAchievement(
+  env: Env,
+  userId: number,
+  achievementId: string,
+): Promise<AnyObj> {
+  const uid = int(userId);
+  const achId = String(achievementId);
+  const ach = ACH_BY_ID.get(achId);
+  if (!ach) return { ok: false, error: "Достижение не найдено" };
+  const target = int(ach.target);
+
+  // Atomic claim: exactly one concurrent request can flip claimed 0 -> 1 and get the reward.
+  const changes = await run(
+    env,
+    "UPDATE player_achievements SET claimed=1 WHERE user_id=? AND achievement_id=? AND claimed=0 AND progress>=?",
+    uid,
+    achId,
+    target,
+  );
+  if (changes !== 1) {
+    const row = await first<{ progress: number; claimed: number }>(
+      env,
+      "SELECT progress, claimed FROM player_achievements WHERE user_id=? AND achievement_id=?",
+      uid,
+      achId,
+    );
+    if (row?.claimed) return { ok: false, error: "Награда уже забрана" };
+    return { ok: false, error: "Условие ещё не выполнено" };
+  }
+
+  const prof = await getOrCreateMetaProfile(env, uid);
+  const rewardTugriki = int(ach.reward_tugriki);
+  const stats: AnyObj = { ...prof.stats };
+  const rewardCases = int(ach.reward_cases);
+  if (rewardCases > 0) stats.free_standard_cases = int(stats.free_standard_cases) + rewardCases;
+  const owned = [...prof.owned_cosmetics];
+  const cosmeticId = ach.reward_cosmetic ? String(ach.reward_cosmetic) : "";
+  if (cosmeticId && !owned.includes(cosmeticId) && cosmeticSlot(cosmeticId)) owned.push(cosmeticId);
+
+  // shortcut: the claim flag is already set above; if this write fails the reward is lost.
+  // Accepted: D1 writes are durable and the row update is a single statement.
+  await saveMetaFields(env, uid, {
+    xp: prof.xp,
+    level: prof.level,
+    tugrikiDelta: rewardTugriki,
+    unlockedHeroes: prof.unlocked_heroes,
+    storyCleared: prof.story_cleared_tanya,
+    selectedCosmetics: prof.selected_cosmetics,
+    ownedCosmetics: owned,
+    stats,
+    apBonus: prof.ascendancy_points_bonus,
+  });
+  return {
+    ok: true,
+    profile: await getOrCreateMetaProfile(env, uid),
+    achievements: await getPlayerAchievements(env, uid),
+  };
+}

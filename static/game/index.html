@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="/game/assets/icons/icon_poop.png" />
+  <title>Таня vs Бывшие · 90s Edition</title>
+  <script src="https://telegram.org/js/games.js"></script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="/game/fonts/fonts.css?v=20261128_13" />
+  <link rel="stylesheet" href="/game/style.css?v=20261129_47" />
+</head>
+<body>
+  <div id="crt-overlay" aria-hidden="true"></div>
+  <div id="dmg-vignette" aria-hidden="true"></div>
+  <div id="toast-layer" aria-live="polite"></div>
+  <div id="anime-speedlines" class="anime-speedlines hidden" aria-hidden="true"></div>
+  <div id="anime-impact-flash" class="anime-impact-flash hidden" aria-hidden="true"></div>
+
+  <!-- Startup Preloader Screen -->
+  <div id="loading-screen" class="loading-screen">
+    <div class="loading-box">
+      <div class="poster-tag">VHS·94 · ЗАГРУЗКА КАССЕТЫ</div>
+      <h2>ТАНЯ VS БЫВШИЕ</h2>
+      <div class="loading-bar-track">
+        <div id="loading-bar-fill" class="loading-bar-fill"></div>
+      </div>
+      <div class="loading-meta">
+        <span id="loading-status">Подключение к серверу…</span>
+        <span id="loading-pct">0%</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- VHS Intro Prehistory Video Overlay -->
+  <div id="intro-overlay" class="intro-overlay hidden" aria-hidden="true">
+    <div class="intro-stage">
+      <video id="intro-video" class="intro-video" playsinline webkit-playsinline preload="auto" src="/game/assets/intro.mp4?v=20261126_1"></video>
+      <div class="intro-top-bar">
+        <span class="intro-rec-badge">VHS·94 · ПРЕДЫСТОРИЯ</span>
+        <div class="intro-top-btns">
+          <button id="btn-intro-mute" class="btn-small intro-ctrl-btn" title="Включить/выключить звук">ВКЛЮЧИТЬ ЗВУК</button>
+          <button id="btn-intro-skip" class="btn-small intro-skip-btn">ПРОПУСТИТЬ ВСЁ &gt;&gt;</button>
+        </div>
+      </div>
+      <div id="intro-title-card" class="intro-title-card hidden">
+        <div class="poster-tag">БИЙСКАЯ ЗАКАЛКА · VHS·94</div>
+        <h2>ТАНЯ ПРОТИВ<br/>ВСЕХ БЫВШИХ</h2>
+      </div>
+      <div id="intro-sub-box" class="intro-sub-box hidden">
+        <span id="intro-sub-speaker" class="intro-sub-speaker"></span>
+        <span id="intro-sub-text"></span>
+      </div>
+      <div id="intro-tap-gate" class="intro-tap-gate hidden">
+        <div class="intro-cassette-box">
+          <div class="poster-tag">VHS·94 · ПРЕДЫСТОРИЯ</div>
+          <h3>КАССЕТА ГОТОВА</h3>
+          <p class="muted">Узнай, как все 8 бывших собрались у Немировича 147.</p>
+          <button id="btn-intro-play-tap" class="btn-primary">▶ ВСТАВИТЬ КАССЕТУ</button>
+          <button id="btn-intro-gate-skip" class="btn-secondary menu-wide-btn">ПРОПУСТИТЬ ВСЁ &gt;&gt;</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ally cut-in banner -->
+  <div id="ally-cutin" class="ally-cutin hidden" aria-hidden="true">
+    <img id="cutin-avatar" src="/game/assets/chars/liza.jpg" alt="" />
+    <div class="cutin-text">
+      <strong id="cutin-name">Лиза</strong>
+      <span id="cutin-quote">Ц. А минусы будут?</span>
+      <span id="cutin-effect" class="cutin-effect"></span>
+    </div>
+  </div>
+
+  <!-- Ultimate overlay FX -->
+  <div id="ult-overlay" class="ult-overlay hidden" aria-hidden="true">
+    <div class="ult-flash-bg"></div>
+    <div class="ult-slash ult-slash-1"></div>
+    <div class="ult-slash ult-slash-2"></div>
+    <div class="ult-banner">
+      <img id="ult-avatar" src="/game/assets/chars/tanya.jpg" alt="Таня" />
+      <div class="ult-banner-text">
+        <div class="ult-tag"><img src="/game/assets/icons/icon_rage.png" class="px-ico-sm" alt="" /> УЛЬТА · 100% ЯРОСТИ</div>
+        <strong id="ult-fx-title">БИЙСКИЙ РАЗНОС!</strong>
+        <span id="ult-fx-desc">-28 чистого урона сквозь броню · +12 Щит · СТАН</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Secret 5s Rita-Straponessa Anime Cut-In Overlay -->
+  <div id="secret-ult-overlay" class="secret-ult-overlay hidden" aria-hidden="true">
+    <div class="secret-ult-bg"></div>
+    <div class="secret-speedlines"></div>
+    <div class="secret-flash"></div>
+    <div class="secret-bar-top"></div>
+    <div class="secret-bar-bot"></div>
+    <div class="secret-slash"></div>
+    <div class="secret-ring"></div>
+    <div class="secret-ult-card">
+      <div class="poster-tag">СЕКРЕТНЫЙ ПРИЁМ · РИТА ?5 + УЛЬТА</div>
+      <div class="secret-img-wrap">
+        <img id="secret-ult-img" src="/game/assets/chars/rita_straponessa.jpg?v=5" alt="Рита-страпоннеса" />
+        <div class="secret-impact-stamp">ОТСТРАПОНИЛА!</div>
+      </div>
+      <h2 id="secret-ult-title">РИТА-СТРАПОННЕССА!</h2>
+      <p id="secret-ult-sub">Рита отстрапонила жёстко Влада!</p>
+      <div id="secret-ult-desc" class="secret-ult-desc">180 чистого урона сквозь броню · +30 Щита · СТАН</div>
+    </div>
+  </div>
+
+  <!-- TastyDrop-style Raid Bonus Roulette Modal -->
+  <div id="roulette-modal" class="modal hidden">
+    <div class="modal-card roulette-card">
+      <div id="roulette-tag" class="poster-tag">КЕНТ ПОВЕРЖЕН · РУЛЕТКА БОНУСОВ</div>
+      <h3 id="roulette-title">КРУТИМ БАРАБАН</h3>
+      <div class="roulette-viewport">
+        <div class="roulette-pointer"></div>
+        <div id="roulette-track" class="roulette-track"></div>
+      </div>
+      <div id="roulette-result" class="roulette-result hidden">
+        <strong id="roulette-win-name"></strong>
+        <p id="roulette-win-desc" class="muted"></p>
+        <button id="btn-roulette-claim" class="btn-primary">ЗАБРАТЬ И ДАЛЬШЕ</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="app">
+    <!-- Top HUD bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="badge-90s">VHS·94</span>
+        <span class="title-txt">ТАНЯ VS БЫВШИЕ</span>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-sound" class="icon-btn" title="Звук"><img src="/game/assets/icons/icon_sound.png" class="px-ico-md" alt="Звук" /></button>
+        <button id="btn-home" class="icon-btn" title="Меню"><img src="/game/assets/icons/icon_home.png" class="px-ico-md" alt="Меню" /></button>
+      </div>
+    </header>
+
+    <!-- SCREEN 1: MAIN MENU -->
+    <section id="screen-menu" class="screen">
+      <div class="hero-card-panel">
+        <div class="menu-poster">
+          <div class="poster-tag">БИЙСКАЯ ЗАКАЛКА · 1994</div>
+          <h1>ТАНЯ ПРОТИВ<br/>ВСЕХ БЫВШИХ</h1>
+          <p class="subtitle">Карточный рогалик от Вани (1/10) до Никиты (10/10). На подхвате Лиза и Рита с бабушкиной битой.</p>
+        </div>
+
+        <div id="player-pill" class="player-pill">
+          <span id="player-name-label">Загрузка игрока…</span>
+          <span id="player-best-label" class="muted">Рекорд: 0</span>
+        </div>
+
+        <div id="menu-meta-bar" class="menu-meta-bar hidden">
+          <span id="menu-lv-badge" class="meta-chip meta-chip-lv">Ур. 1</span>
+          <div class="menu-xp-wrap"><div id="menu-xp-fill" class="menu-xp-fill"></div><span id="menu-xp-txt">0 / 1000 XP</span></div>
+          <span id="menu-tugriki-badge" class="meta-chip meta-chip-tug" title="Тугрики — валюта">0 Тугр.</span>
+          <span id="menu-sp-badge" class="meta-chip meta-chip-sp" title="SP — очки прокачки дерева">0 SP</span>
+        </div>
+
+        <div id="admin-event-banner" class="event-banner hidden"></div>
+
+        <div class="menu-buttons">
+          <button id="btn-continue-run" class="btn-primary btn-continue hidden"><span class="btn-ico"><img src="/game/assets/icons/icon_next.png" class="px-ico-md" alt="" /></span><span id="btn-continue-label">ПРОДОЛЖИТЬ ЗАБЕГ</span></button>
+          <button id="btn-start-run" class="btn-primary"><span class="btn-ico"><img src="/game/assets/icons/icon_sword.png" class="px-ico-md" alt="" /></span><span>НАЧАТЬ ЗАБЕГ</span></button>
+          <button id="btn-raid-event" class="btn-secondary btn-raid-event"><span class="btn-ico"><img src="/game/assets/icons/icon_crown.png" class="px-ico-md" alt="" /></span><span id="btn-raid-label">ИВЕНТ</span></button>
+          <div id="menu-raid-bar" class="menu-raid-bar">
+            <div class="menu-raid-meta">
+              <span id="menu-raid-title">Соня Сифилисная</span>
+              <span id="menu-raid-hp-txt">600 000 / 600 000</span>
+            </div>
+            <div class="hp-bar-wrap raid-hp-mini"><div id="menu-raid-hp-fill" class="hp-fill hp-boss"></div></div>
+          </div>
+          <button id="btn-events-hub" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span>ИВЕНТЫ · АРХИВ</span></button>
+          <div id="menu-locked-hint" class="menu-locked-hint hidden">Откроется после 1-й победы: ивент с боссом на 5 млн HP и бесконечный режим.</div>
+          <button id="btn-endless" class="btn-secondary btn-endless"><span class="btn-ico"><img src="/game/assets/icons/icon_rage.png" class="px-ico-md" alt="" /></span><span>БЕСКОНЕЧНЫЙ РЕЖИМ</span></button>
+          <div class="menu-row-2">
+            <button id="btn-deckbuilder" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_shield.png" class="px-ico-md" alt="" /></span><span id="btn-deck-label">КОЛОДА (10/10)</span></button>
+            <button id="btn-tutorial" class="btn-secondary"><span class="menu-btn-badge">?</span><span>ОБУЧЕНИЕ</span></button>
+          </div>
+          <div class="menu-row-2">
+            <button id="btn-dossier" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_poop.png" class="px-ico-md" alt="" /></span><span>ДОСЬЕ (1–10)</span></button>
+            <button id="btn-leaderboard" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span>РЕЙТИНГ</span></button>
+          </div>
+          <button id="btn-watch-intro" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_music.png" class="px-ico-md" alt="" /></span><span>ИНТРО · VHS</span></button>
+          <div class="menu-row-2">
+            <button id="btn-profile" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_rage.png" class="px-ico-md" alt="" /></span><span>ПРОФИЛЬ И ДЕРЕВО</span></button>
+            <button id="btn-shop" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_crown.png" class="px-ico-md" alt="" /></span><span>МАГАЗИН И КЕЙСЫ</span></button>
+          </div>
+          <div class="menu-row-2">
+            <button id="btn-achievements" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span id="btn-ach-label">ДОСТИЖЕНИЯ</span></button>
+            <button id="btn-menu-settings" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_settings.png" class="px-ico-md" alt="" /></span><span>НАСТРОЙКИ</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 1T: TUTORIAL HUB -->
+    <section id="screen-tutorial-hub" class="screen">
+      <div class="panel-header">
+        <h2><img src="/game/assets/icons/icon_bonuses.png" class="px-ico-lg" alt="" /> БАЗА ЗНАНИЙ</h2>
+        <button class="btn-small" data-goto="menu">< В МЕНЮ</button>
+      </div>
+
+      <div class="tut-hub-hero">
+        <div class="tut-hub-hero-copy">
+          <span class="tut-hub-kicker">VHS · ШКОЛА ВЫЖИВАНИЯ</span>
+          <h1>ОБУЧЕНИЕ</h1>
+          <p>Всё, что нужно знать о Тане, картах и токсичных подругах. Выбери модуль — и в бой.</p>
+          <div class="tut-hub-progress-line">
+            <div class="tut-hub-progress"><div id="tut-hub-progress-fill" class="tut-hub-progress-fill"></div></div>
+            <span id="tut-hub-progress-label" class="tut-hub-progress-label">0 / 13</span>
+          </div>
+        </div>
+        <div id="tut-hub-hero-stamp" class="tut-hub-hero-stamp">0%<br/>ГАЙД</div>
+      </div>
+
+      <div id="tut-hub-tabs" class="tut-hub-tabs">
+        <button class="tut-hub-tab active" data-tut-cat="all" type="button">ВСЁ</button>
+        <button class="tut-hub-tab" data-tut-cat="basics" type="button">ОСНОВЫ</button>
+        <button class="tut-hub-tab" data-tut-cat="battle" type="button">БОЙ</button>
+        <button class="tut-hub-tab" data-tut-cat="content" type="button">КОНТЕНТ</button>
+        <button class="tut-hub-tab" data-tut-cat="progress" type="button">ПРОГРЕСС</button>
+      </div>
+
+      <div id="tut-hub-grid" class="tut-hub-grid"></div>
+
+      <div class="tut-hub-footer">
+        <span class="muted">Изучено: <span id="tut-hub-seen-count">0</span> из <span id="tut-hub-total">13</span></span>
+        <button id="btn-tut-hub-reset" class="btn-small" type="button">СБРОСИТЬ</button>
+      </div>
+    </section>
+
+    <!-- SCREEN 1C: DECK BUILDER -->
+    <section id="screen-deckbuilder" class="screen">
+      <div class="panel-header">
+        <h2><img src="/game/assets/icons/icon_shield.png" class="px-ico-lg" alt="" /> СБОР КОЛОДЫ</h2>
+        <button class="btn-small" data-goto="menu">< Назад</button>
+      </div>
+      <div class="db-summary-bar">
+        <span id="db-count-badge">Обычные: 10 / 10</span>
+        <span id="db-leg-badge">Легенда: 0 / 1</span>
+        <button id="btn-db-reset" class="btn-small">Сброс</button>
+      </div>
+      <div id="db-loadout-box" class="db-loadout-box"></div>
+      <div class="db-presets-box">
+        <div class="loadout-collapse-bar">
+          <span class="loadout-summary-txt">Пресеты колод (до 5)</span>
+          <button id="btn-toggle-presets" class="btn-small" type="button">Пресеты Ў</button>
+        </div>
+        <div id="db-presets-body" class="hidden">
+          <div class="db-preset-save-row">
+            <input id="db-preset-name" class="db-preset-input" type="text" maxlength="20" placeholder="Название колоды (до 20 символов)…" />
+            <button id="btn-db-save-preset" class="btn-small" type="button">+ Сохранить</button>
+          </div>
+          <div id="db-presets-list" class="db-presets-list"></div>
+          <div id="db-preset-hint" class="muted db-preset-hint hidden"></div>
+        </div>
+      </div>
+      <div id="db-filters" class="db-filters">
+        <button class="db-filter-btn active" data-filter="all">Все</button>
+        <button class="db-filter-btn" data-filter="attack">Атака</button>
+        <button class="db-filter-btn" data-filter="defense">Оборона</button>
+        <button class="db-filter-btn" data-filter="toxic">Токсик</button>
+        <button class="db-filter-btn" data-filter="control">Контроль</button>
+        <button class="db-filter-btn" data-filter="tactic">Тактика</button>
+        <button class="db-filter-btn" data-filter="support">Поддержка</button>
+        <button class="db-filter-btn" data-filter="summon">Призыв</button>
+        <button class="db-filter-btn" data-filter="legendary">Легендарки</button>
+      </div>
+      <div id="deckbuilder-list" class="scroll-list db-grid"></div>
+    </section>
+
+    <!-- SCREEN 1B: STORY CHRONICLE -->
+    <section id="screen-story" class="screen">
+      <div class="panel-header">
+        <h2><img src="/game/assets/icons/icon_home.png" class="px-ico-lg" alt="" /> ХРОНИКА БЫВШИХ</h2>
+        <button class="btn-small" data-goto="menu">< Назад</button>
+      </div>
+      <div id="story-tabs" class="db-tabs">
+        <button class="db-filter-btn active" data-story-tab="main">ОСНОВНОЙ СЮЖЕТ</button>
+        <button class="db-filter-btn" data-story-tab="raid">ИВЕНТ</button>
+        <button class="db-filter-btn" data-story-tab="archive">АРХИВ (МУЖ РИТЫ)</button>
+      </div>
+      <div id="hardmode-picker" class="hardmode-picker hidden"></div>
+      <div id="story-chapter-rail" class="db-filters" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;gap:5px;"></div>
+      <div id="story-chronicle-list" class="scroll-list"></div>
+    </section>
+
+    <!-- SCREEN 2: DOSSIER / EXES LIST -->
+    <section id="screen-dossier" class="screen">
+      <div class="panel-header">
+        <h2><img src="/game/assets/icons/icon_poop.png" class="px-ico-lg" alt="" /> ШКАЛА УЁБИЩНОСТИ</h2>
+        <button class="btn-small" data-goto="menu">< Назад</button>
+      </div>
+      <div id="dossier-tabs" class="db-tabs">
+        <button class="db-filter-btn active" data-dossier-tab="main">ОСНОВНОЕ ДОСЬЕ</button>
+        <button class="db-filter-btn" data-dossier-tab="raid">ИВЕНТ</button>
+        <button class="db-filter-btn" data-dossier-tab="archive">АРХИВ (МУЖ РИТЫ)</button>
+      </div>
+      <div id="dossier-list" class="scroll-list"></div>
+    </section>
+
+    <!-- SCREEN 3: LEADERBOARD -->
+    <section id="screen-leaderboard" class="screen">
+      <div class="panel-header">
+        <h2><img src="/game/assets/icons/icon_trophy.png" class="px-ico-lg" alt="" /> ГЛОБАЛЬНЫЙ РЕЙТИНГ</h2>
+        <button class="btn-small" data-goto="menu">< Назад</button>
+      </div>
+      <div id="lb-tabs" class="lb-tabs">
+        <button class="db-filter-btn active" data-lbtab="global">Сюжет</button>
+        <button class="db-filter-btn" data-lbtab="endless">Бесконечный</button>
+        <button class="db-filter-btn" data-lbtab="raid">Рейд</button>
+      </div>
+      <div id="leaderboard-list" class="scroll-list"></div>
+    </section>
+
+    <!-- SCREEN 3B: EVENTS HUB -->
+    <section id="screen-events" class="screen">
+      <div class="panel-header">
+        <h2><img src="/game/assets/icons/icon_crown.png" class="px-ico-lg" alt="" /> ИВЕНТЫ</h2>
+        <button class="btn-small" data-goto="menu">< Назад</button>
+      </div>
+      <div id="events-tabs" class="lb-tabs">
+        <button class="db-filter-btn active" data-events-tab="active">Активный ивент</button>
+        <button class="db-filter-btn" data-events-tab="archive">Архив</button>
+      </div>
+      <div id="events-hub-body" class="scroll-list"></div>
+    </section>
+
+    <!-- SCREEN 4: BATTLE ARENA -->
+    <section id="screen-battle" class="screen">
+      <!-- Boss area -->
+      <div class="boss-zone" id="boss-zone">
+        <div class="boss-top-meta">
+          <span id="stage-badge" class="stage-badge">БОЙ 1/12</span>
+          <span id="score-badge" class="score-badge">Очки: 0</span>
+          <span id="rating-badge" class="rating-badge">1/10</span>
+          <button id="btn-minimize-battle" class="btn-small" type="button" title="Свернуть в меню (прогресс сохранится)">Свернуть</button>
+        </div>
+        <div id="raid-battle-bar" class="raid-battle-bar hidden">
+          <button id="btn-raid-bonuses" class="btn-small raid-bonuses-btn" type="button">
+            <img src="/game/assets/icons/icon_bonuses.png" class="px-ico" alt="" />
+            <span id="raid-bonuses-btn-txt">Мои бонусы (0)</span>
+          </button>
+          <span id="raid-daily-hint" class="raid-daily-hint">Рекорд дня: 0</span>
+        </div>
+
+        <div class="boss-card-row">
+          <div class="portrait-box boss-portrait clickable" id="boss-portrait-box" title="Нажми, чтобы открыть описание врага">
+            <img id="boss-avatar" src="/game/assets/card_back.jpg" alt="Босс" />
+            <span class="inspect-badge" aria-hidden="true">?</span>
+            <div id="boss-poop-stamp" class="poop-stamp hidden"><img src="/game/assets/icons/icon_poop.png" class="px-ico-stamp" alt="Опущен" /></div>
+            <div id="boss-live-hit-layer" class="boss-live-hit-layer" aria-hidden="true"></div>
+            <div id="boss-float-layer" class="float-layer"></div>
+          </div>
+
+          <div class="boss-info">
+            <div class="boss-name-row clickable" id="boss-name-row" title="Нажми для описания врага">
+              <strong id="boss-name">Ваня</strong>
+              <span id="boss-block-badge" class="block-pill hidden"><img src="/game/assets/icons/icon_shield.png" class="px-ico-sm" alt="" /> 0</span>
+            </div>
+            <div id="boss-subtitle" class="boss-sub">1/10 · Вечно ругались</div>
+            <div class="hp-bar-wrap">
+              <div id="boss-hp-fill" class="hp-fill hp-boss"></div>
+              <span id="boss-hp-text" class="hp-text">60 / 60</span>
+            </div>
+            <div id="boss-statuses" class="status-row"></div>
+            <div id="boss-intent" class="intent-box"><img src="/game/assets/icons/icon_sword.png" class="px-ico-sm" alt="" /> Готовится…</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Battle Log -->
+      <div id="battle-log" class="battle-log">Выходи к подъезду…</div>
+
+      <!-- Summon chips (filled by JS) -->
+      <div id="summon-bar" class="summon-bar hidden" aria-label="Суммоны"></div>
+
+      <!-- Hero & Allies Row -->
+      <div class="hero-zone">
+        <div class="hero-stats-box" id="hero-stats-box">
+          <div class="hero-head">
+            <div class="portrait-mini" id="hero-portrait-box">
+              <img id="hero-avatar" src="/game/assets/chars/tanya.jpg" alt="Таня" />
+              <div id="hero-float-layer" class="float-layer"></div>
+            </div>
+            <div class="hero-bars">
+              <div class="hero-name-line">
+                <strong id="battle-hero-name">Таня</strong>
+                <span id="hero-block-badge" class="block-pill hidden" title="Щит — поглощает урон"><img src="/game/assets/icons/icon_shield.png" class="px-ico-sm" alt="" /> 0</span>
+                <span id="energy-badge" class="energy-pill" title="ОД — очки действий на ход"><img src="/game/assets/icons/icon_energy.png" class="px-ico-sm" alt="" /> 3/3</span>
+              </div>
+              <div class="hp-bar-wrap">
+                <div id="hero-hp-fill" class="hp-fill hp-hero"></div>
+                <span id="hero-hp-text" class="hp-text">90 / 90</span>
+              </div>
+              <div id="hero-rage-wrap" class="rage-wrap" title="Нажми, чтобы увидеть описание Ульты">
+                <div id="hero-rage-fill" class="rage-fill"></div>
+                <span id="hero-rage-text" class="rage-text"><img src="/game/assets/icons/icon_rage.png" class="px-ico-sm" alt="" /> Ярость Бийска: 0%</span>
+              </div>
+              <div id="hero-combat-stats" class="hero-combat-stats">
+                <span id="stat-dmg-mult" class="combat-stat-pill" title="Урон — множитель атаки">УРОН: 100%</span>
+                <span id="stat-crit-chance" class="combat-stat-pill" title="Крит — шанс критического удара">КРИТ: 8%</span>
+              </div>
+              <div id="hero-synergies" class="synergy-row"></div>
+            </div>
+          </div>
+          <div id="hero-statuses" class="status-row"></div>
+          <div id="team-guard-badge" class="team-guard-badge hidden" aria-live="polite">
+            <img src="/game/assets/skills/artem_ally_ult.jpg" alt="" />
+            <span class="team-guard-txt">АРТЁМ ?50%</span>
+            <i class="team-guard-dot" title="1 ход врага"></i>
+          </div>
+        </div>
+
+        <div id="allies-col" class="allies-col">
+          <button id="btn-ally-liza" class="ally-btn" data-ally="liza">
+            <img src="/game/assets/chars/liza.jpg" alt="Лиза" />
+            <div class="ally-meta">
+              <span>Лиза</span>
+              <small id="liza-cd-txt" title="КД — перезарядка напарника">КД: 1 х.</small>
+            </div>
+          </button>
+          <button id="btn-ally-rita" class="ally-btn" data-ally="rita">
+            <img src="/game/assets/chars/rita.jpg" alt="Рита" />
+            <div class="ally-meta">
+              <span>Рита</span>
+              <small id="rita-cd-txt" title="КД — перезарядка напарника">КД: 1 х.</small>
+            </div>
+          </button>
+          <button id="btn-ult" class="ult-btn ult-locked" title="Нажми для описания / активации при 100%"><img src="/game/assets/icons/icon_rage.png" class="px-ico-sm" alt="" /> <span>УЛЬТА ?</span></button>
+        </div>
+      </div>
+
+      <!-- Selected Card Action Preview -->
+      <div id="card-preview" class="card-preview hidden">
+        <div class="preview-info">
+          <strong id="preview-title">Карта</strong>
+          <p id="preview-desc"></p>
+          <em id="preview-flavor"></em>
+        </div>
+        <div class="preview-btns">
+          <button id="btn-play-selected" class="btn-play">СЫГРАТЬ</button>
+          <button id="btn-cancel-selected" class="btn-cancel-mini">X</button>
+        </div>
+      </div>
+
+      <!-- Hand & End Turn -->
+      <div class="hand-container">
+        <div id="hand-cards" class="hand-cards"></div>
+        <div class="battle-footer">
+          <div class="deck-pill">
+            <img class="deck-back-mini" src="/game/assets/card_back.jpg" alt="Колода" />
+            <span id="deck-counts" class="deck-counts">Колода: 10 | Сброс: 0</span>
+          </div>
+          <button id="btn-hand-sort" class="btn-small btn-sort" title="Сортировка карт в руке">Сорт: Порядок</button>
+          <button id="btn-end-turn" class="btn-end-turn"><span class="btn-ico"><img src="/game/assets/icons/icon_next.png" class="px-ico-md" alt="" /></span><span>КОНЕЦ ХОДА</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- RAID EVENT ONBOARDING MODAL -->
+    <div id="modal-raid-tut" class="modal hidden">
+      <div class="modal-box">
+        <div class="modal-head">
+          <h3><img src="/game/assets/icons/icon_crown.png" class="px-ico-md" alt="" /> ПРАВИЛА ИВЕНТА</h3>
+          <button id="btn-close-raid-tut" class="btn-small">X</button>
+        </div>
+        <div class="enemy-moves-list" style="gap:8px;margin-top:6px;">
+          <div class="dossier-item">
+            <strong>1. Общий босс и рейтинг</strong>
+            <div class="muted">У босса ивента общий HP-пул и 5 фаз (смена каждые 20%). В рейтинг за день (UTC+7) идёт твой <b>максимальный урон за один заход</b>.</div>
+          </div>
+          <div class="dossier-item">
+            <strong>2. Глобальные кенты и рулетка</strong>
+            <div class="muted">По мере снятия HP общего пула открываются глобальные кенты (случайный порядок для каждого игрока). Пока есть непобитые кенты, сначала бьёшь кента, потом 5 ходов босса — и снова кент. Победа над кентом запускает рулетку и выбор карты.</div>
+          </div>
+          <div class="dossier-item">
+            <strong>3. Выбор карты каждые 5 ходов</strong>
+            <div class="muted">Каждые 5 ходов босса открывается меню: взять новую карту (сразу в добор), прокачать карту или отдохнуть.</div>
+          </div>
+          <div class="dossier-item">
+            <strong>4. Бонус без подруг (+1% за подругу)</strong>
+            <div class="muted">За каждый ход без вызова Лизы или Риты урон растёт на <b>+1% за каждую неиспользованную подругу</b>. При первом использовании любой подруги бонус сбрасывается до <b>0%</b>!</div>
+          </div>
+          <div class="dossier-item">
+            <strong>5. Архив в соло</strong>
+            <div class="muted">Прошлый ивент можно перепройти одному в разделе «ИВЕНТЫ · АРХИВ»: HP босса 1 800, 5 кентов и сохранение прогресса после каждого. Забег занимает 30–40 минут.</div>
+          </div>
+        </div>
+        <button id="btn-raid-tut-go" class="btn-primary" style="width:100%;margin-top:10px;">ПОНЯТНО, В БОЙ!</button>
+      </div>
+    </div>
+
+    <!-- RAID MY BONUSES MODAL -->
+    <div id="modal-raid-bonuses" class="modal modal-raid-bonuses hidden">
+      <div class="modal-box raid-bonuses-box">
+        <div class="modal-head">
+          <h3><img src="/game/assets/icons/icon_bonuses.png" class="px-ico-md" alt="" /> МОИ БОНУСЫ В ИВЕНТЕ</h3>
+          <button id="btn-close-raid-bonuses" class="btn-small" type="button">X</button>
+        </div>
+        <div class="raid-bonuses-banner-wrap">
+          <img src="/game/assets/raid_bonuses_banner.jpg" class="raid-bonuses-banner" alt="" />
+          <div id="raid-bonuses-cap-note" class="raid-bonuses-cap-overlay"></div>
+        </div>
+        <div id="raid-bonuses-content" class="raid-bonuses-content scroll-list"></div>
+        <button id="btn-close-raid-bonuses-ok" class="btn-primary" style="width:100%;margin-top:8px;" type="button">НАЗАД В БОЙ</button>
+      </div>
+    </div>
+
+    <!-- ALLY SKILL MODAL -->
+    <div id="modal-ally" class="modal hidden">
+      <div class="modal-box">
+        <div class="modal-head">
+          <h3 id="modal-ally-title">Подруга на подхвате</h3>
+          <button id="btn-close-ally" class="btn-small">X</button>
+        </div>
+        <p id="modal-ally-quote" class="ally-quote"></p>
+        <div id="modal-ally-skills" class="ally-skills-list"></div>
+      </div>
+    </div>
+
+    <!-- ENEMY INSPECT MODAL -->
+    <div id="modal-enemy" class="modal modal-enemy hidden">
+      <div class="modal-box enemy-modal-box">
+        <div class="modal-head">
+          <span id="enemy-modal-tag" class="poster-tag story-tag">ВРАГ</span>
+          <button id="btn-close-enemy" class="btn-small">X</button>
+        </div>
+        <div class="enemy-modal-top">
+          <img id="enemy-modal-avatar" src="/game/assets/card_back.jpg" alt="" />
+          <div class="enemy-modal-meta">
+            <h3 id="enemy-modal-name">Ваня</h3>
+            <div id="enemy-modal-sub" class="muted">1/10</div>
+            <div id="enemy-modal-hp" class="enemy-modal-hp">HP: 60 / 60</div>
+          </div>
+        </div>
+        <div id="enemy-modal-trait" class="enemy-modal-trait"></div>
+        <div id="enemy-modal-intro" class="enemy-modal-intro"></div>
+        <div class="enemy-moves-title">ПРИЁМЫ ВРАГА:</div>
+        <div id="enemy-modal-moves" class="enemy-moves-list"></div>
+      </div>
+    </div>
+
+    <!-- SETTINGS MODAL -->
+    <div id="modal-settings" class="modal modal-settings hidden">
+      <div class="modal-box settings-box">
+        <div class="modal-head">
+          <h3><img src="/game/assets/icons/icon_settings.png" class="px-ico-md" alt="" /> НАСТРОЙКИ</h3>
+          <button id="btn-close-settings" class="btn-small">X</button>
+        </div>
+
+        <div class="settings-list">
+          <div class="setting-row">
+            <div class="setting-label">
+              <span><img src="/game/assets/icons/icon_sound.png" class="px-ico-sm" alt="" /> Эффекты (SFX)</span>
+              <strong id="val-sfx-vol">75%</strong>
+            </div>
+            <div class="slider-row">
+              <button id="btn-sfx-down" class="btn-small step-btn">-</button>
+              <input id="set-sfx-vol" class="range-slider" type="range" min="0" max="100" step="5" value="75" />
+              <button id="btn-sfx-up" class="btn-small step-btn">+</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-label">
+              <span><img src="/game/assets/icons/icon_music.png" class="px-ico-sm" alt="" /> Фоновая музыка</span>
+              <strong id="val-music-vol">45%</strong>
+            </div>
+            <div class="slider-row">
+              <button id="btn-music-down" class="btn-small step-btn">-</button>
+              <input id="set-music-vol" class="range-slider" type="range" min="0" max="100" step="5" value="45" />
+              <button id="btn-music-up" class="btn-small step-btn">+</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-label">
+              <span>Стиль текста</span>
+              <strong id="val-font-mode">Пиксельный</strong>
+            </div>
+            <div class="seg-group">
+              <button id="btn-font-pixel" class="seg-btn active" data-font="pixel">ПИКСЕЛЬНЫЙ</button>
+              <button id="btn-font-normal" class="seg-btn" data-font="normal">ОБЫЧНЫЙ</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-label">
+              <span>Интро при запуске</span>
+              <strong id="val-intro-mode">Включено</strong>
+            </div>
+            <div class="seg-group">
+              <button id="btn-intro-on" class="seg-btn active" data-intro="on">ВКЛЮЧЕНО</button>
+              <button id="btn-intro-off" class="seg-btn" data-intro="off">ОТКЛЮЧЕНО</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-label">
+              <span>Размер шрифта</span>
+              <strong id="val-font-scale">100%</strong>
+            </div>
+            <div class="slider-row">
+              <button id="btn-font-smaller" class="btn-small step-btn">A-</button>
+              <input id="set-font-scale" class="range-slider" type="range" min="80" max="135" step="5" value="100" />
+              <button id="btn-font-larger" class="btn-small step-btn">A+</button>
+            </div>
+            <div class="seg-group seg-4" id="font-presets">
+              <button class="seg-btn" data-scale="85">Мелкий</button>
+              <button class="seg-btn active" data-scale="100">Норм</button>
+              <button class="seg-btn" data-scale="115">Крупн.</button>
+              <button class="seg-btn" data-scale="130">Макс</button>
+            </div>
+            <div class="muted settings-hint">Масштаб текста применяется сразу.</div>
+            <div id="settings-screen-info" class="sr-only" aria-hidden="true"></div>
+          </div>
+
+          <div class="settings-preview-box">
+            <strong>Пример текста на экране</strong>
+            <div class="muted">15 урона. Шанс 25% оглушить бывшего на 1 ход.</div>
+          </div>
+        </div>
+
+        <div class="settings-actions">
+          <button id="btn-reset-settings" class="btn-small">Сброс</button>
+          <button id="btn-close-settings-done" class="btn-play">ГОТОВО</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- STORY CUTSCENE MODAL -->
+    <div id="modal-story" class="modal modal-story hidden">
+      <div class="modal-box story-box">
+        <div class="modal-head">
+          <span id="story-stage-tag" class="poster-tag story-tag">ПРОЛОГ · VHS·94</span>
+          <span id="story-progress" class="story-progress">1 / 3</span>
+        </div>
+        <h3 id="story-modal-title" class="story-modal-title">Сходка у Немировича 147</h3>
+        <div class="story-dialog-box">
+          <div class="story-portrait-frame">
+            <img id="story-speaker-avatar" src="/game/assets/chars/tanya.jpg" alt="" />
+          </div>
+          <div class="story-speech">
+            <div class="story-speaker-head">
+              <strong id="story-speaker-name">Таня</strong>
+              <small id="story-speaker-role">Бийская закалка</small>
+            </div>
+            <p id="story-dialogue-text"></p>
+          </div>
+        </div>
+        <div class="story-controls">
+          <button id="btn-story-skip" class="btn-small">Пропустить</button>
+          <button id="btn-story-next" class="btn-play story-next-btn">ДАЛЬШЕ ></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- STORY FORK / EVENT / CAMP MODAL -->
+    <div id="modal-fork" class="modal hidden">
+      <div class="modal-box">
+        <div class="modal-head">
+          <span id="fork-tag" class="poster-tag story-tag">РАЗВИЛКА</span>
+        </div>
+        <h3 id="fork-title">Куда двинуть?</h3>
+        <p id="fork-desc" class="ally-quote"></p>
+        <div id="fork-options" class="reward-options"></div>
+      </div>
+    </div>
+
+    <!-- INTERACTIVE NON-BLOCKING COACH MARKS (TUTORIAL) -->
+    <div id="tut-pointer" class="tut-pointer hidden" aria-hidden="true">
+      <span id="tut-pointer-arrow" class="tut-ptr-arrow">Ў</span>
+      <span id="tut-pointer-label">ЖМИ СЮДА</span>
+    </div>
+
+    <div id="tut-coach" class="tut-coach tut-pos-top hidden">
+      <div class="tut-coach-head">
+        <span id="tut-step-badge" class="poster-tag story-tag">ОБУЧЕНИЕ · 1/6</span>
+        <strong id="tut-title" class="tut-title">ШАГ 1/6</strong>
+        <button id="btn-tut-skip" class="btn-small tut-skip-btn">Пропуск</button>
+      </div>
+      <div id="tut-icons" class="tut-icons-bar"></div>
+      <p id="tut-body" class="tut-body"></p>
+      <div class="tut-coach-foot">
+        <span id="tut-tip" class="tut-tip-inline"></span>
+        <button id="btn-tut-next" class="btn-play tut-next-btn hidden">ДАЛЬШЕ ></button>
+      </div>
+    </div>
+
+    <!-- SCREEN 5: REWARD BETWEEN BOSSES -->
+    <section id="screen-reward" class="screen">
+      <div class="reward-panel">
+        <div id="reward-stamp" class="stamp-victory">ОПУЩЕН В <img src="/game/assets/icons/icon_poop.png" class="px-ico-lg" alt="говно" />!</div>
+        <h2 id="reward-title">Босс повержен!</h2>
+        <p id="reward-summary" class="muted"></p>
+        <h3>Выбери подгон перед следующим:</h3>
+        <div id="reward-options" class="reward-options"></div>
+      </div>
+    </section>
+
+    <!-- SCREEN 6: GAME OVER / FINAL VICTORY -->
+    <section id="screen-end" class="screen">
+      <div class="end-panel">
+        <div id="end-badge" class="stamp-victory">ИТОГ ЗАБЕГА</div>
+        <h2 id="end-title">Победа!</h2>
+        <p id="end-desc"></p>
+        <div id="end-stats-grid" class="stats-grid"></div>
+        <div id="guest-link-banner" class="guest-link-banner hidden">
+          <div class="guest-link-text">
+            <strong>ПРОГРЕСС ЖИВЁТ ТОЛЬКО В ЭТОЙ ВКЛАДКЕ</strong>
+            <span>Привязать Telegram, чтобы сохранить прогресс.</span>
+          </div>
+          <a id="btn-guest-link-tg" class="guest-link-cta" href="https://t.me/Ga4iGnida_bot?start=game">ПРИВЯЗАТЬ</a>
+          <button id="btn-guest-link-close" class="guest-link-close" type="button" aria-label="Скрыть">×</button>
+        </div>
+        <div class="end-actions">
+          <button id="btn-share-score" class="btn-primary"><span class="btn-ico"><img src="/game/assets/icons/icon_next.png" class="px-ico-md" alt="" /></span><span>ПОДЕЛИТЬСЯ В ЧАТ</span></button>
+          <button id="btn-play-again" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_sword.png" class="px-ico-md" alt="" /></span><span>СЫГРАТЬ ЕЩЁ РАЗ</span></button>
+          <button id="btn-end-to-top" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span>ТАБЛИЦА РЕЙТИНГА</span></button>
+        </div>
+      </div>
+    </section>
+    <!-- SCREEN 7: PROFILE & POE SKILL TREE -->
+    <section id="screen-profile" class="screen">
+      <div class="screen-header">
+        <button class="btn-small" data-goto="menu">< Назад</button>
+        <h2>Профиль и дерево</h2>
+      </div>
+      <div id="profile-hero-header" class="profile-hero-header"></div>
+      <div id="profile-tabs" class="db-filters">
+        <button class="db-filter-btn active" data-ptab="stats">Статистика</button>
+        <button class="db-filter-btn" data-ptab="tree">Дерево</button>
+        <button class="db-filter-btn" data-ptab="asc">Восхождение</button>
+        <button class="db-filter-btn" data-ptab="wardrobe">Гардероб</button>
+      </div>
+      <div id="profile-tab-body" class="profile-tab-body"></div>
+    </section>
+
+    <!-- SCREEN 8: SHOP, DAILY SHOWCASE & GENSHIN CASES -->
+    <section id="screen-shop" class="screen">
+      <div class="screen-header">
+        <button class="btn-small" data-goto="menu">< Назад</button>
+        <h2>Магазин и кейсы</h2>
+        <span id="shop-tugriki-pill" class="meta-chip meta-chip-tug">0 Тугр.</span>
+      </div>
+      <div id="shop-tabs" class="db-filters">
+        <button class="db-filter-btn active" data-stab="daily">Ежедневная витрина</button>
+        <button class="db-filter-btn" data-stab="cases">Кейсы</button>
+        <button class="db-filter-btn" data-stab="heroes">Герои</button>
+      </div>
+      <div id="shop-tab-body" class="shop-tab-body"></div>
+    </section>
+
+    <!-- SCREEN 9: ACHIEVEMENTS -->
+    <section id="screen-achievements" class="screen">
+      <div class="screen-header">
+        <button class="btn-small" data-goto="menu">< Назад</button>
+        <h2>Достижения</h2>
+      </div>
+      <div id="ach-tabs" class="db-filters">
+        <button class="db-filter-btn active" data-atab="all">Все</button>
+        <button class="db-filter-btn" data-atab="combat">Боевые</button>
+        <button class="db-filter-btn" data-atab="story">Сюжет</button>
+        <button class="db-filter-btn" data-atab="collection">Коллекция</button>
+        <button class="db-filter-btn" data-atab="events">Ивенты</button>
+      </div>
+      <div id="ach-list" class="ach-list"></div>
+    </section>
+  </div>
+
+  <!-- TastyDrop-style Case Opening Modal -->
+  <div id="case-open-modal" class="modal hidden">
+    <div class="modal-box case-open-box">
+      <div id="case-open-tag" class="poster-tag">ОТКРЫТИЕ КЕЙСА</div>
+      <div id="case-comet-stage" class="case-comet-stage">
+        <div id="case-comet-beam" class="case-comet-beam"></div>
+        <div id="case-comet-star" class="case-comet-star"></div>
+      </div>
+      <div id="case-roulette-stage" class="case-roulette-wrap hidden">
+        <div class="case-roulette-pointer"></div>
+        <div id="case-roulette-track" class="case-roulette-track"></div>
+      </div>
+      <div id="case-cards-stage" class="case-cards-stage hidden"></div>
+      <div class="case-open-actions">
+        <button id="btn-case-reveal-all" class="btn-secondary hidden">ОТКРЫТЬ ВСЕ</button>
+        <button id="btn-case-close" class="btn-primary hidden">ЗАБРАТЬ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auth / Guest Mode Modal (URL access without token) -->
+  <div id="modal-auth-guest" class="modal hidden">
+    <div class="modal-box" style="max-width:360px;">
+      <div class="poster-tag">ВХОД В ИГРУ</div>
+      <h3>ВЫБЕРИ РЕЖИМ ВХОДА</h3>
+      <p class="muted">Ты открыл игру по прямой ссылке без авторизации. Войди через Telegram, чтобы сохранять прогресс в профиле, или играй как гость локально. Жми «Войти через Telegram» — откроется бот, там жми кнопку «Играть».</p>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
+        <a id="btn-auth-tg-link" class="btn-primary" href="https://t.me/Ga4iGnida_bot?start=game" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;">ВОЙТИ ЧЕРЕЗ TELEGRAM</a>
+        <button id="btn-auth-guest-play" class="btn-secondary" type="button">ИГРАТЬ КАК ГОСТЬ (ЛОКАЛЬНО)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Public Player Profile Modal (Leaderboard inspect) -->
+  <div id="modal-player-profile" class="modal hidden">
+    <div class="modal-box player-prof-modal-box">
+      <div class="modal-head-row">
+        <div class="poster-tag">ПРОФИЛЬ ИГРОКА</div>
+        <button id="btn-close-player-prof" class="btn-small" type="button">X</button>
+      </div>
+      <div id="player-prof-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Patch Notes / Update Modal -->
+  <div id="modal-patch-notes" class="modal hidden">
+    <div class="modal-box patch-notes-box">
+      <div class="poster-tag">ОБНОВЛЕНИЕ ИГРЫ</div>
+      <h3>ЧТО НОВОГО</h3>
+      <div id="patch-notes-body" class="patch-notes-body"></div>
+      <div class="patch-notes-actions">
+        <button id="btn-patch-enable-dm" class="btn-secondary hidden">ВКЛЮЧИТЬ УВЕДОМЛЕНИЯ В ЛС</button>
+        <button id="btn-patch-close" class="btn-primary">ПОНЯТНО, В БОЙ!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Raid Victory Top-3 Celebration Modal (0% Vlad HP) -->
+  <div id="modal-raid-victory" class="modal modal-raid-victory hidden">
+    <div id="crown-burst-layer" class="crown-burst-layer" aria-hidden="true"></div>
+    <div class="modal-box raid-victory-box">
+      <div class="poster-tag">ИВЕНТ ПРОЙДЕН · БОСС ПОВЕРЖЕН</div>
+      <div class="raid-victory-hero-wrap">
+        <img src="/game/assets/icons/icon_crown.png" class="raid-victory-crown-hero" alt="Корона" />
+      </div>
+      <h2>РЕЙД-БОСС ОПУЩЕН!</h2>
+      <p class="muted">Общий рейд-босс повержен! Топ-3 героев по урону за рейд:</p>
+      <div id="raid-victory-top3" class="raid-victory-top3"></div>
+      <button id="btn-close-raid-victory" class="btn-primary raid-victory-close-btn">НАЗАД В МЕНЮ</button>
+    </div>
+  </div>
+
+  <div id="modal-tut-hub" class="modal hidden">
+    <div class="modal-box tut-hub-modal-box">
+      <div class="modal-head">
+        <h3 id="tut-hub-modal-title">ОБУЧЕНИЕ</h3>
+        <button id="btn-close-tut-hub" class="btn-small" type="button" aria-label="Закрыть">X</button>
+      </div>
+      <div id="tut-hub-modal-body" class="tut-hub-modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/game/sfx.js?v=20261128_18"></script>
+  <script src="/game/js/state_vfx.js?v=20261129_47"></script>
+  <script src="/game/js/story_dossier.js?v=20261129_47"></script>
+  <script src="/game/js/deck.js?v=20261129_47"></script>
+  <script src="/game/js/raid.js?v=20261129_32"></script>
+  <script src="/game/js/battle.js?v=20261129_47"></script>
+  <script src="/game/js/live_update.js?v=20261128_32"></script>
+  <script src="/game/js/events_hub.js?v=20261128_24"></script>
+  <script src="/game/js/profile_tree.js?v=20261128_21"></script>
+  <script src="/game/js/shop_cases.js?v=20261129_47"></script>
+  <script src="/game/js/tutorial_hub.js?v=20261129_47"></script>
+  <script src="/game/js/boot.js?v=20261129_47"></script>
+</body>
+</html>
