@@ -30,9 +30,9 @@ npm run typecheck
 ## Деплой
 
 ```powershell
-wrangler secret put BOT_TOKEN
-wrangler secret put ADMIN_ID
-wrangler secret put ADMIN_USERNAME
+.\node_modules\.bin\wrangler secret put BOT_TOKEN
+.\node_modules\.bin\wrangler secret put ADMIN_ID
+.\node_modules\.bin\wrangler secret put ADMIN_USERNAME
 npm run deploy
 ```
 
