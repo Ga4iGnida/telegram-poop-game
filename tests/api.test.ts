@@ -1,4 +1,4 @@
-﻿import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import worker from "../src/index";
 import { createTestEnv, queryTestDb, type TestEnv } from "./helpers/d1";
 import { signGameToken } from "../src/lib/token";
@@ -14,6 +14,10 @@ async function call(env: TestEnv, path: string, init?: RequestInit): Promise<Res
 
 async function token(env: TestEnv, uid = 42, un = "user", fn = "User") {
   return signGameToken({ uid, un, fn }, env.BOT_TOKEN);
+}
+
+function authed(env: TestEnv, path: string, tok: string, init: RequestInit = {}): Promise<Response> {
+  return call(env, path, { ...init, headers: { ...(init.headers || {}), authorization: `Bearer ${tok}` } });
 }
 
 async function post(env: TestEnv, path: string, body: unknown, tok?: string) {
@@ -66,7 +70,7 @@ describe("http api", () => {
 
   it("serves an authorized config with meta and participant", async () => {
     const tok = await token(env);
-    const r = await call(env, `/api/game/config?token=${encodeURIComponent(tok)}`);
+    const r = await authed(env, "/api/game/config", tok);
     const data = await r.json() as any;
     expect(data.player.authorized).toBe(true);
     expect(data.player.user_id).toBe(42);
@@ -74,6 +78,14 @@ describe("http api", () => {
     expect(data.meta.cards.chair_pgvgv).toBeGreaterThanOrEqual(1);
     expect(data.raid_participant.user_id).toBe(42);
     expect(r.headers.get("cache-control")).toContain("private");
+  });
+
+  it("rejects tokens in query strings", async () => {
+    const tok = await token(env);
+    const query = await call(env, `/api/game/meta/state?token=${encodeURIComponent(tok)}`);
+    expect(query.status).toBe(403);
+    const header = await authed(env, "/api/game/meta/state", tok);
+    expect(header.status).toBe(200);
   });
 
   it("serves leaderboards", async () => {
@@ -94,7 +106,7 @@ describe("http api", () => {
     expect(data.stats.best_score).toBe(500);
     expect(data.stats.wins_count).toBe(0);
     expect(data.meta_rewards).toBeTruthy();
-    const meta = await (await call(env, `/api/game/meta/state?token=${encodeURIComponent(tok)}`)).json() as any;
+    const meta = await (await authed(env, "/api/game/meta/state", tok)).json() as any;
     expect(meta.profile.xp).toBeGreaterThan(0);
     expect(meta.profile.tugriki).toBeGreaterThan(0);
     expect(meta.profile.stats.story_wins || 0).toBe(0);
@@ -115,7 +127,7 @@ describe("http api", () => {
     expect(progress.stats.total_runs).toBe(1);
     expect(progress.stats.wins_count).toBe(0);
     expect(progress.stats.total_damage).toBe(400);
-    const allyMeta = await (await call(env, `/api/game/meta/state?token=${encodeURIComponent(tok)}`)).json() as any;
+    const allyMeta = await (await authed(env, "/api/game/meta/state", tok)).json() as any;
     expect(allyMeta.allies.liza.xp).toBe(5);
 
     const finish = await (await post(env, "/api/game/score", {
@@ -125,7 +137,7 @@ describe("http api", () => {
     expect(finish.stats.wins_count).toBe(0);
     expect(finish.stats.total_runs).toBe(1);
     expect(finish.stats.total_damage).toBe(900);
-    const meta = await (await call(env, `/api/game/meta/state?token=${encodeURIComponent(tok)}`)).json() as any;
+    const meta = await (await authed(env, "/api/game/meta/state", tok)).json() as any;
     expect(meta.profile.stats.score_run_damage).toBe(900);
     expect(meta.profile.stats.story_wins || 0).toBe(0);
     expect(meta.profile.xp).toBeGreaterThan(0);
@@ -149,7 +161,7 @@ describe("http api", () => {
     const tok = await token(env);
     const save = await post(env, "/api/game/save", { token: tok, save: { stage: 2, hp: 30 } });
     expect((await save.json() as any).ok).toBe(true);
-    const cfg = await (await call(env, `/api/game/config?token=${encodeURIComponent(tok)}`)).json() as any;
+    const cfg = await (await authed(env, "/api/game/config", tok)).json() as any;
     expect(cfg.saved_run.stage).toBe(2);
     const clear = await post(env, "/api/game/save", { token: tok, clear: true });
     expect((await clear.json() as any).cleared).toBe(true);
@@ -161,7 +173,7 @@ describe("http api", () => {
 
   it("serves meta state and daily shop", async () => {
     const tok = await token(env);
-    const meta = await (await call(env, `/api/game/meta/state?token=${encodeURIComponent(tok)}`)).json() as any;
+    const meta = await (await authed(env, "/api/game/meta/state", tok)).json() as any;
     expect(meta.ok).toBe(true);
     expect(meta.profile.user_id).toBe(42);
     expect(meta.daily_shop.slots.length).toBeGreaterThan(0);
@@ -174,7 +186,7 @@ describe("http api", () => {
   it("serves raid state and syncs damage", async () => {
     const tok = await token(env);
     unlockAct1(env);
-    const state = await (await call(env, `/api/game/raid/state?token=${encodeURIComponent(tok)}`)).json() as any;
+    const state = await (await authed(env, "/api/game/raid/state", tok)).json() as any;
     expect(state.raid.event_id).toBe("sonya_syphilis");
     expect(state.participant.user_id).toBe(42);
     const sync = await post(env, "/api/game/raid/sync", {
@@ -201,7 +213,7 @@ describe("http api", () => {
     const e = createTestEnv();
     const tok = await token(e);
     const beforeConfig = e.__queries();
-    const cfg = await call(e, `/api/game/config?token=${encodeURIComponent(tok)}`);
+    const cfg = await authed(e, "/api/game/config", tok);
     expect(cfg.status).toBe(200);
     const configQueries = e.__queries() - beforeConfig;
     expect(configQueries, `config used ${configQueries} queries`).toBeLessThan(50);
@@ -263,7 +275,7 @@ describe("http api", () => {
     })).json() as any;
     expect(endless.stats.best_score).toBeLessThanOrEqual(5000);
     expect(endless.meta_rewards.xp).toBeLessThan(1000);
-    const meta = await (await call(e, `/api/game/meta/state?token=${encodeURIComponent(tok)}`)).json() as any;
+    const meta = await (await authed(e, "/api/game/meta/state", tok)).json() as any;
     expect(meta.profile.stats.max_endless_wave).toBe(1);
   });
 
@@ -294,7 +306,7 @@ describe("http api", () => {
     expect(skipped.stats.wins_count).toBe(0);
     expect(skipped.stats.max_stage || 0).toBe(0);
     expect(skipped.meta_rewards).toBeFalsy();
-    const meta = await (await call(e, `/api/game/meta/state?token=${encodeURIComponent(tok)}`)).json() as any;
+    const meta = await (await authed(e, "/api/game/meta/state", tok)).json() as any;
     expect(meta.profile.stats.story_wins || 0).toBe(0);
 
     const first = await (await score({ score: 100, stage: 1, won: false, damage: 100, run_id: "gate-1" })).json() as any;
@@ -309,25 +321,25 @@ describe("http api", () => {
   it("does not pay win rewards for a replayed or already-won run", async () => {
     const e = createTestEnv();
     const tok = await token(e, 71);
-    const metaUrl = `/api/game/meta/state?token=${encodeURIComponent(tok)}`;
+    const metaUrl = "/api/game/meta/state";
     const score = (body: Record<string, unknown>) => post(e, "/api/game/score", { token: tok, mode: "story", turns: 10, ...body });
 
     // Stage 1 "wins" are battle results: the first pays the stage reward, later ones repeat.
     await score({ score: 100, stage: 1, won: true, damage: 300, run_id: "win-a" });
     await score({ score: 100, stage: 1, won: true, damage: 300, run_id: "win-b" });
-    const before = await (await call(e, metaUrl)).json() as any;
+    const before = await (await authed(e, metaUrl, tok)).json() as any;
     expect(before.profile.stats.story_wins || 0).toBe(0);
 
     // A then B then A again must not pay the win a second time.
     const replay = await (await score({ score: 100, stage: 1, won: true, damage: 300, run_id: "win-a" })).json() as any;
     expect(replay.stats.wins_count).toBe(0);
-    const afterReplay = await (await call(e, metaUrl)).json() as any;
+    const afterReplay = await (await authed(e, metaUrl, tok)).json() as any;
     expect(afterReplay.profile.stats.story_wins || 0).toBe(0);
     expect(afterReplay.profile.tugriki).toBe(before.profile.tugriki);
 
     // Extra damage on an already-paid run pays at most a small repeat reward.
     await (await score({ score: 100, stage: 1, won: true, damage: 301, run_id: "win-b" })).json();
-    const afterBump = await (await call(e, metaUrl)).json() as any;
+    const afterBump = await (await authed(e, metaUrl, tok)).json() as any;
     expect(afterBump.profile.stats.story_wins || 0).toBe(0);
     expect(afterBump.profile.tugriki - before.profile.tugriki).toBeLessThanOrEqual(10);
   });
@@ -346,7 +358,7 @@ describe("http api", () => {
     expect(second.meta_rewards.gained_tugriki).toBeLessThan(first.meta_rewards.gained_tugriki / 3);
     expect(third.meta_rewards.gained_tugriki).toBeLessThanOrEqual(second.meta_rewards.gained_tugriki);
 
-    const meta = await (await call(e, `/api/game/meta/state?token=${encodeURIComponent(tok)}`)).json() as any;
+    const meta = await (await authed(e, "/api/game/meta/state", tok)).json() as any;
     expect(meta.profile.stats.story_wins || 0).toBe(0);
     expect(meta.profile.tugriki).toBeLessThan(100);
     expect(third.stats.max_stage).toBe(1);
@@ -361,7 +373,7 @@ describe("http api", () => {
     })).json() as any;
     expect(res.stats.best_score).toBe(0);
     expect(res.meta_rewards?.gained_tugriki ?? 0).toBe(0);
-    const meta = await (await call(e, `/api/game/meta/state?token=${encodeURIComponent(tok)}`)).json() as any;
+    const meta = await (await authed(e, "/api/game/meta/state", tok)).json() as any;
     expect(meta.profile.stats.story_wins ?? 0).toBe(0);
     expect(meta.profile.stats.act2_cleared).toBeUndefined();
   });

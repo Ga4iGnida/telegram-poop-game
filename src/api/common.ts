@@ -20,12 +20,13 @@ export interface MaintenanceState {
   overrides: Record<string, any>;
 }
 
-export function extractToken(req: Request, url: URL, bodyToken?: unknown): string {
+export function extractToken(req: Request, _url: URL, bodyToken?: unknown): string {
   const fromBody = typeof bodyToken === "string" ? bodyToken.trim() : "";
   if (fromBody) return fromBody;
   const header = req.headers.get("authorization") || "";
   if (header.toLowerCase().startsWith("bearer ")) return header.slice(7).trim();
-  return (url.searchParams.get("token") || "").trim();
+  // Tokens in query strings leak into access logs and Referer headers.
+  return "";
 }
 
 export async function gameUser(env: Env, token: string): Promise<GameUser | null> {
