@@ -6683,3 +6683,44 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
 .screen {
   padding-bottom: calc(10px + max(0px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)));
 }
+
+/* --- 17. Бой: превью и рука на коротких экранах ---------------------------- */
+/* Превью карты не сжимает руку: в потоке оно оставляло под карты 14px на 390×700
+   и 73px на 390×844. Теперь висит над футером, рука сохраняет свою высоту.
+   Позиционируется от #app (position: relative), чтобы не ловить overflow
+   #screen-battle и не менять containing block у .vfx-overlay. */
+#screen-battle > .card-preview {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: calc(54px + max(0px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)));
+  z-index: 12;
+  max-height: min(45vh, calc(100% - 12px));
+  overflow-y: auto;
+}
+
+/* Короткий экран: компактные карты, чтобы четыре штуки влезали между героем и
+   футером. Полное описание остаётся по тапу (превью выше). */
+@media (max-height: 780px) {
+  #screen-battle .hand-cards { padding: 2px 2px; }
+  #screen-battle .hand-cards .play-card { padding: 2px; border-width: 2px; min-height: 0; }
+  #screen-battle .hand-cards .card-top { font-size: 10px; margin-bottom: 2px; }
+  #screen-battle .hand-cards .card-cost { height: 16px; min-width: 16px; font-size: 10px; padding: 0 2px; }
+  #screen-battle .hand-cards .card-art { height: 20px; min-height: 0; margin-bottom: 2px; border-width: 1px; }
+  #screen-battle .hand-cards .card-name {
+    font-size: 11px;
+    line-height: 1.05;
+    margin-bottom: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #screen-battle .hand-cards .card-short { display: none; }
+}
+
+/* Нижний inset (домашний индикатор) забирает у руки те же ~34px. Отдаём их
+   декоративной части арта самых высоких карт, чтобы текст не резался. */
+#screen-battle .play-card.cost-2 .card-art {
+  min-height: 0;
+  max-height: calc(38px + max(0px, 24px - max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px))));
+}
