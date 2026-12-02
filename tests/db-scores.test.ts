@@ -288,6 +288,31 @@ describe("admin maintenance", () => {
     expect(await adminDeleteGamePlayer(env, 1)).toBe(false);
   });
 
+  it("drops run receipts on reset so a wiped run can be replayed", async () => {
+    const env = createTestEnv();
+    const run = story(1, { runId: "reset-run", won: true, score: 500, damage: 500 });
+    await submitGameRun(env, run);
+    expect(await adminResetSinglePlayerKeepName(env, 1)).toMatchObject({ total_runs: 0, wins_count: 0 });
+    expect(Number(queryTestDb<{ n: number }>(env, "SELECT COUNT(*) AS n FROM game_run_receipts WHERE user_id = 1")[0].n)).toBe(0);
+
+    const replay = await submitGameRun(env, run);
+    expect(replay.total_runs).toBe(1);
+    expect(replay.wins_count).toBe(1);
+  });
+
+  it("deletes receipts and player progress with the player", async () => {
+    const env = createTestEnv();
+    await submitGameRun(env, story(1, { runId: "del-run" }));
+    exec(env, "INSERT INTO player_meta (user_id) VALUES (1)");
+    exec(env, "INSERT INTO player_cards (user_id, card_id) VALUES (1, 'card')");
+    exec(env, "INSERT INTO raid_solo_runs (user_id, event_id) VALUES (1, 'x')");
+
+    expect(await adminDeleteGamePlayer(env, 1)).toBe(true);
+    for (const tbl of ["game_run_receipts", "player_meta", "player_cards", "raid_solo_runs"]) {
+      expect(Number(queryTestDb<{ n: number }>(env, `SELECT COUNT(*) AS n FROM ${tbl}`)[0].n), tbl).toBe(0);
+    }
+  });
+
   it("resets all scores but keeps names", async () => {
     const env = createTestEnv();
     await submitGameRun(env, story(1, { username: "one", score: 500, won: true }));
@@ -306,7 +331,7 @@ describe("admin maintenance", () => {
 
   it("wipes player meta progress but leaves raid tables alone", async () => {
     const env = createTestEnv();
-    await submitGameRun(env, story(1, { username: "one" }));
+    await submitGameRun(env, story(1, { username: "one", runId: "wipe-run" }));
     exec(env, "INSERT INTO player_meta (user_id) VALUES (1)");
     exec(env, "INSERT INTO player_cards (user_id, card_id) VALUES (1, 'card')");
     exec(env, "INSERT INTO player_decks (user_id) VALUES (1)");
@@ -325,6 +350,7 @@ describe("admin maintenance", () => {
       "player_daily_shop",
       "player_decks",
       "game_saves",
+      "game_run_receipts",
     ]) {
       const row = queryTestDb<{ n: number }>(env, `SELECT COUNT(*) AS n FROM ${tbl}`)[0];
       expect(Number(row.n), tbl).toBe(0);

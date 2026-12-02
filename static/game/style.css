@@ -84,10 +84,13 @@ html, body {
 }
 
 body {
-  background-image: linear-gradient(rgba(10, 12, 11, 0.56), rgba(10, 12, 11, 0.85)), url('/game/assets/bg_panelka.jpg');
+  background-image: linear-gradient(rgba(10, 12, 11, 0.56), rgba(10, 12, 11, 0.85)), url('/game/assets/bg_menu.webp'), url('/game/assets/bg_panelka.jpg');
   background-size: cover;
   background-position: center;
-  image-rendering: pixelated;
+  image-rendering: auto;
+}
+body[data-biome="act1"] {
+  background-image: linear-gradient(rgba(12, 10, 8, 0.52), rgba(10, 9, 7, 0.84)), url('/game/assets/bg_act1_day.webp'), url('/game/assets/bg_panelka.jpg');
 }
 
 /* 1 fps lamp flicker via composited opacity (был full-page filter: brightness — repaint всего экрана) */
@@ -6128,6 +6131,12 @@ body[data-biome="act2"] { background-image: linear-gradient(rgba(8, 12, 24, 0.56
 body[data-biome="endless"] { background-image: linear-gradient(rgba(18, 6, 28, 0.54), rgba(10, 4, 18, 0.86)), url('/game/assets/bg_endless_vhs.webp'); }
 body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54), rgba(14, 4, 6, 0.88)), url('/game/assets/bg_raid_arena.webp'); }
 
+/* Case opening glow by highest rarity (shop_cases.js sets rarity-glow-*) */
+#case-open-modal.rarity-glow-common { border-color: #565b6b; box-shadow: 0 0 0 1px #565b6b, 0 0 24px rgba(86, 91, 107, 0.45); }
+#case-open-modal.rarity-glow-rare { border-color: #4da3ff; box-shadow: 0 0 0 1px #4da3ff, 0 0 32px rgba(77, 163, 255, 0.5); }
+#case-open-modal.rarity-glow-epic { border-color: #b967ff; box-shadow: 0 0 0 1px #b967ff, 0 0 42px rgba(185, 103, 255, 0.55); }
+#case-open-modal.rarity-glow-legendary { border-color: #ffd24d; box-shadow: 0 0 0 1px #ffd24d, 0 0 54px rgba(255, 210, 77, 0.65); }
+
 .stage-progress-bar { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 3px 6px; margin-bottom: 4px; background: rgba(12, 13, 12, 0.72); border: 1px solid #2e302b; font-size: calc(10px * var(--fs)); }
 .stage-step { color: #7e8177; padding: 1px 4px; }
 .stage-step.is-done { color: #84d97b; text-decoration: line-through; }
@@ -6150,3 +6159,388 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
 .vfx-card-trail.trail-def { background: radial-gradient(circle, rgba(90, 169, 255, 0.45) 0%, transparent 70%); }
 .vfx-card-trail.trail-toxic { background: radial-gradient(circle, rgba(164, 255, 84, 0.42) 0%, transparent 70%); }
 @keyframes vfx-trail-slash { 0% { opacity: 0.95; transform: scale(0.85); } 100% { opacity: 0; transform: scale(1.15); } }
+
+/* ============================================================================
+   02.12.2026 · UI/UX PASS (mobile 390×844)
+   Только оверрайды: типографика 10/12/14/18, читаемость меты, рука-«тёмные карты»,
+   туториал-шит, safe-area, VHS-жизнь. Ниже — последний слой, выше по файлу не трогаем.
+   ============================================================================ */
+
+/* --- 0. Токены ------------------------------------------------------------- */
+:root {
+  --panel-bg: rgba(16, 20, 18, 0.96);
+  --t-meta: calc(10px * var(--fs));
+  --t-body: calc(12px * var(--fs));
+  --t-sub: calc(14px * var(--fs));
+  --t-head: calc(18px * var(--fs));
+  --rar-common: #565b6b;
+  --rar-rare: #4da3ff;
+  --rar-epic: #b967ff;
+  --rar-legendary: #ffd24d;
+}
+
+/* --- 1. Типографика: пиксельная мета не ниже 10px, целые px ---------------- */
+.poster-tag, .badge-90s, .rating-chip, .stage-badge, .rating-badge,
+.block-pill, .ally-meta, .team-guard-badge, .combat-stat-pill,
+.intent-lethal-badge, .story-progress, .story-subhead, .enemy-moves-title,
+.settings-group-head, .tut-hub-kicker, .tut-hub-progress-label,
+.tut-hub-card-tag, .tut-hub-card-foot, .tut-hub-tab, .slot-plate,
+.slot-reaction, .ultc-tag, .stage-sep, .case-roulette-item span,
+.toast-plate, .steam-ach-kicker, .fork-img-cap, .item-tag, .summon-stats,
+.live-raider-meta strong, .tut-pointer, .tut-skip-btn, .tut-hub-hero-stamp,
+.tut-hub-detail-section h4, .tut-hub-synergy-name, .tut-hub-synergy-bonus,
+.loadout-unit-meta span, .ult-tag, .ally-ult-tag, .reward-upgrade-tag,
+.card-lvl-pill, .inspect-badge, .bonus-section-title, .ult-btn {
+  font-size: var(--t-meta);
+}
+.tut-ico-chip, .dossier-creep-btn, .db-preset-input { font-size: calc(12px * var(--fs)); }
+.seg-btn, .seg-5 .seg-btn { font-size: calc(10px * var(--fs)); }
+
+.menu-poster .subtitle { font-size: calc(11px * var(--fs)); }
+.btn-secondary { font-size: calc(11px * var(--fs)); }
+.btn-small { font-size: calc(11px * var(--fs)); }
+.btn-play { font-size: calc(11px * var(--fs)); }
+.btn-end-turn { font-size: calc(11px * var(--fs)); padding: 9px 10px; }
+.tut-next-btn { font-size: calc(11px * var(--fs)); }
+.tut-title { font-size: var(--t-body); }
+.tut-body { font-size: calc(14px * var(--fs)); }
+.tut-tip-inline { font-size: calc(13px * var(--fs)); }
+.hp-text { font-size: calc(11px * var(--fs)); }
+.enemy-modal-hp { font-size: var(--t-body); }
+.card-short { font-size: calc(12px * var(--fs)); line-height: 1.2; }
+.db-card-desc { font-size: calc(12px * var(--fs)); }
+.db-card-title { font-size: var(--t-sub); line-height: 1.25; text-align: left; }
+.db-card-title span.muted { white-space: nowrap; }
+.dossier-meta strong { font-size: var(--t-sub); line-height: 1.3; }
+.dossier-meta { min-width: 0; overflow-wrap: anywhere; }
+.story-chapter-head strong { font-size: calc(12px * var(--fs)); line-height: 1.35; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-header h2 { font-size: var(--t-sub); line-height: 1.3; flex: 1; min-width: 0; }
+.panel-header .btn-small { flex-shrink: 0; white-space: nowrap; }
+.modal-head h3, .story-modal-title { font-size: var(--t-sub); }
+.reward-panel h2, .end-panel h2 { font-size: var(--t-head); }
+.tut-hub-card-title { font-size: calc(12px * var(--fs)); }
+.db-summary-bar { font-size: calc(11px * var(--fs)); flex-wrap: wrap; gap: 6px 10px; }
+.db-summary-bar span { white-space: nowrap; }
+.shop-top-row { font-size: calc(12px * var(--fs)); }
+
+/* --- 2. Раскладка: стат-боксы, дб-саммари, лидерборд, события -------------- */
+.stat-box {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 12px;
+  min-width: 0;
+  background: #181c1a;
+  border: 2px solid #3c433c;
+  padding: 8px;
+  font-size: calc(13px * var(--fs));
+  line-height: 1.2;
+}
+.stat-box span { min-width: 0; overflow-wrap: anywhere; color: #cfc9b8; }
+.stat-box strong { font-family: var(--font-pixel); font-size: calc(14px * var(--fs)); color: var(--nicotine); margin-left: auto; white-space: nowrap; }
+
+.dossier-item { align-items: flex-start; }
+.dossier-item > img { flex-shrink: 0; max-width: 34%; }
+
+.lb-item { align-items: flex-start; gap: 10px; font-variant-numeric: tabular-nums; }
+.lb-item > div { min-width: 0; }
+.lb-item > div:first-child { flex: 1 1 auto; }
+.lb-item > div:last-child { flex: 0 0 auto; text-align: right; }
+.lb-item strong { font-variant-numeric: tabular-nums; line-height: 1.3; }
+.lb-item .lb-rank-pill { font-size: calc(10px * var(--fs)); vertical-align: baseline; }
+.lb-item .muted { font-size: calc(13px * var(--fs)); line-height: 1.3; margin-top: 2px; }
+.lb-item .crown-ico { margin-left: 2px; vertical-align: -2px; }
+
+.dossier-creep-btn { min-height: 40px; padding: 4px 8px; }
+
+/* --- 3. Рука: тёмные карты, тип — только рамка и полоска 3px --------------- */
+.hand-cards {
+  gap: 6px;
+  padding: 8px 2px 6px;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 2px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.hand-cards::-webkit-scrollbar { display: none; }
+
+/* 4 карты всегда влезают в 390: (390 − паддинги 38) / 4 = 88; 5+ — скролл+снап.
+   shortcut: карта не растёт вместе с --fs, иначе 4-я снова обрезается. */
+.play-card,
+.play-card.cost-0,
+.play-card.cost-1,
+.play-card.cost-2 {
+  width: clamp(78px, calc((min(100vw, 480px) - 38px) / 4), 112px);
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+.play-card,
+.play-card.type-attack,
+.play-card.type-defense,
+.play-card.type-toxic,
+.play-card.type-control,
+.play-card.type-tactic,
+.play-card.type-support,
+.play-card.type-summon,
+.play-card.lvl-2,
+.play-card.lvl-3,
+.play-card.is-legendary {
+  background: linear-gradient(180deg, #241d18 0%, #151110 100%);
+  color: var(--paper);
+}
+
+.play-card::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 3px;
+  background: var(--card-type-accent, var(--rar-common));
+  pointer-events: none;
+  z-index: 3;
+}
+.play-card.type-attack { --card-type-accent: #e05d38; }
+.play-card.type-defense, .play-card.type-guard { --card-type-accent: #7cc9ff; }
+.play-card.type-toxic, .play-card.type-debuff { --card-type-accent: #8ce856; }
+.play-card.type-control { --card-type-accent: #b967ff; }
+.play-card.type-tactic, .play-card.type-skill { --card-type-accent: #ffd24d; }
+.play-card.type-support, .play-card.type-heal { --card-type-accent: #6ae08c; }
+.play-card.type-summon { --card-type-accent: #ffb347; }
+
+.play-card .card-name { color: var(--paper); font-size: calc(13px * var(--fs)); }
+.play-card .card-short { color: #cfc3aa; }
+.play-card .card-art { border-color: #3a322a; background: #0d0b09; }
+.play-card .card-top { color: var(--paper); }
+/* Выбранная карта должна читаться и поверх rarity-подсветки (иначе только сдвиг на 10px) */
+.play-card.selected {
+  border-color: var(--nicotine);
+  box-shadow: 4px 4px 0 #000, 0 0 0 2px var(--nicotine), 0 0 14px rgba(255, 210, 77, 0.45);
+}
+
+/* --- 4. Туториал: нижний лист + затемнение (скрим 100vmax) ------------------ */
+/* shortcut: лист остаётся pos-aware — шаги «нажми карту/конец хода» иначе накрыты. */
+.tut-coach {
+  left: 0;
+  right: 0;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  transform: none;
+  z-index: 85;
+  border-left: 0;
+  border-right: 0;
+  background: rgba(16, 20, 18, 0.98);
+  padding: 10px 14px calc(10px + max(2px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)));
+  animation: tut-sheet-in 0.3s steps(3);
+}
+.tut-coach.tut-pos-bottom {
+  top: auto;
+  bottom: 0;
+  border-bottom: 0;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.55), 0 -3px 0 #000;
+}
+.tut-coach.tut-pos-top {
+  top: 0;
+  bottom: auto;
+  border-top: 0;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.55), 0 3px 0 #000;
+}
+@keyframes tut-sheet-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+.tut-coach-head .poster-tag { margin-bottom: 0; }
+.tut-title { min-width: 0; }
+
+/* --- 5. Панели: плотнее фон, мягкий блюр, скролл-аффорданс ------------------ */
+@supports ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
+  .hero-card-panel, .boss-zone, .hero-stats-box, .modal-box, .story-chapter-card,
+  .daily-quests-box, .db-loadout-box, .case-banner-card, .tut-coach {
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+  }
+}
+
+.screen, .scroll-list, #events-hub-body {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #5a6357 rgba(0, 0, 0, 0.25);
+}
+.screen { overflow-x: hidden; }
+.screen::-webkit-scrollbar, .scroll-list::-webkit-scrollbar { width: 6px; height: 6px; }
+.screen::-webkit-scrollbar-thumb, .scroll-list::-webkit-scrollbar-thumb { background: #5a6357; border: 1px solid #0e1110; }
+.screen::-webkit-scrollbar-track, .scroll-list::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.25); }
+
+#screen-menu {
+  padding-bottom: calc(14px + max(0px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)));
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 16px), transparent 100%);
+}
+
+/* --- 6. Safe area боя ------------------------------------------------------ */
+.battle-footer {
+  gap: 6px;
+  padding-bottom: calc(4px + max(0px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)));
+}
+#screen-battle {
+  padding-bottom: calc(4px + max(0px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)));
+}
+#btn-hand-sort {
+  white-space: nowrap;
+  min-width: 132px;
+  overflow: visible;
+  flex-shrink: 0;
+}
+.deck-counts { font-size: calc(12px * var(--fs)); line-height: 1.2; overflow-wrap: anywhere; }
+
+/* Интент врага больше не режется «…» на полуслове */
+.intent-box {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.25;
+}
+.battle-log { max-height: 76px; font-size: calc(13px * var(--fs)); }
+
+/* --- 7. Шапки экранов: заголовок слева, «Назад» всегда справа -------------- */
+.screen-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-shrink: 0;
+}
+.screen-header h2 {
+  order: -1;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-size: var(--t-sub);
+  line-height: 1.3;
+  color: var(--nicotine);
+  text-shadow: 2px 2px 0 #000;
+}
+.screen-header > .btn-small { order: 9; flex-shrink: 0; white-space: nowrap; }
+#shop-tugriki-pill { order: 5; flex-shrink: 0; }
+
+/* --- 8. Рейл глав сюжета: горизонт + маска, тапы 44px ---------------------- */
+.story-rail {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 6px;
+  padding: 2px 28px 6px 0;
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 28px), transparent 100%);
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.story-rail::-webkit-scrollbar { display: none; }
+.story-rail .db-filter-btn { flex: 0 0 auto; white-space: nowrap; min-height: 44px; font-size: calc(11px * var(--fs)); }
+.story-tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* --- 9. Магазин и достижения: тапы 44, сетка строки ------------------------ */
+.btn-daily-buy, .btn-open-case, .btn-buy-hero, .btn-claim-ach { min-height: 44px; }
+.daily-slot-card { min-width: 0; font-size: calc(12px * var(--fs)); }
+.daily-card-name { font-size: calc(12px * var(--fs)); line-height: 1.25; overflow-wrap: anywhere; }
+
+.ach-head {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 10px;
+  text-align: left;
+}
+.ach-head img { grid-row: span 2; align-self: center; }
+.ach-head strong { min-width: 0; line-height: 1.3; }
+.ach-rew { grid-column: 2; font-size: calc(11px * var(--fs)); line-height: 1.25; text-align: left; color: var(--nicotine); }
+.ach-icon {
+  width: 48px !important;
+  height: 48px !important;
+  margin-right: 0 !important;
+  object-fit: contain;
+}
+.ach-foot { align-items: center; gap: 8px; }
+.ach-foot .pity-bar-wrap { height: 22px; }
+
+/* --- 10. Единый словарь/цвет редкости -------------------------------------- */
+.daily-slot-card.rarity-common { border-color: var(--rar-common); }
+.daily-slot-card.rarity-rare { border-color: var(--rar-rare); }
+.daily-slot-card.rarity-epic { border-color: var(--rar-epic); }
+.daily-slot-card.rarity-legendary { border-color: var(--rar-legendary); }
+.case-flip-card.rarity-common { border-color: var(--rar-common); }
+.case-flip-card.rarity-rare { border-color: var(--rar-rare); }
+.case-flip-card.rarity-epic { border-color: var(--rar-epic); }
+.case-flip-card.rarity-legendary { border-color: var(--rar-legendary); }
+.case-roulette-item { border-color: var(--rar-common); }
+.case-roulette-item.rarity-rare { border-color: var(--rar-rare); }
+.case-roulette-item.rarity-epic { border-color: var(--rar-epic); }
+.case-roulette-item.rarity-legendary { border-color: var(--rar-legendary); }
+.case-flip-back small { font-size: calc(10px * var(--fs)); }
+
+/* --- 11. Меню: главный CTA крупнее, второстепенные парами ------------------ */
+#btn-start-run, #btn-continue-run { font-size: var(--t-sub); padding: 15px 10px; }
+.menu-buttons { gap: 8px; }
+
+/* --- 12. VHS-жизнь: усиленные скан-линии, трекинг-полоса, RGB-края --------- */
+/* z-index 60: поверх игрового UI, но под модалками и туториалом (85), чтобы не мешать читать. */
+#crt-overlay {
+  z-index: 60;
+  background:
+    repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.028) 0px, rgba(255, 255, 255, 0.028) 1px, transparent 1px, transparent 3px),
+    linear-gradient(90deg, rgba(255, 0, 60, 0.045) 0%, transparent 7%, transparent 93%, rgba(0, 180, 255, 0.045) 100%);
+  box-shadow: inset 0 0 70px rgba(0, 0, 0, 0.88);
+}
+#crt-overlay::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 14%;
+  background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, 0.05) 45%, rgba(0, 0, 0, 0.14) 55%, transparent);
+  animation: vhs-tracking 9s steps(12) infinite;
+  will-change: transform;
+  pointer-events: none;
+}
+@keyframes vhs-tracking {
+  0% { transform: translateY(-25vh); opacity: 0; }
+  6% { opacity: 1; }
+  92% { opacity: 1; }
+  100% { transform: translateY(125vh); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #crt-overlay::after { animation: none; display: none; }
+}
+
+/* --- 13. Боевые чипы: предупреждение о фазе 2 и комбо ---------------------- */
+/* Активная фаза (.boss-phase-chip) — тёмно-красный + золото; «скоро» — тусклый янтарь,
+   чтобы состояние читалось как ожидание, а не как уже включённая механика. */
+.status-chip.phase2-soon {
+  background: #2a1710;
+  border-color: #d27a2e;
+  color: #ffcf9e;
+}
+
+/* Комбо — бонус игрока, поэтому акцент зелёный (как у .buff-badge.is-pos) + пиксельный шрифт */
+.status-chip.combo-chip {
+  font-family: var(--font-pixel);
+  font-size: calc(10px * var(--fs));
+  background: #1d2a16;
+  border-color: #a4ff54;
+  color: #d8ffb0;
+}
+
+/* --- 14. Сборка колоды: резюме отряда на всю ширину ------------------------ */
+/* На 390px кнопка «Сменить ГГ / Напарников» (~280px) оставляла резюме ~100px и оно
+   обрезалось. Резюме занимает свою строку целиком, кнопка уходит на вторую. */
+.db-loadout-box .loadout-collapse-bar { flex-wrap: wrap; }
+.db-loadout-box .loadout-summary-txt {
+  flex: 1 1 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+.db-loadout-box .loadout-collapse-bar > .btn-small { margin-left: auto; }

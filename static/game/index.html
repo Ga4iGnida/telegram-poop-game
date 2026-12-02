@@ -8,7 +8,7 @@
   <script src="https://telegram.org/js/games.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="/game/fonts/fonts.css?v=20261128_13" />
-  <link rel="stylesheet" href="/game/style.min.css?v=20261202_3" />
+  <link rel="stylesheet" href="/game/style.min.css?v=20261202_5" />
 </head>
 <body>
   <div id="crt-overlay" aria-hidden="true"></div>
@@ -55,7 +55,7 @@
         <div class="intro-cassette-box">
           <div class="poster-tag">VHS·94 · ПРЕДЫСТОРИЯ</div>
           <h3>КАССЕТА ГОТОВА</h3>
-          <p class="muted">Узнай, как все 8 бывших собрались у Немировича 147.</p>
+          <p class="muted">Узнай, как все 12 бывших собрались у Немировича 147.</p>
           <button id="btn-intro-play-tap" class="btn-primary">▶ ВСТАВИТЬ КАССЕТУ</button>
           <button id="btn-intro-gate-skip" class="btn-secondary menu-wide-btn">ПРОПУСТИТЬ ВСЁ &gt;&gt;</button>
         </div>
@@ -145,7 +145,7 @@
         <div class="menu-poster">
           <div class="poster-tag">БИЙСКАЯ ЗАКАЛКА · 1994</div>
           <h1>ТАНЯ ПРОТИВ<br/>ВСЕХ БЫВШИХ</h1>
-          <p class="subtitle">Карточный рогалик от Вани (1/10) до Никиты (10/10). На подхвате Лиза и Рита с бабушкиной битой.</p>
+          <p class="subtitle">Карточный рогалик от Вани (1/10) до Пятилетней (10/10). На подхвате Лиза, Рита и бабушкина бита.</p>
         </div>
 
         <div id="player-pill" class="player-pill">
@@ -175,7 +175,10 @@
           </div>
           <button id="btn-events-hub" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span>ИВЕНТЫ · АРХИВ</span></button>
           <div id="menu-locked-hint" class="menu-locked-hint hidden">Откроется после Акта I (этап 8): ивент с боссом на 5 млн HP и бесконечный режим.</div>
-          <button id="btn-endless" class="btn-secondary btn-endless"><span class="btn-ico"><img src="/game/assets/icons/icon_rage.png" class="px-ico-md" alt="" /></span><span>БЕСКОНЕЧНЫЙ РЕЖИМ</span></button>
+          <div class="menu-row-2">
+            <button id="btn-endless" class="btn-secondary btn-endless"><span class="btn-ico"><img src="/game/assets/icons/icon_rage.png" class="px-ico-md" alt="" /></span><span>БЕСКОНЕЧНЫЙ РЕЖИМ</span></button>
+            <button id="btn-watch-intro" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_music.png" class="px-ico-md" alt="" /></span><span>ИНТРО · VHS</span></button>
+          </div>
           <div class="menu-row-2">
             <button id="btn-deckbuilder" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_shield.png" class="px-ico-md" alt="" /></span><span id="btn-deck-label">КОЛОДА (10/10)</span></button>
             <button id="btn-tutorial" class="btn-secondary"><span class="menu-btn-badge">?</span><span>ОБУЧЕНИЕ</span></button>
@@ -184,7 +187,6 @@
             <button id="btn-dossier" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_poop.png" class="px-ico-md" alt="" /></span><span>ДОСЬЕ (1–10)</span></button>
             <button id="btn-leaderboard" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span>РЕЙТИНГ</span></button>
           </div>
-          <button id="btn-watch-intro" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_music.png" class="px-ico-md" alt="" /></span><span>ИНТРО · VHS</span></button>
           <div class="menu-row-2">
             <button id="btn-profile" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_rage.png" class="px-ico-md" alt="" /></span><span>ПРОФИЛЬ И ДЕРЕВО</span></button>
             <button id="btn-shop" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_crown.png" class="px-ico-md" alt="" /></span><span>МАГАЗИН И КЕЙСЫ</span></button>
@@ -286,7 +288,7 @@
         <button class="db-filter-btn" data-story-tab="archive">АРХИВ (МУЖ РИТЫ)</button>
       </div>
       <div id="hardmode-picker" class="hardmode-picker hidden"></div>
-      <div id="story-chapter-rail" class="db-filters" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;gap:5px;"></div>
+      <div id="story-chapter-rail" class="db-filters story-rail"></div>
       <div id="story-chronicle-list" class="scroll-list"></div>
     </section>
 
@@ -460,7 +462,7 @@
             <span id="deck-counts" class="deck-counts" title="Нажми, чтобы посмотреть колоду и сброс">Колода: 10 | Сброс: 0</span>
           </div>
           <button id="btn-hand-sort" class="btn-small btn-sort" title="Сортировка карт в руке">Сорт: Порядок</button>
-          <button id="btn-end-turn" class="btn-end-turn"><span class="btn-ico"><img src="/game/assets/icons/icon_next.png" class="px-ico-md" alt="" /></span><span>КОНЕЦ ХОДА</span></button>
+          <button id="btn-end-turn" class="btn-end-turn"><span>КОНЕЦ ХОДА</span></button>
         </div>
       </div>
     </section>
@@ -732,7 +734,7 @@
       <div class="modal-box">
         <div class="modal-head">
           <h3>КОЛОДА И СБРОС</h3>
-          <button id="btn-close-battle-piles" class="btn-small" type="button">✕</button>
+          <button id="btn-close-battle-piles" class="btn-small" type="button">X</button>
         </div>
         <div id="battle-piles-body" class="dossier-list" style="max-height:60vh;overflow:auto;"></div>
       </div>
@@ -962,18 +964,18 @@
   </div>
 
   <script src="/game/sfx.js?v=20261128_18"></script>
-  <script src="/game/js/state_vfx.js?v=20261202_1"></script>
-  <script src="/game/js/story_dossier.js?v=20261129_47"></script>
-  <script src="/game/js/deck.js?v=20261201_1"></script>
-  <script src="/game/js/raid.js?v=20261201_1"></script>
-  <script src="/game/js/combat_dots.js?v=20261202_2"></script>
-  <script src="/game/js/combat_ults.js?v=20261202_1"></script>
-  <script src="/game/js/battle.js?v=20261202_2"></script>
-  <script src="/game/js/live_update.js?v=20261201_1"></script>
+  <script src="/game/js/state_vfx.js?v=20261202_5"></script>
+  <script src="/game/js/story_dossier.js?v=20261202_5"></script>
+  <script src="/game/js/deck.js?v=20261202_5"></script>
+  <script src="/game/js/raid.js?v=20261202_5"></script>
+  <script src="/game/js/combat_dots.js?v=20261202_5"></script>
+  <script src="/game/js/combat_ults.js?v=20261202_5"></script>
+  <script src="/game/js/battle.js?v=20261202_5"></script>
+  <script src="/game/js/live_update.js?v=20261202_5"></script>
   <script src="/game/js/events_hub.js?v=20261128_24"></script>
-  <script src="/game/js/profile_tree.js?v=20261128_21"></script>
-  <script src="/game/js/shop_cases.js?v=20261129_47"></script>
-  <script src="/game/js/tutorial_hub.js?v=20261129_47"></script>
-  <script src="/game/js/boot.js?v=20261201_1"></script>
+  <script src="/game/js/profile_tree.js?v=20261202_5"></script>
+  <script src="/game/js/shop_cases.js?v=20261202_5"></script>
+  <script src="/game/js/tutorial_hub.js?v=20261202_5"></script>
+  <script src="/game/js/boot.js?v=20261202_5"></script>
 </body>
 </html>

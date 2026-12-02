@@ -139,6 +139,28 @@ function kentLimit(env: Env, eventId: string): number {
   return n === 5 ? 19 : 2 * n + 9;
 }
 
+/** How many kents the server's boss HP progression has unlocked (5% of max HP per kent). */
+function kentBracket(eventMaxHp: number, currentHp: number): number {
+  const max = Math.max(1, Math.trunc(Number(eventMaxHp) || 0));
+  const cur = Math.max(0, Math.min(max, Math.trunc(Number(currentHp) || 0)));
+  if (cur <= 0) return 19;
+  return Math.min(19, Math.floor((max - cur) / Math.max(1, max * 0.05)));
+}
+
+/**
+ * Plausible ceiling for one run report. A run cannot out-damage the whole enemy line;
+ * the daily pool cap is the tighter (and effectively anti-farm) bound.
+ */
+function raidRunDamageCap(env: Env, eventId: string, eventMaxHp: number): number {
+  const cfg = raidEventConfig(env, eventId);
+  const kentHp = (Array.isArray(cfg.kents) ? cfg.kents : []).reduce(
+    (sum, k) => sum + Math.max(0, Number(k?.max_hp) || 0),
+    0,
+  );
+  const bossHp = Math.max(1, Number((cfg.boss || {}).max_hp) || Number(eventMaxHp) || 500_000);
+  return Math.max(10_000, Math.min(bossHp + kentHp + 1_000, RAID_DAILY_CAP));
+}
+
 function unlockStep(env: Env, eventId: string): number {
   const n = kentCount(env, eventId);
   return n === 5 ? 5 : Math.floor(100 / n);
@@ -449,6 +471,8 @@ export async function saveRaidProgressState(
   let hist: string[] = prog.roulette_history;
 
   if (opts.append_roulette_id && hasOwn(ROULETTE_BONUS_STATS, opts.append_roulette_id)) {
+    // shortcut: roulettes are bounded by lifetime kents, not the current run; the roulette
+    // route has no run id yet, so a per-run check needs a frontend change.
     if (hist.length < kentsKilled) hist.push(opts.append_roulette_id);
   }
   if (hist.length > kentsKilled) hist = hist.slice(0, kentsKilled);
@@ -575,7 +599,10 @@ async function applyDailyDamage(
     }
     const prevSum = Number(row.damage_sum || 0);
     const prevLast = Number(row.last_run_damage || 0);
-    const inc = sameRun ? Math.max(0, runDamage - prevLast) : runDamage;
+    // Hard daily damage budget per player: the same 150k cap that bounds contribution also
+    // bounds boss HP damage, so a script cannot nuke the raid with new run ids.
+    const remaining = Math.max(0, RAID_DAILY_CAP - prevSum);
+    const inc = Math.min(remaining, sameRun ? Math.max(0, runDamage - prevLast) : runDamage);
     const watermark = sameRun ? Math.max(prevLast, runDamage) : runDamage;
     const guard = attempt < 2 ? " AND damage_sum = ? AND last_run_damage = ?" : "";
     const params: unknown[] = [inc, runDamage, watermark, eventId, userId, dayKey];
@@ -619,8 +646,8 @@ export interface SyncRaidDamageResult {
 export async function syncRaidDamage(env: Env, args: SyncRaidDamageArgs): Promise<SyncRaidDamageResult> {
   const eventId = args.eventId || (await getActiveEventId(env));
   const userId = Number(args.userId);
-  const runDamage = Math.max(0, Math.trunc(Number(args.runDamage || 0)));
-  const kentsKilled = Math.max(
+  const rawRunDamage = Math.max(0, Math.trunc(Number(args.runDamage || 0)));
+  const rawKentsKilled = Math.max(
     0,
     Math.min(kentLimit(env, eventId), Math.trunc(Number(args.kentsKilled || 0))),
   );
@@ -630,6 +657,8 @@ export async function syncRaidDamage(env: Env, args: SyncRaidDamageArgs): Promis
   const displayName = args.displayName || "Игрок";
 
   let ev = await getRaidEvent(env, eventId);
+  // Cap the reported cumulative damage before it can reset a run watermark.
+  const runDamage = Math.min(rawRunDamage, raidRunDamageCap(env, eventId, ev.max_hp));
   if (!userId) {
     return { raid: ev, participant: null, delta: 0, todayBestDamage: 0, todayDamage: 0, todayContribution: 0 };
   }
@@ -653,13 +682,24 @@ export async function syncRaidDamage(env: Env, args: SyncRaidDamageArgs): Promis
   const applied = await applyDailyDamage(env, eventId, userId, dayKey, runDamage, continuesRun);
   const delta = raidPoolContribution(applied.after) - raidPoolContribution(applied.before);
 
+  // Kents are not a client-trusted counter: derive the unlock ceiling from boss HP progress.
+  const bracket = Math.min(
+    kentLimit(env, eventId),
+    kentBracket(ev.max_hp, ev.current_hp - delta),
+  );
+  // shortcut: the client has no per-run kent proof; allow the current HP bracket plus one full
+  // cycle of kents until the frontend reports a run id alongside kents_killed.
+  const kentsKilled = Math.max(
+    prev?.kents_killed || 0,
+    Math.min(rawKentsKilled, bracket + kentCount(env, eventId)),
+  );
+
   const prevBest = prev?.best_run_damage || 0;
   const prevTotal = prev?.total_damage || 0;
   const prevRuns = prev?.runs_count || 0;
-  const prevKents = prev?.kents_killed || 0;
   const newBest = Math.max(prevBest, runDamage);
   const newRuns = prevRuns + (args.runFinished ? 1 : 0);
-  const newKents = Math.max(prevKents, kentsKilled);
+  const newKents = Math.max(prev?.kents_killed || 0, kentsKilled);
   const newUnlocked = Math.max(0, 100 - newKents * unlockStep(env, eventId));
   const orderJson = JSON.stringify(
     prev?.kent_order?.length ? prev.kent_order : generateKentOrder(env, eventId),

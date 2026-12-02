@@ -19,7 +19,7 @@ function ensureStoryLoaded() {
   if (CONFIG && CONFIG.story) return Promise.resolve(CONFIG.story);
   if (_storyLoadPromise) return _storyLoadPromise;
   if (typeof fetch !== "function") return Promise.resolve(null);
-  _storyLoadPromise = fetch("/game/data/story.json")
+  _storyLoadPromise = fetch("/game/data/story.json?v=20261202_5")
     .then((r) => (r.ok ? r.json() : null))
     .then((st) => {
       if (st && CONFIG) CONFIG.story = st;
@@ -402,7 +402,7 @@ const INTRO_SUBS = [
   { start: 0.35, end: 4.75, speaker: "", text: "Немировича 147. Старое дерьмо должно было остаться в прошлом…" },
   { start: 5.15, end: 9.70, speaker: "", text: "Но годы контроля, вечных ссор и чипсов в запеканке вернулись." },
   { start: 10.10, end: 14.65, speaker: "", text: "Слежки в телефоне, слухи за спиной, измены и угрозы." },
-  { start: 15.05, end: 19.65, speaker: "", danger: "Никита 10/10", text: "Все 8 бывших у подъезда. А за ними — Никита 10/10." },
+  { start: 15.05, end: 19.65, speaker: "", danger: "Никита 10/10", text: "Все 12 бывших у подъезда. А за ними — Никита 10/10 и та, о которой не говорят." },
   { start: 20.05, end: 24.60, speaker: "Лиза:", text: "Ц. Я сверила табличку — плюсов ноль." },
   { start: 25.00, end: 29.55, speaker: "Рита:", text: "Карбонара на плите. Бабушкина бита при мне." },
   { start: 29.95, end: 34.55, speaker: "Таня:", text: "Пора закрыть эту шкалу. Иди в пень. Факт." }
@@ -564,6 +564,9 @@ function showScreen(name) {
   if ($("modal-enemy")) $("modal-enemy").classList.add("hidden");
   Object.values(screens).forEach((el) => el.classList.remove("active"));
   if (screens[name]) screens[name].classList.add("active");
+  if (name !== "battle" && name !== "reward" && name !== "end" && document.body) {
+    delete document.body.dataset.biome;
+  }
   triggerAnim($("app"), "screen-swap");
   syncMusicMood(name);
   // Telegram geometry / navigation guards
@@ -2123,11 +2126,13 @@ function applyMenuDisclosure() {
     if (raidBtn) raidBtn.classList.add("hidden");
     if (raidBar) raidBar.classList.add("hidden");
     if (endlessBtn) endlessBtn.classList.add("hidden");
+    if (eventsHubBtn) eventsHubBtn.classList.add("hidden");
     if (lockedHint) lockedHint.classList.remove("hidden");
   } else {
     if (raidBtn) raidBtn.classList.remove("hidden");
     if (raidBar) raidBar.classList.remove("hidden");
     if (endlessBtn) endlessBtn.classList.remove("hidden");
+    if (eventsHubBtn) eventsHubBtn.classList.remove("hidden");
     if (lockedHint) lockedHint.classList.add("hidden");
   }
 }

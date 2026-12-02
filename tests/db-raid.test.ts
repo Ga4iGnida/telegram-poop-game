@@ -240,6 +240,30 @@ describe("raid damage sync", () => {
     expect(raidPoolContribution(400000)).toBe(162500);
   });
 
+  it("caps a single run report and derives kent unlocks from boss HP", async () => {
+    const env = createTestEnv();
+    const ev0 = await getRaidEvent(env);
+
+    const first = await sync(env, 70, 5_000_000, "farm-1");
+    const second = await sync(env, 70, 5_000_000, "farm-2");
+    expect(first.delta).toBeGreaterThan(0);
+    expect(first.delta).toBeLessThan(250_000);
+    expect(second.delta).toBeLessThan(250_000);
+    expect(first.raid.current_hp - second.raid.current_hp).toBe(second.delta);
+    expect(ev0.current_hp - second.raid.current_hp).toBe(first.delta + second.delta);
+
+    // A plausible run still counts in full.
+    expect((await sync(env, 71, 10_000, "normal-1")).delta).toBe(10_000);
+
+    // Client kents are clamped to the server bracket (+ one cycle), not to 19 on a fresh boss.
+    const fresh = await sync(env, 72, 0, "kents-1", { kentsKilled: 19 });
+    expect(fresh.participant!.kents_killed).toBe(4);
+
+    await updateRaidEvent(env, "sonya_syphilis", { current_hp: 4_500_000 });
+    const late = await sync(env, 73, 0, "kents-2", { kentsKilled: 19 });
+    expect(late.participant!.kents_killed).toBe(6);
+  });
+
   it("returns today's best for a day key", async () => {
     const env = createTestEnv();
     await sync(env, 5, 4321, "r1");

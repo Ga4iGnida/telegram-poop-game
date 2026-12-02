@@ -75,7 +75,7 @@ function dotBurnTick(target = state.boss, { tickDown = true } = {}) {
     if (target === state.boss) applyBossDamageAndSync(target, toHp, { cardName: "Ожог" });
     else target.hp = Math.max(0, target.hp - toHp);
   }
-  if (tickDown && !getItemEffect("burn_persist")) target.burnTurns = Math.max(0, target.burnTurns - 1);
+  if (tickDown && !(state && target === state.boss && getItemEffect("burn_persist"))) target.burnTurns = Math.max(0, target.burnTurns - 1);
   if (target.burnTurns <= 0) { target.burn = 0; target.burnTurns = 0; }
   return dmg;
 }

@@ -215,11 +215,15 @@ function getItemEffect(key) {
   let obj = null;
   owned.forEach((entry) => {
     if (!entry) return;
-    const def = (typeof entry === "string") ? items.find((it) => it && it.id === entry) : entry;
+    // старые сейвы хранят id с кириллической «с»
+    const rawId = (typeof entry === "string") ? entry : entry.id;
+    const entryId = (rawId === "proсроченный_limonad") ? "prosrochennyy_limonad" : rawId;
+    const def = (typeof entry === "string") ? items.find((it) => it && it.id === entryId) : entry;
     if (!def) return;
     const eff = def.effects || def.bonus || def.stats || def;
     const val = eff ? eff[key] : undefined;
     if (typeof val === "number") total += val;
+    else if (val === true) total += 1;
     else if (val && typeof val === "object") obj = obj || val;
   });
   if (obj) return obj;
@@ -305,6 +309,7 @@ function spawnSummon(def) {
       max_hp: hp + bHp,
       armor,
       tags: src.tags || null,
+      art: src.art || null,
       deathrattle_dmg: Number(src.deathrattle_dmg) || 0,
       value: src.value || 0
     });
@@ -388,6 +393,7 @@ function spawnEnemySummon(def) {
       hp,
       max_hp: hp,
       tags: src.tags || null,
+      art: src.art || null,
       value: src.value || 0,
       deathrattle_dmg: Number(src.deathrattle_dmg) || 0
     });
@@ -539,12 +545,16 @@ function renderSummons() {
       if (summonTagVal(s, "steal_shield")) tags.push("Кража щита");
     }
     const glyph = ((s.name || "?").trim().slice(0, 1) || "?").toUpperCase();
-    const resolveSummonArt = (id) => {
+    const resolveSummonArt = (s) => {
+      if (s.art) return s.art;
+      // циклы endless добавляют суффикс _c<number> к id
+      const id = String(s.id || "").replace(/_c\d+$/, "");
       if (!id) return "/game/assets/summons/sum_endless_add_1.png";
       if (/^endless_(elite_[ab]|add)/.test(id)) return "/game/assets/summons/sum_endless_add_1.png";
+      // элитные пары используют собственные спрайты sum_elite_<boss>_<a|b>.png
       return `/game/assets/summons/sum_${id}.png`;
     };
-    const sumArt = resolveSummonArt(s.id);
+    const sumArt = resolveSummonArt(s);
     const portHtml = `<img class="summon-portrait-img" src="${escHtml(sumArt)}" onerror="this.outerHTML='<span class=\\'summon-portrait\\'>${escHtml(glyph)}</span>'" alt="" />`;
     return `<div class="summon-chip${enemy ? " is-enemy" : ""}${taunt ? " is-taunt" : ""}">${portHtml}${taunt ? `<span class="summon-shield" title="Таунт">${ico("shield", "px-ico-sm")}</span>` : ""}<span class="summon-name">${escHtml(s.name)}</span><span class="summon-stats">${s.atk}/${Math.max(0, s.hp)}</span><span class="summon-tags">${tags.join(" · ")}</span></div>`;
   };
@@ -767,7 +777,7 @@ function dealDamageToBoss(rawDmg, { pierce = false, direct = true, applyDepressi
   const b = state.boss;
   const h = state.hero;
   const hid = (state && state.heroId) || "tanya";
-  if (direct && rawDmg > 0) {
+  if (rawDmg > 0) {
     const tauntIdx = ensureEnemySummons().findIndex((s) => s.hp > 0 && summonTagVal(s, "taunt"));
     if (tauntIdx >= 0) {
       const t = ensureEnemySummons()[tauntIdx];
@@ -1087,7 +1097,7 @@ function dealDamageToHero(rawDmg, { pierceHalf = false, pierce = false } = {}) {
   }
 
   // Пассивка Лизы «Лиза, не плакать» (<26 HP один раз за бой)
-  if (h.hp > 0 && h.hp <= 26 && !h.passiveUsed) {
+  if (state.heroId === "liza" && h.hp > 0 && h.hp <= 26 && !h.passiveUsed) {
     h.passiveUsed = true;
     h.hp = Math.min(h.maxHp, h.hp + 12);
     h.energy += 1;
@@ -1918,9 +1928,10 @@ function openAllyModal(allyId, previewOnly = false) {
   const ally = CONFIG.allies[allyId];
   if (!ally) return;
   const kit = getAllyEffectiveKit(allyId);
+  const ultReq = (ally.ult && ally.ult.required_uses) || 3;
   const usesTxt = previewOnly
     ? `Ур.${kit.lv} · Скиллы и условия`
-    : (al.ultReady ? "УЛЬТА ГОТОВА!" : `Ур.${kit.lv} · Заряд: ${al.uses || 0}/3`);
+    : (al.ultReady ? "УЛЬТА ГОТОВА!" : `Ур.${kit.lv} · Заряд: ${al.uses || 0}/${ultReq}`);
   $("modal-ally-title").textContent = `${ally.name} · ${usesTxt}`;
   $("modal-ally-quote").textContent = ally.quote;
 
@@ -1948,7 +1959,7 @@ function openAllyModal(allyId, previewOnly = false) {
       ? `УЛЬТА (ЗАКРЫТО · Откроется на 5-м уровне напарника)`
       : uCanUse
         ? `УЛЬТА НАПАРНИКА (Ур.${kit.ultLv}) · 1 РАЗ`
-        : `УЛЬТА (Ур.${kit.ultLv} · Заряд ${al.uses || 0}/3 применений в бою)`;
+        : `УЛЬТА (Ур.${kit.ultLv} · Заряд ${al.uses || 0}/${ultReq} применений в бою)`;
     ubtn.innerHTML = `
       <img class="ally-skill-art" src="${u.art}" onerror="this.src='/game/assets/card_back.jpg'" alt="${escHtml(u.name)}" />
       <div class="ally-skill-text">
@@ -2009,6 +2020,11 @@ function executeAllySkill(allyId, skillId) {
 
   const al = state.allies[allyId];
   const ally = CONFIG.allies[allyId];
+  // Ульта тоже уводит напарницу в КД, иначе за ход доступна и ульта, и скилл.
+  const setAllyUltCooldown = () => {
+    const cdRed = (state.mode === "raid" && state.raid && state.raid.bonuses) ? (state.raid.bonuses.ally_cd_reduce || 0) : 0;
+    al.cd = Math.max(1, (ally.cooldown || 6) - cdRed - getAllyEffectiveKit(allyId).cdRed);
+  };
   const b = state.boss;
   const h = state.hero;
   let msg = "";
@@ -2027,6 +2043,7 @@ function executeAllySkill(allyId, skillId) {
     // Воскрешение: отменяет смерть ГГ 1 раз за бой.
     const u = ally.ult;
     al.ultReady = false;
+    setAllyUltCooldown();
     const pct = u.revive_pct || 0.5;
     const applied = [];
     allyUltStage = { kind: "liza_ally", phase: "prepare", armed: !h.reviveUsed, pct: Math.round(pct * 100), avatar: getHeroAvatar() };
@@ -2052,6 +2069,7 @@ function executeAllySkill(allyId, skillId) {
     }
     const u = ally.ult;
     al.ultReady = false;
+    setAllyUltCooldown();
     const aoe = Math.max(1, Math.round(u.aoe || 12));
     const dealt = dealDamageToBoss(aoe, { pierce: true, direct: false, applyDepression: false });
     const stunnedSummons = [];
@@ -2081,6 +2099,7 @@ function executeAllySkill(allyId, skillId) {
     // 22 чистого сквозь Щит + Раскол Щита.
     const u = ally.ult;
     al.ultReady = false;
+    setAllyUltCooldown();
     const dealt = dealDamageToBoss(u.dmg || 22, { pierce: true, direct: false, applyDepression: false });
     const shieldBefore = Math.max(0, b.block || 0);
     b.block = Math.floor(shieldBefore * 0.5);
@@ -2096,6 +2115,7 @@ function executeAllySkill(allyId, skillId) {
     // Следующий ход врага бьёт команду на −50%; дебаффы проходят как обычно.
     const u = ally.ult;
     al.ultReady = false;
+    setAllyUltCooldown();
     const cut = u.team_dmg_reduction || 0.5;
     state.teamDamageReductionNext = cut;
     sfx("allyUlt");
@@ -2109,6 +2129,7 @@ function executeAllySkill(allyId, skillId) {
     // Один общий ролл на команду: случайный сильный бафф из пяти.
     const u = ally.ult;
     al.ultReady = false;
+    setAllyUltCooldown();
     const pool = u.team_buffs || [];
     const pick = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
     let effect = "Эмоции сдулись";
@@ -2133,6 +2154,7 @@ function executeAllySkill(allyId, skillId) {
     // Массовая ревизия: снять все баффы врагов + запрет новых баффов.
     const u = ally.ult;
     al.ultReady = false;
+    setAllyUltCooldown();
     b.block = 0;
     b.atkBonus = Math.min(0, b.atkBonus || 0); // положительный АТК — бафф, снимаем; Раскол (минус) остаётся
     b.tempAtkBonus = Math.min(0, b.tempAtkBonus || 0);
@@ -2223,7 +2245,7 @@ function executeAllySkill(allyId, skillId) {
       }
       const idx = (ally.skills || []).findIndex((x) => x.id === skillId);
       const scale = isUlt ? (1 + (kit.ultLv - 1) * 0.25) : (1 + ((idx >= 0 ? kit.skillLv(idx) : 1) - 1) * 0.20);
-      if (isUlt) al.ultReady = false;
+      if (isUlt) { al.ultReady = false; setAllyUltCooldown(); }
       const parts = [];
       if (obj.note) parts.push(obj.note);
       if (obj.self_dmg) { h.hp = Math.max(1, h.hp - obj.self_dmg); spawnFloat("hero-float-layer", `-${obj.self_dmg} HP`, "dmg"); parts.push(`-${obj.self_dmg} себе`); }
@@ -2820,6 +2842,7 @@ async function endTurn() {
     if (sonyaWeakProc) b.weakTurns = Math.max(b.weakTurns || 0, 1);
     if (b.vulnTurns > 0) b.vulnTurns--;
     if (b.evadeTurns > 0) b.evadeTurns--;
+    if (b.reflectTurns > 0 && b.reflectTurns < 99) b.reflectTurns--;
 
     if (state.allies) {
       Object.values(state.allies).forEach((al) => {
@@ -2924,6 +2947,7 @@ function resetHeroReviveForNewBattle() {
   if (!state || !state.hero) return;
   state.hero.reviveCharge = 0;
   state.hero.reviveUsed = false;
+  state.hero.passiveUsed = false;
 }
 
 function checkBattleOutcome(victoryDelayMs = VIS(700)) {
@@ -3010,9 +3034,14 @@ function checkBattleOutcome(victoryDelayMs = VIS(700)) {
 function removeWeakestCardFromDeck() {
   const deck = state.deck || [];
   if (!deck.length) return null;
+  // уники героя не удаляем — иначе пропадут его ульт-карты
+  const heroObj = (CONFIG && CONFIG.heroes && CONFIG.heroes[state.heroId]) || {};
+  const uniqueIds = new Set(((heroObj.unique_cards) || []).map((u) => u && u.id));
+  const candidates = deck.map((_, i) => i).filter((i) => !uniqueIds.has(deck[i]));
+  if (!candidates.length) return null;
   const costOf = (cid) => ((CONFIG.cards && CONFIG.cards[cid]) ? CONFIG.cards[cid].cost : 99);
-  let idx = 0;
-  for (let i = 1; i < deck.length; i++) {
+  let idx = candidates[0];
+  for (const i of candidates) {
     const ci = costOf(deck[i]);
     const cb = costOf(deck[idx]);
     if (ci < cb || (ci === cb && (state.cardLevels[deck[i]] || 1) < (state.cardLevels[deck[idx]] || 1))) idx = i;
@@ -3085,6 +3114,32 @@ function openRewardScreen(defeatedEnemy, earned, opts = {}) {
       advanceAfterReward();
     };
   }
+
+  // «Карта в колоду»: common 60 / rare 30 / epic 10, без легендарок и уников героя.
+  const CARD_REWARD_WEIGHTS = { common: 60, rare: 30, epic: 10 };
+  const cardRewardPool = () => {
+    const cards = (CONFIG && CONFIG.cards) ? CONFIG.cards : null;
+    if (!cards || !Array.isArray(state.deck)) return [];
+    const heroObj = (CONFIG.heroes && CONFIG.heroes[state.heroId]) || {};
+    const uniqueIds = new Set(((heroObj.unique_cards) || []).map((u) => u && u.id));
+    return Object.values(cards).filter((c) => c && c.id && CARD_REWARD_WEIGHTS[c.rarity] && !uniqueIds.has(c.id));
+  };
+  const pickRewardCards = (count) => {
+    const avail = cardRewardPool().slice();
+    const out = [];
+    while (out.length < count && avail.length) {
+      const total = avail.reduce((s, c) => s + CARD_REWARD_WEIGHTS[c.rarity], 0);
+      let r = Math.random() * total;
+      let idx = avail.length - 1;
+      for (let i = 0; i < avail.length; i++) {
+        r -= CARD_REWARD_WEIGHTS[avail[i].rarity];
+        if (r <= 0) { idx = i; break; }
+      }
+      out.push(avail[idx]);
+      avail.splice(idx, 1);
+    }
+    return out;
+  };
 
   const renderRewardChoices = () => {
     container.innerHTML = "";
@@ -3163,7 +3218,7 @@ function pickWeightedItems(pool, count) {
       const btn = document.createElement("button");
       btn.className = "reward-choice item-choice";
       btn.innerHTML = `
-        <img class="item-reward-ico" src="${escHtml(item.art || `/game/assets/items/item_${item.id}.png`)}" onerror="this.style.display='none'" alt="" />
+        <img class="item-reward-ico" src="${escHtml(item.art || `/game/assets/items/item_${item.id}.webp`)}" onerror="this.style.display='none'" alt="" />
         <div>
           <strong>${escHtml(item.name || item.id)}</strong>
           <div class="muted">${escHtml(item.desc || "")}</div>
@@ -3193,6 +3248,45 @@ function pickWeightedItems(pool, count) {
         renderRewardChoices();
       };
       container.appendChild(rerollBtn);
+    }
+    if (cardRewardPool().length) {
+      const cardBtn = document.createElement("button");
+      cardBtn.className = "reward-choice";
+      cardBtn.innerHTML = `<div class="item-tag">КАРТА В КОЛОДУ</div><div><strong>Карта в колоду</strong><div class="muted">Выбери 1 из 3 карт — колода растёт до конца забега.</div></div>`;
+      cardBtn.onclick = () => {
+        const options = pickRewardCards(3);
+        if (!options.length) {
+          logMsg("Карта в колоду недоступна: пул карт пуст — выбор предметов.");
+          renderRewardChoices();
+          return;
+        }
+        container.innerHTML = "";
+        options.forEach((card) => {
+          const view = (typeof getCardView === "function" && getCardView(card.id)) || card;
+          const name = view.displayName || view.name || card.id;
+          const btn = document.createElement("button");
+          btn.className = "reward-choice";
+          btn.innerHTML = `
+            <img src="${escHtml(view.art || "/game/assets/card_back.jpg")}" onerror="this.src='/game/assets/card_back.jpg'" alt="" />
+            <div>
+              <strong>${escHtml(name)}</strong>
+              <div class="muted">${escHtml(String(view.cost ?? 0))} ОД · ${escHtml(view.short_desc || "")}</div>
+            </div>
+          `;
+          btn.onclick = () => {
+            state.deck.push(card.id);
+            if (!state.cardLevels) state.cardLevels = {};
+            state.cardLevels[card.id] = Math.max(1, Number(META && META.cards && META.cards[card.id]) || 1);
+            logMsg(`В колоду добавлена карта «${name}».`);
+            sfx("cardSelect");
+            advanceAfterReward();
+          };
+          container.appendChild(btn);
+        });
+      };
+      container.appendChild(cardBtn);
+    } else {
+      logMsg("Карта в колоду недоступна: пул карт пуст — выбор предметов.");
     }
     container.appendChild(restBtn);
     if (removeWeakestBtn && (state.deck || []).length > 8) container.appendChild(removeWeakestBtn);
@@ -3529,6 +3623,10 @@ function renderBattle() {
   if (b.phase2 && b.phase2Cfg) {
     bSt.push(`<span class="status-chip boss-phase-chip">${ico("rage", "px-ico-sm")} ФАЗА 2: ${escHtml(b.phase2Cfg.title || "")}</span>`);
   }
+  if (!b.phase2 && b.phase2Cfg && b.phase2Cfg.threshold && !b.isCreep && !b.isElite) {
+    const phaseHp = Math.max(1, Math.round(b.hp - b.max_hp * b.phase2Cfg.threshold));
+    bSt.push(`<span class="status-chip phase2-soon">${ico("rage", "px-ico-sm")} ФАЗА 2 ЧЕРЕЗ ${phaseHp} HP</span>`);
+  }
   if (b.poison > 0) bSt.push(`<span class="status-chip">${ico("poison", "px-ico-sm")} Яд: ${b.poison}</span>`);
   if (b.burn > 0) bSt.push(`<span class="status-chip">${ico("rage", "px-ico-sm")} Ожог: ${b.burn} (${b.burnTurns || 0} х.)</span>`);
   if (b.frostTurns > 0) bSt.push(`<span class="status-chip">${ico("shield", "px-ico-sm")} Мороз (${b.frostTurns} х.)</span>`);
@@ -3660,7 +3758,7 @@ function renderBattle() {
   }
 
   const hSt = [];
-  if (h.combo > 0) hSt.push(`Комбо x${h.combo}`);
+  if (h.combo === 1) hSt.push(`Комбо x1`);
   if (state.mode === "raid" && state.raid && state.raid.allyIdleDmgPct > 0) {
     hSt.push(`Без подруг +${state.raid.allyIdleDmgPct}%`);
   }
@@ -3673,7 +3771,8 @@ function renderBattle() {
   if (h.vulnerableTurns > 0) hSt.push(`${ico("poop", "px-ico-sm")} Слухи (${h.vulnerableTurns})`);
   if (h.healCut) hSt.push(`${ico("poison", "px-ico-sm")} Чипсы (-50% хил)`);
   if (h.cardTax > 0) hSt.push(`${ico("energy", "px-ico-sm")} Налог +1 ОД`);
-  $("hero-statuses").innerHTML = hSt.map((s) => `<span class="status-chip">${s}</span>`).join("");
+  const comboHtml = h.combo >= 2 ? `<span class="status-chip combo-chip" title="+5% урона за карту (кап +20%)">КОМБО ×${h.combo}</span>` : "";
+  $("hero-statuses").innerHTML = comboHtml + hSt.map((s) => `<span class="status-chip">${s}</span>`).join("");
   syncTeamGuardIndicator();
 
   const activeHid = state.heroId || "tanya";

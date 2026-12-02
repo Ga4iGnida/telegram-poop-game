@@ -34,6 +34,8 @@ async function readSoloBody(
   const maint = await maintenanceState(env);
   if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
   if (!allowRate(`${user.uid}:${rateKey}`, 30, 10_000)) return apiError(429, "rate_limited");
+  const prof = await getOrCreateMetaProfile(env, user.uid);
+  if (!prof.story_cleared_tanya) return apiError(403, "act1_locked");
   return { data, uid: user.uid, eventId, user: { username: user.username, displayName: user.displayName } };
 }
 
@@ -56,11 +58,16 @@ export async function handleRaidSync(req: Request, env: Env): Promise<Response> 
   const data = parsed.data;
   const eventId = await resolveEventId(env, data.event_id);
   if (!eventId) return apiError(400, "bad_event");
-  const user = await gameUser(env, String(data.token || ""));
+  const user = await gameUser(env, extractToken(req, new URL(req.url), data.token));
   if (!user) return apiError(403, "unauthorized");
   const maint = await maintenanceState(env);
   if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
   if (!allowRate(`${user.uid}:raid_sync`, 30, 10_000)) return apiError(429, "rate_limited");
+  const prof = await getOrCreateMetaProfile(env, user.uid);
+  if (!prof.story_cleared_tanya) return apiError(403, "act1_locked");
+
+  const runId = String(data.run_id || "").trim().slice(0, 64);
+  if (!runId) return apiError(400, "bad_run_id");
 
   if (maint.frozen) {
     const [ev, part, leaderboard] = await Promise.all([
@@ -93,7 +100,7 @@ export async function handleRaidSync(req: Request, env: Env): Promise<Response> 
     username: user.username,
     displayName: user.displayName,
     runDamage: safeInt(data.run_damage, 0, 5_000_000, 0),
-    runId: String(data.run_id || "").slice(0, 64),
+    runId,
     kentsKilled: safeInt(data.kents_killed, 0, 100, 0),
     runFinished: Boolean(data.run_finished),
     cardLevels,
@@ -112,7 +119,7 @@ export async function handleRaidSync(req: Request, env: Env): Promise<Response> 
       won: Boolean(data.run_finished),
       battle_won: Boolean(data.run_finished && data.run_won),
       enemy_kind: "event",
-      run_id: String(data.run_id || "").slice(0, 64),
+      run_id: runId,
     });
   }
   return json({
@@ -136,11 +143,13 @@ export async function handleRaidRoulette(req: Request, env: Env): Promise<Respon
   const data = parsed.data;
   const eventId = await resolveEventId(env, data.event_id);
   if (!eventId) return apiError(400, "bad_event");
-  const user = await gameUser(env, String(data.token || ""));
+  const user = await gameUser(env, extractToken(req, new URL(req.url), data.token));
   if (!user) return apiError(403, "unauthorized");
   const maint = await maintenanceState(env);
   if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
   if (!allowRate(`${user.uid}:raid_roulette`, 20, 10_000)) return apiError(429, "rate_limited");
+  const prof = await getOrCreateMetaProfile(env, user.uid);
+  if (!prof.story_cleared_tanya) return apiError(403, "act1_locked");
 
   const rawCl = data.card_levels;
   const cardLevels = rawCl && typeof rawCl === "object" && !Array.isArray(rawCl)
@@ -162,11 +171,13 @@ export async function handleRaidHit(req: Request, env: Env): Promise<Response> {
   if (!parsed.ok) return parsed.response;
   const data = parsed.data;
   if (!(await resolveEventId(env, data.event_id))) return apiError(400, "bad_event");
-  const user = await gameUser(env, String(data.token || ""));
+  const user = await gameUser(env, extractToken(req, new URL(req.url), data.token));
   if (!user) return apiError(403, "unauthorized");
   const maint = await maintenanceState(env);
   if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
   if (!allowRate(`${user.uid}:raid_hit`, 60, 10_000)) return apiError(429, "rate_limited");
+  const prof = await getOrCreateMetaProfile(env, user.uid);
+  if (!prof.story_cleared_tanya) return apiError(403, "act1_locked");
   const dmg = safeInt(data.dmg, 0, 99999, 0);
   if (dmg <= 0) return json({ ok: true, seq: HIT_SEQ });
   HIT_SEQ += 1;

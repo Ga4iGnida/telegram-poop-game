@@ -28,7 +28,8 @@ function getCardView(cardId, explicitLvl = null) {
 
 function getActiveHeroId(mode = "story") {
   let hid = (META && META.profile && META.profile.active_hero) || "tanya";
-  if (mode === "story" && META && META.profile && !META.profile.story_cleared_tanya) hid = "tanya";
+  // Сюжет всегда ведёт Таня: история написана от её лица (Акт I — её бывшие, Акт II — дворовая разборка).
+  if (mode === "story") hid = "tanya";
   return (CONFIG && CONFIG.heroes && CONFIG.heroes[hid]) ? hid : "tanya";
 }
 
@@ -519,7 +520,7 @@ function renderDeckLoadoutBox() {
         ${deckLoadoutOpen ? "Свернуть ▲" : "Сменить ГГ / Напарников ▼"}
       </button>
     </div>
-    <div class="muted loadout-uniques">Ульта ГГ — <b>${escHtml(heroUlt.name || "—")}</b>: ${escHtml(heroUlt.desc || "")} · Готова при 100% Ярости</div>
+    <div class="muted loadout-uniques">Ульта ГГ — <b>${escHtml(heroUlt.name || "—")}</b>: ${escHtml(heroUlt.desc || "")} · Готова при 100% Ярости. В сюжете играет Таня — история написана от её лица; в Бесконечности можно выбрать любого героя.</div>
   `;
   if (deckLoadoutOpen) {
     html += `<div class="loadout-row"><span class="loadout-lbl">Главный герой:</span><div class="loadout-hero-grid">`;
@@ -703,6 +704,8 @@ function saveCurrentDeckAsPreset() {
   showDeckPresetHint(`Колода «${rawName}» сохранена!`);
 }
 
+const RARITY_RU = { common: "ОБЫЧНАЯ", rare: "РЕДКАЯ", epic: "ЭПИЧЕСКАЯ", legendary: "ЛЕГЕНДАРНАЯ" };
+
 function matchesDeckFilter(card, filterKey) {
   const isLeg = card.rarity === "legendary";
   if (filterKey === "all") return true;
@@ -784,15 +787,14 @@ function renderDeckBuilder() {
     const wrap = document.createElement("div");
     wrap.className = `db-card ${rarityCls} ${maxLvlCls} ${pickedCount > 0 ? "is-picked" : ""} ${isLeg ? "is-legendary" : ""} ${owned ? "" : "is-unowned"}`;
     const badge = pickedCount > 0 ? ` [${pickedCount}]` : "";
-    const tag = isLeg ? "ЛЕГЕНДА · " : "";
 
     if (!owned) {
       wrap.innerHTML = `
         <div class="db-card-head">
           <img src="${c.art}" onerror="this.src='/game/assets/card_back.jpg'" alt="" />
           <div style="flex:1">
-            <div class="db-card-title">${escHtml(c.name)} (${c.cost} ОД) <span class="muted">· ${(c.rarity || "common").toUpperCase()}</span></div>
-            <div class="muted">${tag}${escHtml(c.short_desc)}</div>
+            <div class="db-card-title">${escHtml(c.name)} (${c.cost} ОД) <span class="muted">· ${RARITY_RU[c.rarity] || RARITY_RU.common}</span></div>
+            <div class="muted">${escHtml(c.short_desc)}</div>
           </div>
         </div>
         <div class="db-card-desc">${escHtml(c.desc)}</div>
@@ -808,8 +810,8 @@ function renderDeckBuilder() {
       legHead.innerHTML = `
         <img src="${c.art}" onerror="this.src='/game/assets/card_back.jpg'" alt="" />
         <div style="flex:1">
-          <div class="db-card-title" title="ОД — стоимость карты">${escHtml(c.name)}${badge} (${c.cost} ОД)</div>
-          <div class="muted">${tag}${escHtml(c.short_desc)}</div>
+          <div class="db-card-title" title="ОД — стоимость карты">${escHtml(c.name)}${badge} (${c.cost} ОД) <span class="muted">· ЛЕГЕНДАРНАЯ</span></div>
+          <div class="muted">${escHtml(c.short_desc)}</div>
         </div>
       `;
       const legDesc = document.createElement("div");
@@ -980,21 +982,30 @@ function applyHardmodeToConfig(tier) {
   const tierChip = {
     id: "hardmode_tier",
     val: t,
-    label: `Сложность ${row.label || "+" + t} · ${row.stat_pct || 100}%`,
-    desc: `Хардмод сюжетки: статы врагов ${row.stat_pct || 100}% от базовых, очки ×${row.score_mult || 1}.`,
+    label: `Сложность ${row.label || "+" + t} · HP ×${hp}`,
+    desc: `Хардмод сюжетки: HP врагов ×${hp}, урон ×${dmg}, очки ×${row.score_mult || 1}.`,
   };
   const scaleMove = (mv) => {
     if (!mv) return;
     // Блок не множим — как _apply_enemy_override (он масштабирует HP, урон и щит фазы 2).
     if (mv.dmg > 0) mv.dmg = Math.max(1, Math.round(mv.dmg * dmg));
   };
+  const scaleSummon = (s) => {
+    if (!s) return;
+    if (s.hp > 0) s.hp = Math.max(1, Math.round(s.hp * hp));
+    if (s.atk > 0) s.atk = Math.max(1, Math.round(s.atk * dmg));
+  };
+  const scaleSummons = (arr) => { if (Array.isArray(arr)) arr.forEach(scaleSummon); };
   const scaleEnemy = (e) => {
     if (!e) return;
     e.max_hp = Math.max(1, Math.round((e.max_hp || 0) * hp));
     (e.moves || []).forEach(scaleMove);
+    scaleSummons(e.startSummons);
     if (e.phase2) {
       if (e.phase2.shield > 0) e.phase2.shield = Math.round(e.phase2.shield * hp);
       scaleMove(e.phase2.extra_move);
+      if (e.phase2.summon) scaleSummon(e.phase2.summon);
+      scaleSummons(e.phase2.summons);
     }
     if (mods.length) e.mechanics = (e.mechanics || []).concat([{ ...tierChip }], mods.map((m) => ({ ...m })));
   };

@@ -1,6 +1,6 @@
 ﻿import { beforeEach, describe, expect, it } from "vitest";
 import worker from "../src/index";
-import { createTestEnv, type TestEnv } from "./helpers/d1";
+import { createTestEnv, queryTestDb, type TestEnv } from "./helpers/d1";
 import { signGameToken } from "../src/lib/token";
 
 const ctx = {
@@ -22,6 +22,15 @@ async function post(env: TestEnv, path: string, body: unknown, tok?: string) {
     headers: { "content-type": "application/json", ...(tok ? { authorization: `Bearer ${tok}` } : {}) },
     body: JSON.stringify(body),
   });
+}
+
+function unlockAct1(env: TestEnv, uid = 42): void {
+  env.__db
+    .prepare(
+      `INSERT INTO player_meta (user_id, story_cleared_tanya) VALUES (?, 1)
+       ON CONFLICT(user_id) DO UPDATE SET story_cleared_tanya = 1`,
+    )
+    .run(uid);
 }
 
 describe("http api", () => {
@@ -156,6 +165,7 @@ describe("http api", () => {
 
   it("serves raid state and syncs damage", async () => {
     const tok = await token(env);
+    unlockAct1(env);
     const state = await (await call(env, `/api/game/raid/state?token=${encodeURIComponent(tok)}`)).json() as any;
     expect(state.raid.event_id).toBe("sonya_syphilis");
     expect(state.participant.user_id).toBe(42);
@@ -194,6 +204,7 @@ describe("http api", () => {
     expect(scoreQueries, `score used ${scoreQueries} queries`).toBeLessThan(50);
 
     const beforeRaid = e.__queries();
+    unlockAct1(e);
     await post(e, "/api/game/raid/sync", { token: tok, run_damage: 500, run_id: "r-1", kents_killed: 1 });
     const raidQueries = e.__queries() - beforeRaid;
     expect(raidQueries, `raid sync used ${raidQueries} queries`).toBeLessThan(50);
@@ -208,7 +219,7 @@ describe("http api", () => {
     const e = createTestEnv();
     const tok = await token(e, 999);
     const sc = await (await post(e, "/api/game/score", {
-      token: tok, mode: "story", score: 1000, stage: 12, won: true, turns: 30, damage: 1000, difficulty: 10,
+      token: tok, mode: "story", score: 1000, stage: 12, won: true, turns: 30, damage: 1000, difficulty: 10, run_id: "locked-hardmode",
     })).json() as any;
     expect(sc.ok).toBe(true);
     expect(sc.stats.best_score).toBe(1000);
@@ -218,6 +229,133 @@ describe("http api", () => {
       deck: { cards: ["chair_pgvgv", "chair_pgvgv", "idi_v_pen", "idi_v_pen", "fact", "fact", "tyson_bez_skidki", "tyson_bez_skidki"] },
     });
     expect(badDeck.status).toBe(400);
+  });
+
+  it("requires run_id on score posts", async () => {
+    const e = createTestEnv();
+    const tok = await token(e);
+    const r = await post(e, "/api/game/score", { token: tok, mode: "story", score: 100, stage: 1, won: true, turns: 5, damage: 100 });
+    expect(r.status).toBe(400);
+    expect((await r.json() as any).error).toBe("bad_run_id");
+    expect(Number(queryTestDb<{ n: number }>(e, "SELECT COUNT(*) AS n FROM game_scores")[0].n)).toBe(0);
+  });
+
+  it("does not pay win rewards for a replayed or already-won run", async () => {
+    const e = createTestEnv();
+    const tok = await token(e, 71);
+    const metaUrl = `/api/game/meta/state?token=${encodeURIComponent(tok)}`;
+    const score = (body: Record<string, unknown>) => post(e, "/api/game/score", { token: tok, mode: "story", turns: 10, ...body });
+
+    await score({ score: 100, stage: 2, won: true, damage: 300, run_id: "win-a" });
+    await score({ score: 100, stage: 2, won: true, damage: 300, run_id: "win-b" });
+    const before = await (await call(e, metaUrl)).json() as any;
+    expect(before.profile.stats.story_wins).toBe(2);
+
+    // A then B then A again must not pay the win a second time.
+    const replay = await (await score({ score: 100, stage: 2, won: true, damage: 300, run_id: "win-a" })).json() as any;
+    expect(replay.stats.wins_count).toBe(2);
+    const afterReplay = await (await call(e, metaUrl)).json() as any;
+    expect(afterReplay.profile.stats.story_wins).toBe(2);
+    expect(afterReplay.profile.tugriki).toBe(before.profile.tugriki);
+
+    // Extra damage on an already-won run pays damage XP at most, never win rewards.
+    await (await score({ score: 100, stage: 2, won: true, damage: 301, run_id: "win-b" })).json();
+    const afterBump = await (await call(e, metaUrl)).json() as any;
+    expect(afterBump.profile.stats.story_wins).toBe(2);
+    expect(afterBump.profile.tugriki).toBe(before.profile.tugriki);
+  });
+
+  it("pays nothing for impossible-speed story clears", async () => {
+    const e = createTestEnv();
+    const tok = await token(e, 72);
+    const res = await (await post(e, "/api/game/score", {
+      token: tok, mode: "story", score: 5000, stage: 12, won: true, turns: 10, damage: 5000, run_id: "speed-1",
+    })).json() as any;
+    expect(res.stats.best_score).toBe(0);
+    expect(res.meta_rewards?.gained_tugriki ?? 0).toBe(0);
+    const meta = await (await call(e, `/api/game/meta/state?token=${encodeURIComponent(tok)}`)).json() as any;
+    expect(meta.profile.stats.story_wins ?? 0).toBe(0);
+    expect(meta.profile.stats.act2_cleared).toBeUndefined();
+  });
+
+  it("accepts a Bearer token on the leaderboard", async () => {
+    const e = createTestEnv();
+    const tok = await token(e, 73);
+    await post(e, "/api/game/score", { token: tok, mode: "story", score: 123, stage: 1, turns: 5, damage: 50, run_id: "lb-1" });
+    const withHeader = await call(e, "/api/game/leaderboard", { headers: { authorization: `Bearer ${tok}` } });
+    expect((await withHeader.json() as any).player_rank).toBe(1);
+    const noToken = await call(e, "/api/game/leaderboard");
+    expect((await noToken.json() as any).player_rank).toBeNull();
+  });
+
+  it("requires Ruslan to be the active hero for an extra legendary", async () => {
+    const e = createTestEnv();
+    const tok = await token(e, 74);
+    e.__db
+      .prepare(
+        `INSERT INTO player_meta (user_id, unlocked_heroes, active_hero) VALUES (?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET unlocked_heroes = excluded.unlocked_heroes, active_hero = excluded.active_hero`,
+      )
+      .run(74, JSON.stringify(["tanya", "ruslan"]), "tanya");
+    const insertCard = e.__db.prepare("INSERT INTO player_cards (user_id, card_id, level) VALUES (?, ?, 1)");
+    insertCard.run(74, "leg_biysk_queen");
+    insertCard.run(74, "leg_venereal_storm");
+    const deck = {
+      cards: ["chair_pgvgv", "chair_pgvgv", "idi_v_pen", "idi_v_pen", "fact", "fact", "tarelochnitsa", "tarelochnitsa"],
+      legendary: "leg_biysk_queen",
+      extraLegendary: "leg_venereal_storm",
+    };
+    expect((await post(e, "/api/game/deck", { token: tok, deck })).status).toBe(400);
+    e.__db.prepare("UPDATE player_meta SET active_hero = 'ruslan' WHERE user_id = ?").run(74);
+    expect((await post(e, "/api/game/deck", { token: tok, deck })).status).toBe(200);
+  });
+
+  it("caps repeated max-damage raid runs and keeps a plausible run intact", async () => {
+    const e = createTestEnv();
+    unlockAct1(e, 75);
+    const tok = await token(e, 75);
+    const raid = (body: Record<string, unknown>) =>
+      post(e, "/api/game/raid/sync", { token: tok, event_id: "sonya_syphilis", ...body });
+
+    const first = await (await raid({ run_damage: 5_000_000, run_id: "farm-1" })).json() as any;
+    const second = await (await raid({ run_damage: 5_000_000, run_id: "farm-2" })).json() as any;
+    expect(first.delta).toBeGreaterThan(0);
+    expect(first.delta).toBeLessThan(250_000);
+    expect(second.delta).toBeLessThan(250_000);
+    expect(first.raid.current_hp - second.raid.current_hp).toBe(second.delta);
+    expect(second.meta_rewards?.gained_tugriki || 0).toBeLessThan(4050);
+
+    unlockAct1(e, 76);
+    const tok2 = await token(e, 76);
+    const normal = await (await post(e, "/api/game/raid/sync", {
+      token: tok2, event_id: "sonya_syphilis", run_damage: 10_000, run_id: "normal-1",
+    })).json() as any;
+    expect(normal.delta).toBe(10_000);
+  });
+
+  it("locks raid mutations until Act I is cleared and requires a run_id", async () => {
+    const e = createTestEnv();
+    const tok = await token(e, 77);
+    const locked = await post(e, "/api/game/raid/sync", { token: tok, run_damage: 100, run_id: "locked-1" });
+    expect(locked.status).toBe(403);
+    expect((await locked.json() as any).error).toBe("act1_locked");
+    expect((await post(e, "/api/game/raid/solo/start", { token: tok })).status).toBe(403);
+    expect((await post(e, "/api/game/raid/hit", { token: tok, dmg: 10 })).status).toBe(403);
+
+    unlockAct1(e, 77);
+    const noRun = await post(e, "/api/game/raid/sync", { token: tok, run_damage: 100 });
+    expect(noRun.status).toBe(400);
+    expect((await noRun.json() as any).error).toBe("bad_run_id");
+    expect((await post(e, "/api/game/raid/sync", { token: tok, run_damage: 100, run_id: "locked-1" })).status).toBe(200);
+  });
+
+  it("accepts a Bearer token on raid sync", async () => {
+    const e = createTestEnv();
+    unlockAct1(e, 78);
+    const tok = await token(e, 78);
+    const r = await post(e, "/api/game/raid/sync", { event_id: "sonya_syphilis", run_damage: 500, run_id: "bearer-1" }, tok);
+    expect(r.status).toBe(200);
+    expect((await r.json() as any).delta).toBe(500);
   });
 });
 

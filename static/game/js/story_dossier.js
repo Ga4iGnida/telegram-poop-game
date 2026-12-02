@@ -68,7 +68,9 @@ function renderStoryChapterRail() {
   if (story.prologue && story.prologue.lines) {
     entries.push({ key: "prologue", label: "Пролог", title: story.prologue.title });
   }
+  const newbie = !(META && META.profile && META.profile.story_cleared_tanya) && (!PLAYER.stats || (PLAYER.stats.wins_count || 0) === 0);
   (CONFIG.bosses || []).forEach((b, i) => {
+    if (newbie && i > 0) return;
     const ch = story.chapters && story.chapters[b.id];
     if (ch) entries.push({ key: `ch:${i}`, label: `Глава ${i + 1}`, title: ch.title });
   });
@@ -170,6 +172,9 @@ function renderStoryChronicle() {
       ${bossHtml}
     `;
     list.appendChild(card);
+    if (b.id === "nikita" && story.interludes && story.interludes.act2) {
+      addSimpleCard(story.interludes.act2);
+    }
   });
 
   if (!newbie) addSimpleCard(story.epilogue);
@@ -220,7 +225,7 @@ function renderHardmodePicker() {
         <strong>СЛОЖНОСТЬ СЮЖЕТА</strong>
         <span class="rating-chip">AP ${ap.cap || 12}</span>
       </div>
-      <div class="muted" style="margin-bottom:6px;">Статы врагов: <b>${row.stat_pct || 100}%</b> от базовых · очки рейтинга: <b>×${row.score_mult || 1}</b>. Пройденные ступени открыты всегда, следующая — тоже.</div>
+      <div class="muted" style="margin-bottom:6px;">HP врагов: <b>×${row.hp_mult || 1}</b> · урон: <b>×${row.dmg_mult || 1}</b> · очки рейтинга: <b>×${row.score_mult || 1}</b>. Пройденные ступени открыты всегда, следующая — тоже.</div>
       <div class="hm-tier-row" style="display:flex;flex-wrap:wrap;">${visibleTiers.map((t) => chip(t.tier)).join("")}</div>
       ${newbie && (hm.tiers || []).length > 1 ? `<div class="muted" style="margin:6px 0;">Остальные ступени AP откроются после первой победы.</div>` : ""}
       <div class="muted" style="margin:6px 0;">Моды ступени: ${mods.length ? escHtml(mods.map((m) => m.label).join(" · ")) : "нет (базовая сложность)"}</div>
@@ -612,7 +617,7 @@ function renderDossier() {
       const bossDiv = document.createElement("div");
       bossDiv.className = "dossier-item clickable";
       bossDiv.innerHTML = `
-        <img src="${escHtml(boss.art)}" onerror="this.src='/game/assets/card_back.jpg'" alt="${escHtml(boss.name)}" />
+        <img src="${escHtml(boss.art || boss.avatar || "/game/assets/card_back.jpg")}" onerror="this.src='/game/assets/card_back.jpg'" alt="${escHtml(boss.name)}" />
         <div class="dossier-meta">
           <div><strong>${escHtml(bossLabel)}</strong><span class="rating-chip">${boss.rating || 20}/10</span></div>
           <div style="color:#d8b870;margin:2px 0;">${escHtml(boss.rating_label || "Босс ивента")} · 5 фаз (${maxHpDefault.toLocaleString("ru-RU")} HP)</div>
@@ -666,7 +671,7 @@ function renderDossier() {
         isKent: true,
         isRaidKent: true,
         avatar: k.art,
-        subtitle: `${k.rating_label} · Кент Владососа`,
+        subtitle: `${k.rating_label} · Кент ${boss.name}`,
         max_hp: k.max_hp,
         trait: k.desc,
         intro: (k.barks && k.barks.length) ? `Фразы: «${k.barks.join("» · «")}»` : "",
@@ -699,7 +704,7 @@ function renderDossier() {
       <div class="dossier-meta">
         <div><strong>${b.stage}. ${b.name}</strong><span class="rating-chip">${b.rating}/10</span></div>
         <div style="color:#d8b870;margin:2px 0;">${b.subtitle}</div>
-        <div class="muted">${b.trait} (HP: ${b.max_hp})</div>
+        <div class="muted">${b.bio ? `<em>${b.bio}</em><br>` : ""}${b.trait} (HP: ${b.max_hp})</div>
       </div>
     `;
     div.onclick = () => {
@@ -867,7 +872,7 @@ async function openPlayerProfileModal(uid) {
     const mc = (CONFIG && CONFIG.meta_config) || {};
     const cos = mc.cosmetics || {};
     const selFrame = (cos.frames || []).find((f) => f.id === (p.selected_cosmetics && p.selected_cosmetics.frames)) || { css_class: "frame-default" };
-    const selTitle = (cos.titles || []).find((x) => x.id === (p.selected_cosmetics && p.selected_cosmetics.titles)) || { name: "Новичок Дым'Ок" };
+    const selTitle = (cos.titles || []).find((x) => x.id === (p.selected_cosmetics && p.selected_cosmetics.titles)) || { name: "Новичок Дым'Ока" };
     const heroCfg = (mc.hero_roster || []).find((h) => h.id === p.active_hero) || { name: "Таня", avatar: "/game/assets/chars/tanya.webp" };
     const cachedAva = (typeof getCachedAvatarBlob === "function" && TOKEN) ? getCachedAvatarBlob(p.user_id) : null;
     const avaUrl = (typeof cachedAva === "string" ? cachedAva : heroCfg.avatar);
@@ -1010,7 +1015,7 @@ function renderLeaderboard() {
   if (!LEADERBOARD.length) {
     const emptyCard = document.createElement("div");
     emptyCard.className = "dossier-item";
-    emptyCard.innerHTML = `<div class="dossier-meta">Пока пусто. Стань первым, кто разъебёт Никиту (10/10)!</div>`;
+    emptyCard.innerHTML = `<div class="dossier-meta">Пока пусто. Стань первым, кто разъебёт Пятилетнюю (10/10) и весь хор бывших!</div>`;
     list.appendChild(emptyCard);
     return;
   }
@@ -1330,7 +1335,9 @@ function pickEndlessOffers() {
 function openEndlessBranchScreen() {
   const e = ensureEndlessState();
   const branches = endlessCfg().branches || [];
-  const mut = (endlessCfg().mutators || []).find((m) => m.id === e.mutator) || null;
+  // Мутатор применяется только к боссу круга (узел 4/5) — не пугаем им на промежуточных ветках.
+  const mutBase = (endlessCfg().mutators || []).find((m) => m.id === e.mutator) || null;
+  const mut = (mutBase && e.node === 3) ? { ...mutBase, name: `Босс круга: ${mutBase.name}` } : null;
   renderForkModal(
     `КРУГ ${e.cycle} · УЗЕЛ ${e.node + 1}/5`,
     "Выбери ветку",

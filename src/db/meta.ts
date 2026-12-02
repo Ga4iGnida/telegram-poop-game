@@ -146,7 +146,8 @@ export async function getOrCreateMetaProfile(env: Env, userId: number): Promise<
   const select = "SELECT xp, level, tugriki, unlocked_heroes, story_cleared_tanya, active_hero, active_allies, selected_cosmetics, owned_cosmetics, stats, ascendancy_points_bonus FROM player_meta WHERE user_id = ?";
   let row = await first<Record<string, unknown>>(env, select, uid);
   if (!row) {
-    await run(env, "INSERT OR IGNORE INTO player_meta (user_id) VALUES (?)", uid);
+    // FTUE: a brand-new profile starts with one free standard case so the shop is not dead on launch.
+    await run(env, "INSERT OR IGNORE INTO player_meta (user_id, stats) VALUES (?, '{\"free_standard_cases\":1}')", uid);
     row = await first<Record<string, unknown>>(env, select, uid);
   }
   const lv = Math.max(1, int(row?.level ?? 1, 1));
@@ -621,8 +622,9 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   const stats: AnyObj = { ...prof.stats };
   stats.total_damage = int(stats.total_damage) + Math.max(0, damage);
   if (runId) {
+    const sameRun = String(stats.score_run_id || "") === runId;
     stats.score_run_id = runId;
-    stats.score_run_damage = Math.max(0, runTotal);
+    stats.score_run_damage = Math.max(sameRun ? Math.max(0, int(stats.score_run_damage)) : 0, Math.max(0, runTotal));
     if (won) stats.score_won_run_id = runId;
   }
   if (mode === "story" && won) stats.story_wins = int(stats.story_wins) + 1;
@@ -1284,28 +1286,33 @@ export async function syncDailyQuests(
 
 export async function claimDailyQuest(env: Env, userId: number, questId: string): Promise<AnyObj> {
   const uid = int(userId);
-  const prof = await getOrCreateMetaProfile(env, uid);
-  const stats: AnyObj = { ...prof.stats };
-  const dq = ensureDailyQuests(stats);
-  const q = dq.quests.find((x) => x.id === questId);
-  if (!q) return { ok: false, error: "Задание не найдено" };
-  if (q.claimed) return { ok: false, error: "Награда уже получена" };
-  if (int(q.progress) < int(q.goal)) return { ok: false, error: "Задание ещё не выполнено" };
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const prof = await getOrCreateMetaProfile(env, uid);
+    const expectedStats = JSON.stringify(prof.stats);
+    const stats: AnyObj = { ...prof.stats };
+    const dq = ensureDailyQuests(stats);
+    const q = dq.quests.find((x) => x.id === questId);
+    if (!q) return { ok: false, error: "Задание не найдено" };
+    if (q.claimed) return { ok: false, error: "Награда уже получена" };
+    if (int(q.progress) < int(q.goal)) return { ok: false, error: "Задание ещё не выполнено" };
 
-  q.claimed = true;
-  stats.daily_quests = dq;
-  const reward = int(q.reward);
-  await saveMetaFields(env, uid, {
-    xp: prof.xp,
-    level: prof.level,
-    tugrikiDelta: reward,
-    unlockedHeroes: prof.unlocked_heroes,
-    storyCleared: prof.story_cleared_tanya,
-    selectedCosmetics: prof.selected_cosmetics,
-    ownedCosmetics: prof.owned_cosmetics,
-    stats,
-    apBonus: prof.ascendancy_points_bonus,
-  });
-  const fresh = await getOrCreateMetaProfile(env, uid);
-  return { ok: true, tugriki: fresh.tugriki, reward, daily_quests: dq };
+    q.claimed = true;
+    stats.daily_quests = dq;
+    const reward = int(q.reward);
+    // CAS on the exact stats snapshot, crediting Tugriki in the same statement: a
+    // concurrent claim can never re-credit a quest or lose another quest's flag.
+    const changed = await run(
+      env,
+      "UPDATE player_meta SET stats = ?, tugriki = MAX(0, tugriki + ?), updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND COALESCE(stats, '{}') = ?",
+      JSON.stringify(stats),
+      reward,
+      uid,
+      expectedStats,
+    );
+    if (changed === 1) {
+      const fresh = await getOrCreateMetaProfile(env, uid);
+      return { ok: true, tugriki: fresh.tugriki, reward, daily_quests: dq };
+    }
+  }
+  return { ok: false, error: "Не удалось получить награду" };
 }

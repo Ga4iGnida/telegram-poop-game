@@ -4,7 +4,7 @@ function startNewRun(forceTut = false, mode = "story") {
   if (CONFIG.admin_settings && CONFIG.admin_settings.maintenance && !PLAYER.is_admin && !PLAYER.is_tester) return;
   clearSavedRun();
   // хардмод — только сюжетка: сбрасываем ступень, чтобы не текла в рейд/бесконечный
-  if (typeof applyHardmodeToConfig === "function") applyHardmodeToConfig(0);
+  if (mode !== "story" && typeof applyHardmodeToConfig === "function") applyHardmodeToConfig(0);
   window.GameSFX.click();
   const heroId = typeof getActiveHeroId === "function" ? getActiveHeroId(mode) : "tanya";
   const heroObj = typeof getActiveHeroObj === "function" ? getActiveHeroObj(mode) : CONFIG.hero;
@@ -164,6 +164,11 @@ function tryStunBoss(b, label = "СТАН!") {
     playAnimeFX("parry", "boss-float-layer", { label: "АНТИ-СТАН!", color: "#7cc9ff" });
     return false;
   }
+  if (b.stun_resist > 0 && Math.random() < b.stun_resist) {
+    spawnFloat("boss-float-layer", "СОПРОТИВЛЕНИЕ СТАНУ", "shield");
+    playAnimeFX("parry", "boss-float-layer", { label: "СОПРОТИВЛЕНИЕ СТАНУ", color: "#ffcf5c" });
+    return false;
+  }
   b.stunned = true;
   sfx("stun");
   playAnimeFX("stun", "boss-float-layer", { label });
@@ -272,7 +277,7 @@ function openRaidBonusesModal() {
   });
   const itemPills = Object.entries(itemCounts).map(([id, cnt]) => {
     const def = itemPool.find((x) => x.id === id) || { id, name: id, desc: "" };
-    const art = def.art || `/game/assets/items/item_${id}.png`;
+    const art = def.art || `/game/assets/items/item_${id}.webp`;
     return `<span class="raid-bonus-item-pill" title="${escHtml(def.desc || "")}">
       <img src="${escHtml(art)}" onerror="this.style.display='none'" alt="" />
       <span><b>${escHtml(def.name)}</b>${cnt > 1 ? ` x${cnt}` : ""}</span>
@@ -491,12 +496,15 @@ function syncRaidToServer(runFinished = false, runWon = false, battleWon = false
 async function _doSyncRaidToServer(runFinished = false, runWon = false, battleWon = false, enemyKind = "") {
   if (!state || state.mode !== "raid" || !state.raid || !TOKEN) return;
   if (state.raid.isSolo) return;
+  // сервер требует run_id и по нему отличает продолжение забега от нового
+  if (!state.runId) state.runId = Date.now();
   try {
     const resp = await fetch("/api/game/raid/sync", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         token: TOKEN,
+        run_id: state.runId,
         run_damage: state.raid.runDamage || 0,
         kents_killed: state.raid.kentsKilled || 0,
         unlocked_pct: Math.max(0, 100 - (state.raid.kentsKilled || 0) * 5),
@@ -586,6 +594,7 @@ async function startRaidRun() {
   });
 
   state = {
+    runId: Date.now(),
     mode: "raid",
     heroId,
     activeAllies: raidAllies,
@@ -1313,7 +1322,6 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
   resetHeroReviveForNewBattle();
   state.hero.energy = state.hero.maxEnergy;
   if (Math.random() < Math.min(1, T("turn1_energy_chance"))) state.hero.energy += 1;
-  if (waveIndex === 0) state.hero.passiveUsed = false;
 
   if (stageIdx > 0 && waveIndex === 0) {
     Object.keys(state.allies || {}).forEach((aid) => {
@@ -1407,6 +1415,20 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
         tag: (prol && prol.tag) || "ПРОЛОГ · VHS·94",
         title: (prol && prol.title) || "Сходка у Немировича 147",
         lines: mergedLines
+      };
+    }
+  } else if (stageIdx === 8 && waveIndex === 0) {
+    const inter = story.interludes && story.interludes.act2;
+    const creep1 = story.creeps && story.creeps[tpl.id];
+    const merged = [
+      ...((inter && inter.lines) || []),
+      ...((creep1 && creep1.lines) || [])
+    ];
+    if (merged.length) {
+      scene = {
+        tag: (inter && inter.tag) || "АКТ II · МЕЖДУ КАССЕТАМИ",
+        title: (inter && inter.title) || "Перемотка",
+        lines: merged
       };
     }
   } else if (isCreep) {

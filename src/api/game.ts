@@ -1,7 +1,7 @@
 ﻿import type { Env } from "../env";
 import { all, jparse } from "../db/client";
 import { getGameOverrides, isAdmin } from "../db/settings";
-import { getGameDeck, getGameLeaderboard, getGameLeaderboardMeta, getEndlessLeaderboard, getPlayerGameStats, getGameRun, saveGameDeck, saveGameRun, clearGameRun, submitGameRun } from "../db/scores";
+import { getGameDeck, getGameLeaderboard, getGameLeaderboardMeta, getEndlessLeaderboard, getPlayerGameStats, getGameRun, saveGameDeck, saveGameRun, clearGameRun, submitGameRun, getRunReceipt } from "../db/scores";
 import { getRaidEvent, getRaidLeaderboard, getRaidParticipant } from "../db/raid";
 import { getDmBlockedUids } from "../db/targets";
 import { getOrCreateMetaProfile, getTalentsState, awardRunRewards, getPlayerAllies, getPlayerAchievements, getPublicPlayerProfile, enrichLeaderboardDifficulty, ensureDailyQuests } from "../db/meta";
@@ -117,7 +117,7 @@ export async function handleLeaderboard(req: Request, env: Env): Promise<Respons
   const url = new URL(req.url);
   const eventId = await resolveEventId(env, url.searchParams.get("event_id"));
   if (!eventId) return apiError(400, "bad_event");
-  const user = await gameUser(env, url.searchParams.get("token") || "");
+  const user = await gameUser(env, extractToken(req, url));
   const [lbMeta, leaderboard, endless, raid, raidLb] = await Promise.all([
     getGameLeaderboardMeta(env, user?.uid || null),
     getGameLeaderboard(env, 50, eventId),
@@ -155,15 +155,16 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   const damage = safeInt(body.damage, 0, 999999, 0);
   const endlessWave = safeInt(body.endless_wave, 0, 9999, 0);
   const runId = String(body.run_id || "").trim().slice(0, 64);
+  if (!runId) return apiError(400, "bad_run_id");
 
-  let damageDelta = damage;
-  let prevStats: Record<string, any> | null = null;
-  if (runId || (mode === "story" && difficulty > 0)) {
-    prevStats = (await getOrCreateMetaProfile(env, user.uid)).stats;
-    if (runId) {
-      const baseline = prevStats.score_run_id === runId ? Number(prevStats.score_run_damage || 0) : 0;
-      damageDelta = Math.max(0, damage - baseline);
-    }
+  // Receipts are the anti-replay source of truth: they track every run, not just the last one.
+  const prevStats: Record<string, any> = (await getOrCreateMetaProfile(env, user.uid)).stats;
+  const receipt = await getRunReceipt(env, user.uid, runId);
+  const sameRun = String(prevStats.score_run_id || "") === runId;
+  let damageDelta = 0;
+  if (!receipt) damageDelta = damage;
+  else if (sameRun || !prevStats.score_run_id) {
+    damageDelta = Math.max(0, damage - (sameRun ? Number(prevStats.score_run_damage || 0) : 0));
   }
   if (mode === "story" && difficulty > 0) {
     const best = Number(prevStats?.hardmode_best_tier ?? -1);
@@ -174,7 +175,9 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   const maxRawScore = mode === "endless" ? Math.max(5000, (endlessWave || 1) * 5000) : Math.max(2000, Math.max(1, stage) * 3500);
   let score = impossibleSpeed ? 0 : Math.min(safeInt(body.score, 0, 999999, 0), maxRawScore);
   if (mode === "story" && difficulty > 0) score = applyHardmodeScore(score, difficulty);
-  const wonDuplicate = Boolean(runId && won && prevStats && prevStats.score_won_run_id === runId);
+  const wonDuplicate = Boolean(won && receipt && Number(receipt.won) === 1);
+  // A duplicate/impossible win must not pay story_wins, AP or stage Tugriki again.
+  const rewardWon = won && !wonDuplicate && !impossibleSpeed;
 
   if (maint.frozen) {
     const lbMeta = await getGameLeaderboardMeta(env, user.uid);
@@ -232,16 +235,16 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   const forkPct = Math.max(0, Math.min(0.2, Number(body.fork_tug_pct) || 0));
 
   let metaRewards: Record<string, any> | null = null;
-  if (!runId || damageDelta > 0 || (won && !wonDuplicate)) {
+  if (damageDelta > 0 || rewardWon) {
     metaRewards = await awardRunRewards(env, {
       user_id: user.uid,
       damage: rewardDamage,
       turns,
       mode,
-      won,
+      won: rewardWon,
       stage,
       endless_wave: endlessWave,
-      battle_won: Boolean(body.battle_won),
+      battle_won: won && !rewardWon ? false : Boolean(body.battle_won),
       enemy_kind: String(body.enemy_kind || ""),
       synergies_triggered: safeInt(body.synergies_triggered, 0, 10000, 0),
       summons_spawned: safeInt(body.summons_spawned, 0, 10000, 0),
@@ -302,9 +305,9 @@ export async function handleDeck(req: Request, env: Env): Promise<Response> {
   const counts = new Map<string, number>();
   for (const rawCid of deck.cards) {
     const cid = String(rawCid || "");
-    const c = cardsCfg[cid];
+    const c = Object.hasOwn(cardsCfg, cid) ? cardsCfg[cid] : null;
     if (!c || c.rarity === "legendary") return apiError(400, "invalid_deck_card");
-    if (!(cid in owned) && !c.starter) return apiError(400, "unowned_card");
+    if (!Object.hasOwn(owned, cid) && !c.starter) return apiError(400, "unowned_card");
     const next = (counts.get(cid) || 0) + 1;
     const maxCop = Number(c.cooldown || 0) > 0 ? 1 : 2;
     if (next > maxCop) return apiError(400, "too_many_copies");
@@ -313,12 +316,12 @@ export async function handleDeck(req: Request, env: Env): Promise<Response> {
   const checkLeg = (rawLeg: unknown) => {
     if (!rawLeg) return true;
     const lid = String(rawLeg);
-    const lc = cardsCfg[lid];
-    return Boolean(lc && lc.rarity === "legendary" && lid in owned);
+    const lc = Object.hasOwn(cardsCfg, lid) ? cardsCfg[lid] : null;
+    return Boolean(lc && lc.rarity === "legendary" && Object.hasOwn(owned, lid));
   };
   if (!checkLeg(deck.legendary)) return apiError(400, "invalid_legendary");
   if (deck.extraLegendary) {
-    if (!prof.unlocked_heroes.includes("ruslan") && prof.active_hero !== "ruslan") return apiError(400, "extra_legendary_locked");
+    if (prof.active_hero !== "ruslan") return apiError(400, "extra_legendary_locked");
     if (!checkLeg(deck.extraLegendary) || String(deck.extraLegendary) === String(deck.legendary || "")) return apiError(400, "invalid_legendary");
   }
   const raw = JSON.stringify(deck);
@@ -362,7 +365,10 @@ export async function handlePublicProfile(req: Request, env: Env): Promise<Respo
 
 export async function handleAvatar(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
-  const payload = await verifyGameToken(extractToken(req, url), env.BOT_TOKEN);
+  // Header-only on purpose: query tokens end up in logs and referrers.
+  const header = req.headers.get("authorization") || "";
+  const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+  const payload = await verifyGameToken(token, env.BOT_TOKEN);
   if (!payload) return new Response(null, { status: 403 });
   const uid = Number(url.pathname.split("/").pop() || 0);
   if (!Number.isInteger(uid) || uid <= 0) return new Response(null, { status: 404 });

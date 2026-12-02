@@ -131,19 +131,40 @@ export async function getDailyShop(env: Env, userId: number): Promise<AnyObj> {
 
 export async function rerollDailyShop(env: Env, userId: number): Promise<AnyObj> {
   const uid = Number(userId);
-  const prof = await getOrCreateMetaProfile(env, uid);
-  const shop = await getDailyShop(env, uid);
-  const cost = Math.trunc(Number(shop.reroll_cost));
-  if (Number(prof.tugriki) < cost) return { ok: false, error: `Нужно ${cost} Тугриков` };
+  const owned = await getPlayerCards(env, uid);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const prof = await getOrCreateMetaProfile(env, uid);
+    const shop = await getDailyShop(env, uid);
+    const cost = Math.trunc(Number(shop.reroll_cost));
+    if (Number(prof.tugriki) < cost) return { ok: false, error: `Нужно ${cost} Тугриков` };
 
-  const slots = buildDailySlots(await getPlayerCards(env, uid));
-  const newRc = Number(shop.reroll_count) + 1;
-  await batch(env, [
-    stmt(env, "UPDATE player_meta SET tugriki = tugriki - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND tugriki >= ?", cost, uid, cost),
-    stmt(env, "UPDATE player_daily_shop SET slots = ?, reroll_count = ? WHERE user_id = ? AND shop_date = ?", JSON.stringify(slots), newRc, uid, String(shop.shop_date)),
-  ]);
-  const fresh = await getOrCreateMetaProfile(env, uid);
-  return { ok: true, shop: await getDailyShop(env, uid), tugriki: Number(fresh.tugriki) };
+    const paid = await run(
+      env,
+      "UPDATE player_meta SET tugriki = tugriki - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND tugriki >= ?",
+      cost,
+      uid,
+      cost,
+    );
+    if (paid === 0) return { ok: false, error: `Нужно ${cost} Тугриков` };
+
+    // CAS on reroll_count: two overlapping rerolls cannot both claim the same cheap tier.
+    const claimed = await run(
+      env,
+      "UPDATE player_daily_shop SET slots = ?, reroll_count = ? WHERE user_id = ? AND shop_date = ? AND COALESCE(reroll_count, 0) = ?",
+      JSON.stringify(buildDailySlots(owned)),
+      Number(shop.reroll_count) + 1,
+      uid,
+      String(shop.shop_date),
+      Number(shop.reroll_count),
+    );
+    if (claimed > 0) {
+      const fresh = await getOrCreateMetaProfile(env, uid);
+      return { ok: true, shop: await getDailyShop(env, uid), tugriki: Number(fresh.tugriki) };
+    }
+    // Lost the race: refund and retry at the now-higher price.
+    await addTugriki(env, uid, cost);
+  }
+  return { ok: false, error: "Не удалось обновить магазин" };
 }
 
 function buildGrantCardStep(
@@ -286,8 +307,9 @@ function rollRarityNoPity(banner: AnyObj, legProb: number): string {
 
 export async function openCaseBanner(env: Env, userId: number, bannerId: string, openCount = 1): Promise<AnyObj> {
   const uid = Number(userId);
+  // Own-property check: `__proto__`/`constructor` must not resolve to Object.prototype.
+  if (!Object.hasOwn(CASE_BANNERS, bannerId)) return { ok: false, error: "Кейс не найден" };
   const banner = CASE_BANNERS[bannerId];
-  if (!banner) return { ok: false, error: "Кейс не найден" };
   const pulls = openCount === 5 ? 5 : 1;
 
   const prof = await getOrCreateMetaProfile(env, uid);
@@ -326,8 +348,6 @@ export async function openCaseBanner(env: Env, userId: number, bannerId: string,
   }
 
   const overallOdds = (banner.odds ?? {}) as Record<string, number>;
-  const [pityMap, owned] = await Promise.all([getPityStates(env, uid), getPlayerCards(env, uid)]);
-  const pity = pityMap[bannerId];
   const softPity = Number(banner.leg_soft_pity);
   const hardPity = Number(banner.leg_hard_pity);
   const cardsPerCase = Math.trunc(Number(banner.cards_count ?? 3));
@@ -335,76 +355,121 @@ export async function openCaseBanner(env: Env, userId: number, bannerId: string,
   const rank: Record<string, number> = { common: 0, rare: 1, epic: 2, legendary: 3 };
   const allIds = Object.keys(CARDS);
   let highestRarity = "common";
-  const rewards: AnyObj[] = [];
-  const batchStmts: D1PreparedStatement[] = [];
+  let rewards: AnyObj[] = [];
+  let batchStmts: D1PreparedStatement[] = [];
+  let pityClaimed = false;
 
-  for (let pIdx = 0; pIdx < pulls; pIdx += 1) {
-    // Guarantee counts opened cases, not granted cards.
-    pity.pulls_since_rare += 1;
-    pity.pulls_since_epic += 1;
-    pity.pulls_since_leg += 1;
+  // Claim the pity snapshot before any card is granted: two overlapping opens must not
+  // both pay out a legendary on the same hard-pity threshold.
+  for (let attempt = 0; attempt < 3 && !pityClaimed; attempt += 1) {
+    const [pityMap, owned] = await Promise.all([getPityStates(env, uid), getPlayerCards(env, uid)]);
+    const prevPity = Object.hasOwn(pityMap, bannerId) ? pityMap[bannerId] : {};
+    const pity: AnyObj = {
+      pulls_since_rare: Math.max(0, Math.trunc(Number(prevPity.pulls_since_rare ?? 0))),
+      pulls_since_epic: Math.max(0, Math.trunc(Number(prevPity.pulls_since_epic ?? 0))),
+      pulls_since_leg: Math.max(0, Math.trunc(Number(prevPity.pulls_since_leg ?? 0))),
+      guaranteed_featured: Boolean(prevPity.guaranteed_featured),
+    };
+    const expected = { ...pity };
+    highestRarity = "common";
+    rewards = [];
+    batchStmts = [];
 
-    let legProb = Number(overallOdds.legendary ?? 0);
-    if (pity.pulls_since_leg >= softPity) {
-      const span = Math.max(1, hardPity - softPity);
-      const step = pity.pulls_since_leg - softPity + 1;
-      legProb = Math.min(0.85, legProb + (0.65 * step) / span);
-    }
+    for (let pIdx = 0; pIdx < pulls; pIdx += 1) {
+      // Guarantee counts opened cases, not granted cards.
+      pity.pulls_since_rare += 1;
+      pity.pulls_since_epic += 1;
+      pity.pulls_since_leg += 1;
 
-    const rolled: string[] = [];
-    for (let i = 0; i < cardsPerCase; i += 1) rolled.push(rollRarityNoPity(banner, legProb));
+      let legProb = Number(overallOdds.legendary ?? 0);
+      if (pity.pulls_since_leg >= softPity) {
+        const span = Math.max(1, hardPity - softPity);
+        const step = pity.pulls_since_leg - softPity + 1;
+        legProb = Math.min(0.85, legProb + (0.65 * step) / span);
+      }
 
-    if (pity.pulls_since_leg >= hardPity && !rolled.includes("legendary")) {
-      rolled[0] = "legendary";
-    } else if (pity.pulls_since_epic >= Number(banner.epic_pity) && !rolled.some((r) => r === "epic" || r === "legendary")) {
-      rolled[0] = "epic";
-    } else if (pity.pulls_since_rare >= Number(banner.rare_pity) && !rolled.some((r) => r === "rare" || r === "epic" || r === "legendary")) {
-      rolled[0] = "rare";
-    }
+      const rolled: string[] = [];
+      for (let i = 0; i < cardsPerCase; i += 1) rolled.push(rollRarityNoPity(banner, legProb));
 
-    if (rolled.includes("legendary")) {
-      pity.pulls_since_leg = 0;
-      pity.pulls_since_epic = 0;
-      pity.pulls_since_rare = 0;
-    } else if (rolled.includes("epic")) {
-      pity.pulls_since_epic = 0;
-      pity.pulls_since_rare = 0;
-    } else if (rolled.includes("rare")) {
-      pity.pulls_since_rare = 0;
-    }
+      if (pity.pulls_since_leg >= hardPity && !rolled.includes("legendary")) {
+        rolled[0] = "legendary";
+      } else if (pity.pulls_since_epic >= Number(banner.epic_pity) && !rolled.some((r) => r === "epic" || r === "legendary")) {
+        rolled[0] = "epic";
+      } else if (pity.pulls_since_rare >= Number(banner.rare_pity) && !rolled.some((r) => r === "rare" || r === "epic" || r === "legendary")) {
+        rolled[0] = "rare";
+      }
 
-    for (const rarity of rolled) {
-      if (rank[rarity] > rank[highestRarity]) highestRarity = rarity;
-      let pool = allIds.filter((id) => String(CARDS[id].rarity ?? "common") === rarity);
-      if (!pool.length) pool = allIds;
-      if (rarity === "legendary" && rateUp.size) {
-        const ruPool = pool.filter((id) => rateUp.has(id));
-        if (ruPool.length) {
-          if (pity.guaranteed_featured) {
-            pool = ruPool;
-            pity.guaranteed_featured = false;
-          } else if (rand() < 0.5) {
-            pool = ruPool;
-          } else {
-            pity.guaranteed_featured = true;
+      if (rolled.includes("legendary")) {
+        pity.pulls_since_leg = 0;
+        pity.pulls_since_epic = 0;
+        pity.pulls_since_rare = 0;
+      } else if (rolled.includes("epic")) {
+        pity.pulls_since_epic = 0;
+        pity.pulls_since_rare = 0;
+      } else if (rolled.includes("rare")) {
+        pity.pulls_since_rare = 0;
+      }
+
+      for (const rarity of rolled) {
+        if (rank[rarity] > rank[highestRarity]) highestRarity = rarity;
+        let pool = allIds.filter((id) => String(CARDS[id].rarity ?? "common") === rarity);
+        if (!pool.length) pool = allIds;
+        if (rarity === "legendary" && rateUp.size) {
+          const ruPool = pool.filter((id) => rateUp.has(id));
+          if (ruPool.length) {
+            if (pity.guaranteed_featured) {
+              pool = ruPool;
+              pity.guaranteed_featured = false;
+            } else if (rand() < 0.5) {
+              pool = ruPool;
+            } else {
+              pity.guaranteed_featured = true;
+            }
           }
         }
+        rewards.push(buildGrantCardStep(env, uid, pool[randInt(pool.length)], owned, batchStmts));
       }
-      rewards.push(buildGrantCardStep(env, uid, pool[randInt(pool.length)], owned, batchStmts));
     }
-  }
 
-  batchStmts.push(
-    stmt(
+    const claimed = await run(
       env,
-      "UPDATE player_gacha_pity SET pulls_since_rare = ?, pulls_since_epic = ?, pulls_since_leg = ?, guaranteed_featured = ? WHERE user_id = ? AND banner_id = ?",
+      `UPDATE player_gacha_pity
+          SET pulls_since_rare = ?, pulls_since_epic = ?, pulls_since_leg = ?, guaranteed_featured = ?
+        WHERE user_id = ? AND banner_id = ?
+          AND COALESCE(pulls_since_rare, 0) = ? AND COALESCE(pulls_since_epic, 0) = ?
+          AND COALESCE(pulls_since_leg, 0) = ? AND COALESCE(guaranteed_featured, 0) = ?`,
       pity.pulls_since_rare,
       pity.pulls_since_epic,
       pity.pulls_since_leg,
       pity.guaranteed_featured ? 1 : 0,
       uid,
       bannerId,
-    ),
+      expected.pulls_since_rare,
+      expected.pulls_since_epic,
+      expected.pulls_since_leg,
+      expected.guaranteed_featured ? 1 : 0,
+    );
+    pityClaimed = claimed > 0;
+  }
+
+  if (!pityClaimed) {
+    // Lost every pity race: refund the purchase and any free case consumed above.
+    if (totalCost > 0) await addTugriki(env, uid, totalCost);
+    if (usedFreeCount > 0) {
+      await run(
+        env,
+        `UPDATE player_meta
+            SET stats = json_set(COALESCE(stats, '{}'), '$.free_standard_cases', COALESCE(json_extract(stats, '$.free_standard_cases'), 0) + ?),
+                updated_at = CURRENT_TIMESTAMP
+          WHERE user_id = ?`,
+        usedFreeCount,
+        uid,
+      );
+    }
+    return { ok: false, error: "Кейс не открылся, попробуйте ещё раз" };
+  }
+
+  batchStmts.push(
     stmt(
       env,
       `UPDATE player_meta

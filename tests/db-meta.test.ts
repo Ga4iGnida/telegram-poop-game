@@ -40,7 +40,7 @@ describe("meta profile", () => {
     expect(p.active_allies).toEqual(["liza", "rita"]);
     expect(p.selected_cosmetics.frames).toBe("frame_default");
     expect(p.owned_cosmetics).toContain("frame_default");
-    expect(p.stats).toEqual({});
+    expect(p.stats).toEqual({ free_standard_cases: 1 });
   });
 
   it("adds tugriki atomically and clamps at zero", async () => {
@@ -327,7 +327,8 @@ describe("achievements", () => {
     const first = await claimAchievement(env, 515, "ach_dmg_5k");
     expect(first.ok).toBe(true);
     expect(first.profile.tugriki).toBe(before + 150);
-    expect(first.profile.stats.free_standard_cases).toBe(1);
+    // New profiles start with the FTUE free case, plus the achievement's case.
+    expect(first.profile.stats.free_standard_cases).toBe(2);
 
     const second = await claimAchievement(env, 515, "ach_dmg_5k");
     expect(second.ok).toBe(false);
@@ -421,6 +422,29 @@ describe("admin", () => {
     expect(claim.reward).toBeGreaterThan(0);
     const twice = await claimDailyQuest(env, 519, String(ready?.id));
     expect(twice.ok).toBe(false);
+  });
+
+  it("keeps every claimed flag when quests are claimed one after another", async () => {
+    const env = createTestEnv();
+    const prof = await getOrCreateMetaProfile(env, 520);
+    const dq = ensureDailyQuests(prof.stats);
+    for (const q of dq.quests) q.progress = q.goal;
+    env.__db
+      .prepare("UPDATE player_meta SET stats = ? WHERE user_id = ?")
+      .run(JSON.stringify({ ...prof.stats, daily_quests: dq }), 520);
+
+    const first = await claimDailyQuest(env, 520, String(dq.quests[0].id));
+    const second = await claimDailyQuest(env, 520, String(dq.quests[1].id));
+    expect(first.ok).toBe(true);
+    expect(second.ok).toBe(true);
+
+    const after = await getOrCreateMetaProfile(env, 520);
+    const quests = after.stats.daily_quests.quests as any[];
+    expect(quests.filter((q) => q.claimed).map((q) => q.id).sort()).toEqual(
+      [dq.quests[0].id, dq.quests[1].id].sort(),
+    );
+    expect(after.tugriki).toBe(Number(dq.quests[0].reward) + Number(dq.quests[1].reward));
+    expect((await claimDailyQuest(env, 520, String(dq.quests[0].id))).ok).toBe(false);
   });
 
   it("aggregates meta stats", async () => {

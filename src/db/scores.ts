@@ -143,6 +143,20 @@ export async function submitGameRun(env: Env, args: SubmitGameRunArgs): Promise<
   );
 }
 
+export async function getRunReceipt(
+  env: Env,
+  userId: number,
+  runId: string,
+): Promise<{ won: number } | null> {
+  if (!runId) return null;
+  return first<{ won: number }>(
+    env,
+    "SELECT won FROM game_run_receipts WHERE user_id = ? AND run_id = ?",
+    toInt(userId),
+    String(runId).slice(0, 64),
+  );
+}
+
 export async function getPlayerGameStats(env: Env, userId: number): Promise<GameStats | null> {
   const row = await first<Record<string, unknown>>(
     env,
@@ -301,24 +315,28 @@ const PLAYER_META_WIPE_TABLES = [
 
 export async function resetAllPlayerProgressKeepNames(env: Env): Promise<void> {
   await resetAllGameScoresKeepNames(env);
-  await batch(
-    env,
-    PLAYER_META_WIPE_TABLES.map((tbl) => stmt(env, `DELETE FROM ${tbl}`)),
-  );
+  await batch(env, [
+    ...PLAYER_META_WIPE_TABLES.map((tbl) => stmt(env, `DELETE FROM ${tbl}`)),
+    // Old run receipts must go with the progress: otherwise a replay stays silent forever.
+    stmt(env, "DELETE FROM game_run_receipts"),
+  ]);
 }
 
 export async function adminResetSinglePlayerKeepName(env: Env, userId: number): Promise<AnyObj | null> {
   const uid = toInt(userId);
-  await run(
-    env,
-    `UPDATE game_scores
-     SET best_score = 0, max_stage = 0, wins_count = 0,
-         best_turns = ${TURN_RECORD_NONE}, total_runs = 0, total_damage = 0,
-         endless_best_score = 0, endless_best_wave = 0,
-         updated_at = CURRENT_TIMESTAMP
-     WHERE user_id = ?`,
-    uid,
-  );
+  await batch(env, [
+    stmt(
+      env,
+      `UPDATE game_scores
+       SET best_score = 0, max_stage = 0, wins_count = 0,
+           best_turns = ${TURN_RECORD_NONE}, total_runs = 0, total_damage = 0,
+           endless_best_score = 0, endless_best_wave = 0,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE user_id = ?`,
+      uid,
+    ),
+    stmt(env, "DELETE FROM game_run_receipts WHERE user_id = ?", uid),
+  ]);
   return getPlayerGameStats(env, uid);
 }
 
@@ -326,7 +344,12 @@ export async function adminDeleteGamePlayer(env: Env, userId: number): Promise<b
   const uid = toInt(userId);
   const before = await getPlayerGameStats(env, uid);
   if (!before) return false;
-  await run(env, "DELETE FROM game_scores WHERE user_id = ?", uid);
+  await batch(env, [
+    stmt(env, "DELETE FROM game_scores WHERE user_id = ?", uid),
+    stmt(env, "DELETE FROM game_run_receipts WHERE user_id = ?", uid),
+    ...PLAYER_META_WIPE_TABLES.map((tbl) => stmt(env, `DELETE FROM ${tbl} WHERE user_id = ?`, uid)),
+    stmt(env, "DELETE FROM raid_solo_runs WHERE user_id = ?", uid),
+  ]);
   return true;
 }
 

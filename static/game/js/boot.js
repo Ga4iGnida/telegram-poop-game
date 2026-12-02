@@ -54,12 +54,12 @@ if ($("btn-intro-mute")) {
 if ($("btn-intro-skip")) $("btn-intro-skip").onclick = () => {
   sfx("unlockAudio"); sfx("click");
   closeIntroVideo();
-  showToast("ЦЕЛЬ: пройти 9 бывших и опустить Никиту 10/10.");
+  showToast("ЦЕЛЬ: пройти 12 бывших, опустить Никиту 10/10 и закрыть Пятилетнюю.");
 };
 if ($("btn-intro-gate-skip")) $("btn-intro-gate-skip").onclick = () => {
   sfx("unlockAudio"); sfx("click");
   closeIntroVideo();
-  showToast("ЦЕЛЬ: пройти 9 бывших и опустить Никиту 10/10.");
+  showToast("ЦЕЛЬ: пройти 12 бывших, опустить Никиту 10/10 и закрыть Пятилетнюю.");
 };
 $("btn-dossier").onclick = () => { window.GameSFX.click(); showScreen("dossier"); };
 if ($("btn-profile")) $("btn-profile").onclick = () => { sfx("click"); renderProfileScreen(); showScreen("profile"); };

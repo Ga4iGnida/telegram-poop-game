@@ -83,7 +83,7 @@ function renderProfileScreen() {
   const mc = (CONFIG && CONFIG.meta_config) || {};
   const cos = mc.cosmetics || {};
   const selFrame = (cos.frames || []).find((f) => f.id === (p.selected_cosmetics && p.selected_cosmetics.frames)) || { css_class: "frame-default" };
-  const selTitle = (cos.titles || []).find((x) => x.id === (p.selected_cosmetics && p.selected_cosmetics.titles)) || { name: "Новичок Дым'Ок" };
+  const selTitle = (cos.titles || []).find((x) => x.id === (p.selected_cosmetics && p.selected_cosmetics.titles)) || { name: "Новичок Дым'Ока" };
   const xpPct = p.xp_next > 0 ? Math.min(100, Math.round((p.xp / p.xp_next) * 100)) : 100;
   const heroCfg = (mc.hero_roster || []).find((h) => h.id === p.active_hero) || { avatar: "/game/assets/chars/tanya.webp" };
   const avaSrc = getProfileAvatarSrc(p.user_id, heroCfg.avatar);
@@ -211,13 +211,13 @@ const STAT_META = {
   stunned_bonus_dmg: { label: "Урон по оглушённым", pct: true },
   stun_bonus: { label: "Шанс Стана", pct: true },
   vuln_bonus_dmg: { label: "Урон по Уязвимым", pct: true },
-  rage_to_block: { label: "Ярость → Броня", pct: true },
+  rage_to_block: { label: "Ярость » Броня", pct: true },
   ult_debuff_chance: { label: "Шанс эффектов Ульты", pct: true, raw: true },
   ult_bonus_hit_on_crit: { label: "5-й удар Ульты при Крите", flag: true },
   ult_pierce_all: { label: "Ульта пробивает щит", flag: true },
   ult_refund_energy: { label: "Возврат ОД с Ульты", pct: false },
   lifesteal: { label: "Вампиризм", pct: false },
-  overheal_to_block: { label: "Излишек лечения → Броня", pct: true },
+  overheal_to_block: { label: "Излишек лечения » Броня", pct: true },
   debuff_dmg_pct: { label: "Урон по дебаффу", pct: true },
   cleanse_on_ult: { label: "Снятие дебаффов Ультой", flag: true },
   strip_bonus_dmg: { label: "Урон без щита", pct: true },
@@ -659,7 +659,7 @@ function renderProfileWardrobe(body, p, mc) {
   const selected = p.selected_cosmetics || {};
   const slotLabels = { frames: "Рамки профиля", titles: "Титулы", card_backs: "Рубашки карт", vfx: "Эффекты крита" };
   const selFrame = (cos.frames || []).find((f) => f.id === selected.frames) || { name: "Пластик 90-х", css_class: "frame-default" };
-  const selTitle = (cos.titles || []).find((x) => x.id === selected.titles) || { name: "Новичок Дым'Ок" };
+  const selTitle = (cos.titles || []).find((x) => x.id === selected.titles) || { name: "Новичок Дым'Ока" };
   const selBack = (cos.card_backs || []).find((x) => x.id === selected.card_backs) || { id: "back_default", name: "Классика Дым'Ок" };
   const selVfx = (cos.vfx || []).find((x) => x.id === selected.vfx) || { id: "vfx_default", name: "Стандартный удар" };
   const heroCfg = (mc.hero_roster || []).find((h) => h.id === p.active_hero) || { avatar: "/game/assets/chars/tanya.webp" };

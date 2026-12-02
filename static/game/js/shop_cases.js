@@ -3,6 +3,8 @@
 let shopTab = "daily";
 let achFilter = "all";
 
+const RARITY_LABEL_RU = { common: "ОБЫЧНАЯ", rare: "РЕДКАЯ", epic: "ЭПИЧЕСКАЯ", legendary: "ЛЕГЕНДАРНАЯ" };
+
 function showShopNeedToast(price) {
   showToast(`Нужно ${price} Тугр. — забери в Наградах или заработай в забеге`);
   const tg = window.Telegram && window.Telegram.WebApp;
@@ -66,7 +68,7 @@ function renderDailyShowcase(body) {
       ${sl.discount_pct ? `<span class="discount-badge">-${sl.discount_pct}%</span>` : ""}
       <img src="${escHtml(card.art || "/game/assets/card_back.jpg")}" alt="" />
       <strong class="daily-card-name">${escHtml(card.name)}</strong>
-      <div class="muted">${sl.rarity.toUpperCase()} · ${curLv > 0 ? `Ур. ${curLv} → ${Math.min(10, curLv + 1)}` : "НОВАЯ (Ур. 1)"}</div>
+      <div class="muted">${RARITY_LABEL_RU[sl.rarity] || RARITY_LABEL_RU.common} · ${curLv > 0 ? `Ур. ${curLv} » ${Math.min(10, curLv + 1)}` : "НОВАЯ (Ур. 1)"}</div>
       <button class="btn-play btn-daily-buy" data-slot="${sl.slot}" ${sl.bought ? "disabled" : ""}>
         ${sl.bought ? "КУПЛЕНО" : `${sl.price} ТУГР.`}
       </button>
@@ -252,7 +254,7 @@ function playGenshinCaseAnimation(res) {
       slot.style.animationDelay = `${VIS(idx * 60)}ms`;
       const stampTxt = rw.status === "new" ? "НОВАЯ!" : rw.status === "upgrade" ? `+1 УР. (Ур.${rw.level})` : `MAX +${rw.tugriki} Тугр.`;
       slot.innerHTML = `
-        <div class="case-flip-back"><span>?</span><small>${rw.rarity.toUpperCase()}</small></div>
+        <div class="case-flip-back"><span>?</span><small>${RARITY_LABEL_RU[rw.rarity] || RARITY_LABEL_RU.common}</small></div>
         <div class="case-flip-front hidden">
           <img src="${escHtml(card.art || "/game/assets/card_back.jpg")}" alt="" />
           <strong>${escHtml(rw.name)}</strong>
@@ -298,7 +300,7 @@ function renderHeroesShopTab(body, mc) {
   const roster = mc.hero_roster || [];
   const unlocked = new Set(META.profile.unlocked_heroes || ["tanya"]);
   const activeHero = META.profile.active_hero || "tanya";
-  let html = `<div class="heroes-shop-grid">`;
+  let html = `<div class="muted" style="margin-bottom:6px;">В сюжете играет Таня — история написана от её лица. Остальные герои доступны в Бесконечном режиме (и как напарники).</div><div class="heroes-shop-grid">`;
   roster.forEach((h) => {
     const isUnl = unlocked.has(h.id);
     const isAct = h.id === activeHero;
@@ -369,8 +371,9 @@ function renderAchievementsScreen() {
     if (a.reward_cosmetic) rew.push(`Косметика`);
     return `<div class="ach-card ${a.claimed ? "is-claimed" : a.ready ? "is-ready" : ""}">
       <div class="ach-head">
-        <strong><img class="px-ico ach-icon" src="${escHtml(a.icon || "/game/assets/icons/icon_trophy.png")}" alt="" /> ${escHtml(a.name)}</strong>
-        <span class="muted">${rew.join(" · ")}</span>
+        <img class="px-ico ach-icon" src="${escHtml(a.icon || "/game/assets/icons/icon_trophy.png")}" alt="" />
+        <strong>${escHtml(a.name)}</strong>
+        <span class="muted ach-rew">${rew.join(" · ")}</span>
       </div>
       <div class="muted">${escHtml(a.desc)}</div>
       <div class="ach-foot">

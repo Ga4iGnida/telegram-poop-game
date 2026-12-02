@@ -125,6 +125,20 @@ describe("daily shop", () => {
     expect(balance(env, UID)).toBe(10);
   });
 
+  it("charges every reroll at its own escalating price", async () => {
+    const env = createTestEnv();
+    setMeta(env, UID, 1000);
+    await getDailyShop(env, UID);
+
+    const first = await rerollDailyShop(env, UID);
+    const second = await rerollDailyShop(env, UID);
+    expect(first.tugriki).toBe(950);
+    expect(second.tugriki).toBe(850);
+    expect(second.shop.reroll_count).toBe(2);
+    expect(second.shop.reroll_cost).toBe(200);
+    expect(balance(env, UID)).toBe(850);
+  });
+
   it("buys a slot once, persists bought and grants the card", async () => {
     const env = createTestEnv();
     setMeta(env, UID, 5000);
@@ -294,6 +308,23 @@ describe("case banners", () => {
     const res = await openCaseBanner(env, UID, "nope");
     expect(res.ok).toBe(false);
     expect(res.error).toBe("Кейс не найден");
+  });
+
+  it("rejects prototype keys as banner ids without polluting Object.prototype", async () => {
+    const env = createTestEnv();
+    setMeta(env, UID, 5000);
+
+    for (const bid of ["__proto__", "constructor", "toString"]) {
+      const res = await openCaseBanner(env, UID, bid);
+      expect(res.ok, bid).toBe(false);
+      expect(res.error, bid).toBe("Кейс не найден");
+    }
+
+    expect((Object.prototype as any).pulls_since_leg).toBeUndefined();
+    expect((Object.prototype as any).pulls_since_rare).toBeUndefined();
+    expect((Object.prototype as any).pulls_since_epic).toBeUndefined();
+    expect(cardCount(env, UID)).toBe(0);
+    expect(balance(env, UID)).toBe(5000);
   });
 
   it("refunds tugriki for max-level duplicates", async () => {
