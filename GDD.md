@@ -3,7 +3,7 @@
 > **Базовая точка аудита:** `32bd29c` (master до правок v4).
 > **Дата:** 02.12.2026.
 > **Проверки сейчас:** `npm run check` — **8 файлов / 112 тестов passed**, `tsc --noEmit` — 0 ошибок, `build:client` — 14 JS / 512.9 KB min, `style.min.css` — 153.5 KB min.
-> **Production:** пока v3, worker `83c8f78e-8522-4279-87ba-454613b2030c`. V4 проверен локально и готов к деплою; статус обновляется после выката.
+> **Production:** v4 задеплоен 02.12.2026, worker `3da234ef-1920-49f7-9192-6245345847a0`; production-смоук: версия, `config`, `style.min.css`, `battle.js`, `tutorial_hub.js`, `data/story.json` и портрет Тани отдаются 200.
 
 ---
 
