@@ -2,6 +2,7 @@
 import { first, jparse, run } from "../db/client";
 import { getRaidEvent, getRaidLeaderboard, getRaidParticipant, syncRaidDamage, saveRaidProgressState, getRaidSoloRun, startRaidSoloRun, saveRaidSoloProgress, finishRaidSoloRun } from "../db/raid";
 import { getOrCreateMetaProfile, awardRunRewards, awardAllyXp } from "../db/meta";
+import { claimRunReward } from "../db/scores";
 import { baseGameConfig } from "../game/config";
 import { apiError, json, readJson, safeInt } from "../lib/http";
 import { allowRate } from "../lib/rate-limit";
@@ -327,16 +328,21 @@ export async function handleSoloProgress(req: Request, env: Env): Promise<Respon
   const state = clampSoloPayload(r.data, r.eventId);
   const prior = await getRaidSoloRun(env, r.uid, r.eventId);
   const run = await saveRaidSoloProgress(env, r.uid, r.eventId, state);
-  // Ally XP only for real forward progress, once per kent/phase change.
-  let advanced = false;
+  // Ally XP only for a real kent/phase milestone. Boss HP alone is not progress:
+  // otherwise posting a 1 HP checkpoint with battle_won farms XP indefinitely.
+  let allyRewards: Record<string, any> | null = null;
   if (prior && run) {
-    advanced = Number(run.run_state.kents_killed) > Number(prior.run_state.kents_killed) ||
-      Number(run.run_state.phase_index) > Number(prior.run_state.phase_index) ||
-      Number(run.run_state.boss_hp) < Number(prior.run_state.boss_hp);
+    const advanced = Number(run.run_state.kents_killed) > Number(prior.run_state.kents_killed) ||
+      Number(run.run_state.phase_index) > Number(prior.run_state.phase_index);
+    if (advanced) {
+      const startedAt = Number(run.run_state.run_started_at) || 0;
+      const milestone = `${Number(run.run_state.kents_killed) || 0}:${Number(run.run_state.phase_index) || 0}`;
+      // Atomic claim: duplicate/concurrent checkpoints for the same milestone pay once.
+      if (await claimRunReward(env, r.uid, `solo:${r.eventId}:${startedAt}`, milestone)) {
+        allyRewards = await allyBattleXp(env, r.uid, Boolean(r.data.battle_won), String(r.data.enemy_kind || ""));
+      }
+    }
   }
-  const allyRewards = advanced
-    ? await allyBattleXp(env, r.uid, Boolean(r.data.battle_won), String(r.data.enemy_kind || ""))
-    : null;
   return json({ ok: true, run, ally_rewards: allyRewards });
 }
 

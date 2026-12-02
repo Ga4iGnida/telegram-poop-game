@@ -889,7 +889,7 @@ export async function adminSetRaidParticipantDamage(
 // --- Solo archive (raid_solo_runs): per-kent and per-phase checkpoints ---
 
 export function freshSoloState(): AnyObj {
-  return { kents_killed: 0, phase_index: 0, boss_hp: null, hero_hp: null, items: [], closed: false };
+  return { kents_killed: 0, phase_index: 0, boss_hp: null, hero_hp: null, items: [], closed: false, run_started_at: 0 };
 }
 
 function clampSoloInt(val: unknown): number | null {
@@ -912,6 +912,8 @@ export function clampSoloState(state: unknown): AnyObj {
     hero_hp: clampSoloInt(src.hero_hp),
     items,
     closed: Boolean(src.closed),
+    // Server-owned run generation for milestone reward claims; survives checkpoints.
+    run_started_at: clampSoloInt(src.run_started_at) ?? 0,
     // Day of the last paid win (UTC+7). Only finishRaidSoloRun ever sets it.
     last_reward_day: String(src.last_reward_day || "").slice(0, 10),
   };
@@ -956,6 +958,7 @@ export async function startRaidSoloRun(
   }
   const completions = cur?.completions_count ?? 0;
   const state = freshSoloState();
+  state.run_started_at = Date.now();
   // The last paid-win day survives a new run (daily reward cap).
   if (cur) state.last_reward_day = String(cur.run_state.last_reward_day || "");
   await run(
@@ -989,7 +992,8 @@ export async function saveRaidSoloProgress(
   // A closed run only reopens through startRaidSoloRun.
   if (cur?.run_state.closed) return cur;
   const clean = clampSoloState(state && typeof state === "object" && !Array.isArray(state) ? state : {});
-  // last_reward_day is server-owned: never take it from the client.
+  // Run generation and last_reward_day are server-owned: never take them from the client.
+  clean.run_started_at = Number(cur?.run_state.run_started_at) || 0;
   if (cur) clean.last_reward_day = String(cur.run_state.last_reward_day || "");
   const completions = cur?.completions_count ?? 0;
   const next: RaidSoloRun = { run_state: clean, completions_count: completions };

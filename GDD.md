@@ -1,9 +1,9 @@
-# Таня vs Бывшие (90s Edition) — GDD v4.6
+# Таня vs Бывшие (90s Edition) — GDD v4.8
 
-> **Базовая точка аудита:** `32bd29c` (master до правок v4) → статический аудит AntiGravity v4.2 от `02.12.2026` → второй продуктовый аудит v4.6.
-> **Проверка после правок:** `npm run check` — **8 файлов / 128 тестов passed**, `tsc --noEmit` — 0 ошибок, `build:client` — 14 JS / **530.4 KB min**, `style.min.css` — **157.2 KB min**. Playwright 390×844 и 390×700 — меню, бой, fatal error state.
-> **Сборка сейчас:** `build:client` пишет 14 `*.min.js` и `style.min.css`; cache-bust считается из SHA-256 содержимого (сейчас `976275bf11`). Исходники остаются для правок.
-> **Production:** worker `f70e7cef-8f3a-4b7c-b29d-9f2e7e2b4bd5`, client `976275bf11`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003`–`0005` применены.
+> **Базовая точка аудита:** `32bd29c` (master до правок v4) → статический аудит AntiGravity v4.2 от `02.12.2026` → второй продуктовый аудит v4.6 → P1-полировка v4.8.
+> **Проверка после правок:** `npm run check` — **8 файлов / 129 тестов passed**, `tsc --noEmit` — 0 ошибок, `build:client` — 14 JS / **530.6 KB min**, `style.min.css` — **157.7 KB min**. Playwright 390×844 и 390×700 — меню, бой, fatal error state.
+> **Сборка сейчас:** `build:client` пишет 14 `*.min.js` и `style.min.css`; cache-bust считается из SHA-256 содержимого (сейчас `ad57466dbe`). Исходники остаются для правок.
+> **Production:** worker `ef4db59c-058b-4cf7-b068-7ac4673e80ce`, client `ad57466dbe`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003`–`0005` применены.
 > **Стори-референсы:** `STORY_REFERENCES.md` — локальная сводка по приватным чатам, в git не коммитится.
 
 ---
@@ -121,17 +121,19 @@
 - **V4.7 (закрыто):** `extractToken` больше не принимает `?token=` — только `Authorization: Bearer` или тело POST; regression-тест 403 на query. TTL сокращён до 24 часов, клиент обновляет токен из `initData` при каждом открытии Mini App.
 
 **Остаётся (P1/P2):**
-- Полностью серверно проверить форк/синергии нельзя без серверного лога боя; сейчас форк не платит, а синергии/суммоны капнуты.
+- Полностью серверно проверить форк/синергии/урон нельзя без детерминированного replay боя; сейчас есть проверяемый per-turn лог, но не полная симуляция.
 - `total_damage` и часть достижений всё ещё принимают клиентский урон в пределах серверных капов.
-- JS не минифицируется в рантайме.
+- Solo-финиш всё ещё опирается на клиентский чекпоинт `phase_index=5 / boss_hp=0`; пройдёт только после честных чекпоинтов, но полной серверной симуляции нет.
 - Split `battle.js` / `style.css`, Login Widget и физический iOS-прогон.
 
 ---
 
 ## 6. Проверено
 
-- `npm run check`: **128 тестов / 8 файлов**, typecheck чистый, build 14 JS (530.4 KB) + CSS 157.2 KB.
-- Build/UI: сгенерированы 14 `*.min.js`, `index.html` грузит их под хешем `976275bf11`; локальный Playwright открыл меню и бой (stage 9, boss 205 HP) без console errors; `CombatDotFormulas` доступны.
+- `npm run check`: **129 тестов / 8 файлов**, typecheck чистый, build 14 JS (530.6 KB) + CSS 157.7 KB.
+- CI: `.github/workflows/ci.yml` запускает `npm run db:migrate:check` (чистая локальная D1, все 5 миграций) перед `npm run check`; локальный dry-run прошёл, повторный запуск идемпотентен.
+- Solo XP: чекпоинт с тем же `kents_killed`/`phase_index` больше не платит XP; milestone-claim атомарный, `run_started_at` — серверный. Regression-тест: 3 HP-чекпоинта → 0 XP, 1 кент/фаза → 1 выплата.
+- Build/UI: сгенерированы 14 `*.min.js`, `index.html` грузит их под хешем `ad57466dbe`; локальный Playwright открыл меню и бой (stage 9, boss 205 HP) без console errors; `CombatDotFormulas` доступны.
 - UI v4.7: synergy-badge 9px с ellipsis, hardmode-чип 10px.
 - Art cleanup v4.7: удалены неиспользуемые `bosses/nikita_phase2.webp` и `bosses/pyatiletnyaya_phase2.webp` (37 KB); production отдаёт их 404.
 - Hand v4.7: на 390×700 `hand.bottom = footer.top = 646`, карты 644; на 390×844 + inset 34 — 756/756, кнопка «КОНЕЦ ХОДА» выше home-indicator, превью карты по тапу.
@@ -144,7 +146,7 @@
 - Config/static: guest `/api/game/config` — ETag + `public, max-age=60, s-maxage=60`, 304; auth — `private, no-store`; `Vary: Authorization` + клиентский `cache: no-store` для auth (поймано Playwright: иначе guest-кеш отдавал гостя авторизованному); 60 req/мин на uid/IP; `_headers` даёт `nosniff`/`no-referrer`/`Permissions-Policy`/HSTS, 7-дневный кэш ассетов и report-only CSP.
 - Action-log v1: клиент отправляет компактный per-turn `battle_log` + `battle_damage`; сервер проверяет форму/сумму и пишет `game_battle_logs` (migration `0005`). Несоответствие лога и заявленного урона блокирует выплату.
 - Analytics v1: `POST /api/game/analytics` принимает allowlist событий (`app_open`, `run_start`, `run_end`, `battle_start`, `battle_end`, `tutorial_*`, `shop_open`, `case_open`) и пишет в Workers Logs без D1; CSP-репорты идут в `/api/game/csp-report`.
-- CI: `.github/workflows/ci.yml` запущен и прошёл `success` на GitHub Actions (check).
+- CI: предыдущий `.github/workflows/ci.yml` прошёл `success` на GitHub Actions; новый шаг `db:migrate:check` проверен локально и добавлен в workflow (результат нового run — после push).
 - Server: миграции `0003` и `0004` применены remote; `claimRunReward` проверяет повтор payload; `submitGameRun` возвращает `created`/`winClaimed`; отдельный тест проверяет 12 этапов, 2 крипа, 12 глав и пролог/эпилог.
 - Server: `hardmode_act1_cleared`/`hardmode_act2_cleared` записываются для разблокировки актов; тест 128.
 - Server: новый тест гейта — stage 2 на свежем профиле не даёт score/wins/max_stage; stage 1 разрешён; stage 2 открывается после stage 1.
@@ -233,6 +235,7 @@
 - **`claimRunReward` fails open** — при ошибке D1 возвращал `true`. **Исправлено:** fail closed + regression test.
 - **`story_cleared_tanya`** читается из `.stats`, хотя поле верхнеуровневое; bypass гейта мёртвый. **Исправлено:** top-level профиль; при этом гейт пускает только на вход Act II (stage 9), не на stage 10–12.
 - **`/api/game/config`** был публичным, тяжёлым и без rate limit/edge-кэша. **Исправлено:** 60 запросов/мин на uid/IP, guest ETag + `max-age=60, s-maxage=60`, auth `private, no-store`.
+- **Solo XP-фарм:** повторный `solo/progress` с тем же кентом/фазой и `battle_won` мог платить XP за каждое снижение `boss_hp`. **Исправлено:** XP только за новый кент/фазу, атомарный `claimRunReward`, `run_started_at` серверный.
 - **Сборка:** JS теперь пишутся минифицированными (`*.min.js`), `index.html` грузит их; версии `?v=` пока ручные.
 - **`_headers`:** `nosniff`, `no-referrer`, `Permissions-Policy`, HSTS, 7-дневный кэш JS/ассетов и report-only CSP; CSP-репорты принимает Worker. Analytics v1 пишет allowlist событий в Workers Logs. CI workflow запушен и зелёный.
 - **Арт:** остаются разные стили, вшитые рамки, 26px-суммоны, `tanya_chair_hit` без альфы, ~74 неиспользуемых файла.
@@ -244,7 +247,7 @@
 1. ✅ Фарм stage 1: first-seen/first-boss-full, повтор 15%, дневной кап 120 UTC+7; фейковый `won` на stage 1–11 больше не даёт win-наград и `story_wins`.
 2. ✅ `claimRunReward` — fail closed с тестом.
 3. ✅ `story_cleared_tanya` читается из top-level профиля; добавлен отдельный гейт входа в Act II (stage 9).
-4. ✅ `npm run check` — 128/128, typecheck и build зелёные.
+4. ✅ `npm run check` — 129/129, typecheck и build зелёные.
 5. ✅ Тест реальных DoT-функций (`combat_dots.js`) — `CombatDotFormulas` используются боем.
 6. ✅ Error state/retry, safe-area, viewport-fit, минимальный шрифт key UI; query-token отключён.
 
@@ -252,9 +255,10 @@
 1. ✅ Action-log v1: per-turn `battle_log` + `battle_damage`, проверка суммы, таблица `game_battle_logs`; остаётся полный серверный replay боя.
 2. ✅ TTL 24 часа + refresh из `initData` при каждом открытии Mini App.
 3. ✅ Автоматический cache-bust: SHA-256 от минифицированных JS/CSS, `index.html` обновляется в `build:client`.
-4. ✅ CI workflow запушен и прошёл на GitHub Actions; расширить dry-run/миграциями — следующий шаг.
+4. ✅ CI workflow: `db:migrate:check` на чистой локальной D1 + `npm run check`; dry-run/миграции закрыты.
 5. ✅ CSP report-only + `/api/game/csp-report`; analytics v1 (`app_open`, `run_start`, `run_end`, `battle_*`, `tutorial_*`, `shop_*`) в Workers Logs.
 6. ✅ iPhone/390×700: рука карт больше не уходит под футер; превью карты вынесено над футером, компактные карты на коротких экранах.
+7. ✅ Solo-чекпоинты: XP только за новый кент/фазу, атомарный claim, без фарма по `boss_hp`; regression-тест 129.
 
 **P2 (месяц):**
 1. Арт-унификация: Таня, 4 портрета, рамки, 384×384 карты, альфа, чистка.

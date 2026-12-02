@@ -588,6 +588,42 @@ describe("http api", () => {
     expect(r.status).toBe(200);
     expect((await r.json() as any).delta).toBe(500);
   });
+
+  it("pays solo ally XP once per kent/phase, not per boss-HP checkpoint", async () => {
+    const e = createTestEnv();
+    unlockAct1(e, 79);
+    const tok = await token(e, 79);
+    const start = await post(e, "/api/game/raid/solo/start", { token: tok, event_id: "sonya_syphilis" });
+    expect(start.status).toBe(200);
+
+    const progress = (body: Record<string, unknown>) =>
+      post(e, "/api/game/raid/solo/progress", { token: tok, event_id: "sonya_syphilis", ...body });
+
+    const hpOnly = await (await progress({
+      kents_killed: 0, phase_index: 0, boss_hp: 400, battle_won: true, enemy_kind: "boss",
+    })).json() as any;
+    expect(hpOnly.ally_rewards).toBeNull();
+
+    const firstKent = await (await progress({
+      kents_killed: 1, phase_index: 0, boss_hp: 0, battle_won: true, enemy_kind: "creep",
+    })).json() as any;
+    expect(firstKent.ally_rewards?.xp || 0).toBeGreaterThan(0);
+
+    const replayKent = await (await progress({
+      kents_killed: 1, phase_index: 0, boss_hp: 0, battle_won: true, enemy_kind: "creep",
+    })).json() as any;
+    expect(replayKent.ally_rewards).toBeNull();
+
+    const bossHpChunk = await (await progress({
+      kents_killed: 1, phase_index: 1, boss_hp: 300, battle_won: true, enemy_kind: "boss",
+    })).json() as any;
+    expect(bossHpChunk.ally_rewards?.xp || 0).toBeGreaterThan(0);
+
+    const nextChunk = await (await progress({
+      kents_killed: 1, phase_index: 1, boss_hp: 200, battle_won: true, enemy_kind: "boss",
+    })).json() as any;
+    expect(nextChunk.ally_rewards).toBeNull();
+  });
 });
 
 
