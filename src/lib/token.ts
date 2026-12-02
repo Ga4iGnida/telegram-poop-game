@@ -46,7 +46,7 @@ export async function signGameToken(payload: Record<string, unknown>, botToken: 
 export async function verifyGameToken(
   token: string | null | undefined,
   botToken: string,
-  maxAgeSec = 86400 * 7,
+  maxAgeSec = 86400,
 ): Promise<Record<string, unknown> | null> {
   if (!token || !token.includes(".")) return null;
   try {

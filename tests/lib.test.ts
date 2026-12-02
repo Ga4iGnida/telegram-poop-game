@@ -1,5 +1,5 @@
 import { createHash, createHmac } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { signGameToken, verifyGameToken } from "../src/lib/token";
 import { verifyWebAppInitData, verifyLoginWidget } from "../src/lib/telegram-auth";
 import { buildGameConfig } from "../src/game/config";
@@ -12,6 +12,14 @@ describe("game token", () => {
     const payload = await verifyGameToken(token, BOT_TOKEN);
     expect(payload?.uid).toBe(42);
     expect(payload?.un).toBe("user");
+  });
+
+  it("expires game tokens after 24 hours", async () => {
+    const now = Date.now();
+    const token = await signGameToken({ uid: 42 }, BOT_TOKEN);
+    const spy = vi.spyOn(Date, "now").mockReturnValue(now + 24 * 3600_000 + 60_000);
+    expect(await verifyGameToken(token, BOT_TOKEN)).toBeNull();
+    spy.mockRestore();
   });
 
   it("rejects tampering and wrong key", async () => {

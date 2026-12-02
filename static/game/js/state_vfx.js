@@ -1941,7 +1941,8 @@ async function init() {
       try { tg.BackButton.onClick(() => { showScreen("menu"); }); } catch (_) {}
     }
     try { if (tg.BackButton && typeof tg.BackButton.hide === "function") tg.BackButton.hide(); } catch (_) {}
-    if (!TOKEN && tg.initData) {
+    // Refresh on every Mini App open: the server token is short-lived (24h).
+    if (tg.initData) {
       try {
         const authResp = await fetchWithTimeout("/api/game/auth/telegram", {
           method: "POST",
