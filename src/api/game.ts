@@ -184,8 +184,19 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   }
   const impossibleSpeed = mode === "story" && won && stage >= 12 && turns < 24;
   const maxRawScore = mode === "endless" ? Math.max(5000, (endlessWave || 1) * 5000) : Math.max(2000, Math.max(1, stage) * 3500);
-  let score = impossibleSpeed || invalidStage ? 0 : Math.min(safeInt(body.score, 0, 999999, 0), maxRawScore);
+  const rawScore = impossibleSpeed || invalidStage ? 0 : Math.min(safeInt(body.score, 0, 999999, 0), maxRawScore);
+  let score = rawScore;
   if (mode === "story" && difficulty > 0) score = applyHardmodeScore(score, difficulty);
+  // Per-act score is the points this run earned in its act. The client sends it as
+  // raw base points, so sanitize it, clamp it to the run's raw total (a forged act
+  // score cannot exceed the submitted score), then scale it like `score`.
+  const actRaw = safeInt(body.act, 0, 2, 0);
+  const act = actRaw === 2 ? 2 : actRaw === 1 ? 1 : stage >= 9 ? 2 : 1;
+  const rawActScore = body.act_score === undefined || body.act_score === null
+    ? rawScore
+    : safeInt(body.act_score, 0, 999999, 0);
+  let actScore = Math.min(rawActScore, rawScore);
+  if (mode === "story" && difficulty > 0) actScore = applyHardmodeScore(actScore, difficulty);
   const wonDuplicate = Boolean(won && receipt && Number(receipt.won) === 1);
   // A duplicate/impossible win must not pay story_wins, AP or stage Tugriki again.
   const rewardWon = won && !wonDuplicate && !impossibleSpeed && !invalidStage;
@@ -218,6 +229,8 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
     endlessWave,
     runId: runId || undefined,
     difficulty,
+    act,
+    actScore,
     damageDelta,
     receiptState,
   });
@@ -232,7 +245,7 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
     try {
       await tgApi(env, "setGameScore", {
         user_id: user.uid,
-        score: Math.max(score, Number(stats.best_score || score)),
+        score: Math.max(score, Number(stats.leaderboard_score || stats.best_score || score)),
         force: true,
         disable_edit_message: false,
         ...(cid ? { chat_id: cid } : {}),

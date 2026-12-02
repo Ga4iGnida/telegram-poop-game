@@ -3031,6 +3031,7 @@ function checkBattleOutcome(victoryDelayMs = VIS(700)) {
     const speedBonus = Math.max(15, 160 - state.battleTurn * 15);
     const earned = b.score_reward + speedBonus + (b.isCreep ? Math.floor(state.hero.hp / 2) : state.hero.hp);
     state.score += earned;
+    state.actScore = (Number(state.actScore) || 0) + earned;
 
     const progressStage = b.isCreep ? state.stageIndex : state.stageIndex + 1;
     const isFinalBoss = state.mode !== "endless" && !b.isCreep && state.stageIndex >= CONFIG.bosses.length - 1;
@@ -3334,6 +3335,8 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
       body: JSON.stringify({
         token: TOKEN,
         score: state.score,
+        act_score: Math.max(0, Number(state.actScore) || 0),
+        act: (Number(state.stageIndex) || 0) >= 8 ? 2 : 1,
         stage: stageReached,
         won,
         turns: Math.max(1, state.totalTurns),
@@ -3469,6 +3472,7 @@ async function finishRun(won) {
   if (won) {
     const scoreMult = (CONFIG.multipliers && CONFIG.multipliers.score != null) ? CONFIG.multipliers.score : 1;
     state.score += Math.round(500 * scoreMult);
+    state.actScore = (Number(state.actScore) || 0) + Math.round(500 * scoreMult);
     window.GameSFX.win();
     $("end-badge").innerHTML = `${ico("trophy", "px-ico-sm")} ПОЛНАЯ ПОБЕДА!`;
     $("end-title").innerHTML = `ВСЕ БЫВШИЕ ОПУЩЕНЫ В ${ico("poop", "px-ico-md")}!`;

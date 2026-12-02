@@ -952,7 +952,8 @@ async function openPlayerProfileModal(uid) {
         </div>
       </div>
       <div class="stats-grid" style="margin-bottom:8px;">
-        <div class="stat-box"><span>Лучший счёт</span><strong>${p.best_score}</strong></div>
+        <div class="stat-box"><span>Сумма актов</span><strong>${p.leaderboard_score ?? p.best_score}</strong></div>
+        <div class="stat-box"><span>Акт I / Акт II</span><strong>${p.act1_best_score || 0} / ${p.act2_best_score || 0}</strong></div>
         <div class="stat-box"><span>Побед в Сюжете</span><strong>${p.wins_count}</strong></div>
         <div class="stat-box"><span>Макс. волна</span><strong>${p.endless_best_wave}</strong></div>
         <div class="stat-box"><span>Карты / Ачивки</span><strong>${p.cards_owned} / ${p.achievements_done}</strong></div>
@@ -1065,7 +1066,7 @@ function renderLeaderboard() {
     return;
   }
 
-  const metaParts = [`Общий рейтинг по всем чатам · Игроков: ${TOTAL_PLAYERS || LEADERBOARD.length}`];
+  const metaParts = [`Общий рейтинг · Акт I + Акт II · Игроков: ${TOTAL_PLAYERS || LEADERBOARD.length}`];
   if (PLAYER_RANK) metaParts.push(`Твоё место: #${PLAYER_RANK}`);
   const headCard = document.createElement("div");
   headCard.className = "dossier-item";
@@ -1085,18 +1086,25 @@ function renderLeaderboard() {
     div.className = `lb-item lb-clickable ${lbTopClass(r.rank)} ${isMe ? "lb-me" : ""}`;
     const uname = r.username ? ` (@${escHtml(r.username)})` : "";
     const turns = r.best_turns ? ` · ${ico("energy", "px-ico-sm")} ${r.best_turns}х` : "";
-    const lvl = (r.difficulty_label || (r.difficulty > 0 ? `+${r.difficulty}` : "Обычный"));
-    const diffTxt = `<span class="rating-chip" title="Сложность сюжета (очки уже умножены)">${escHtml(lvl)}</span>`;
+    const act1 = Number(r.act1_best_score ?? r.act1_score ?? r.best_score ?? 0);
+    const act2 = Number(r.act2_best_score ?? r.act2_score ?? 0);
+    const total = Number(r.leaderboard_score ?? (act1 + act2));
+    const d1 = Number(r.act1_best_difficulty ?? r.act1_difficulty ?? 0);
+    const d2 = Number(r.act2_best_difficulty ?? r.act2_difficulty ?? 0);
+    const d1Txt = d1 > 0 ? `+${d1}` : "Обычный";
+    const d2Txt = d2 > 0 ? `+${d2}` : "Обычный";
     const rankBadge = lbRankBadge(r.rank);
     const crown = r.raid_crown ? ` <img src="/game/assets/icons/icon_crown.png" class="px-ico-sm crown-ico" title="Топ-${r.raid_crown} рейда" alt="Корона" />` : "";
     div.innerHTML = `
       <div>
         <strong>${rankBadge} ${escHtml(r.display_name)}${uname}${crown}</strong>
-        <div class="muted">Макс этап: ${r.max_stage}/${(CONFIG && CONFIG.bosses) ? CONFIG.bosses.length : 12} · Побед: ${r.wins_count}${turns} · ${diffTxt}</div>
+        <div class="muted">Макс этап: ${r.max_stage}/${(CONFIG && CONFIG.bosses) ? CONFIG.bosses.length : 12} · Побед: ${r.wins_count}${turns}</div>
+        <div class="lb-act-line"><span>Акт I · ${d1Txt}</span><b>${act1.toLocaleString("ru-RU")}</b></div>
+        <div class="lb-act-line"><span>Акт II · ${d2Txt}</span><b>${act2 > 0 ? act2.toLocaleString("ru-RU") : "не начат"}</b></div>
       </div>
       <div style="text-align:right;">
-        <strong style="color:#d8b870;font-size:16px;font-family:var(--font-pixel);">${r.best_score}</strong>
-        <div class="muted">очков</div>
+        <strong style="color:#d8b870;font-size:16px;font-family:var(--font-pixel);">${total.toLocaleString("ru-RU")}</strong>
+        <div class="muted">Сумма</div>
       </div>
     `;
     if (r.user_id) div.onclick = () => { sfx("click"); openPlayerProfileModal(r.user_id); };

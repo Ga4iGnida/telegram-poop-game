@@ -6275,6 +6275,8 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
 .lb-item strong { font-variant-numeric: tabular-nums; line-height: 1.3; }
 .lb-item .lb-rank-pill { font-size: calc(10px * var(--fs)); vertical-align: baseline; }
 .lb-item .muted { font-size: calc(13px * var(--fs)); line-height: 1.3; margin-top: 2px; }
+.lb-act-line { display: flex; justify-content: space-between; gap: 8px; margin-top: 2px; color: var(--muted); font-size: calc(12px * var(--fs)); line-height: 1.3; }
+.lb-act-line b { color: var(--paper); font-weight: 600; }
 .lb-item .crown-ico { margin-left: 2px; vertical-align: -2px; }
 
 .dossier-creep-btn { min-height: 40px; padding: 4px 8px; }

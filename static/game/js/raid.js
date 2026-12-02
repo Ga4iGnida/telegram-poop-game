@@ -40,6 +40,7 @@ function startNewRun(forceTut = false, mode = "story", startStage = 0) {
     stageIndex: 0,
     waveIndex: 0,
     score: 0,
+    actScore: 0,
     totalTurns: 0,
     totalDamage: 0,
     forceTutorial: forceTut === true,
@@ -606,6 +607,7 @@ async function startRaidRun() {
     stageIndex: 0,
     waveIndex: 0,
     score: 0,
+    actScore: 0,
     totalTurns: 0,
     totalDamage: 0,
     forceTutorial: false,
@@ -736,6 +738,7 @@ function startSoloRaidRun(eventId, runData) {
     stageIndex: 0,
     waveIndex: 0,
     score: 0,
+    actScore: 0,
     totalTurns: 0,
     totalDamage: 0,
     forceTutorial: false,
@@ -1286,6 +1289,9 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
     }
   }
 
+  // Act II starts at stage 9; reset the per-act score at the boundary so a full
+  // 12-stage run does not double-count Act I points in Act II.
+  if (state.mode === "story" && stageIdx >= 8 && (Number(state.stageIndex) || 0) < 8) state.actScore = 0;
   state.stageIndex = stageIdx;
   state.waveIndex = waveIndex;
   state.pendingReward = null;

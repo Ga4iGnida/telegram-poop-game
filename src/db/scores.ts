@@ -6,8 +6,11 @@ import { getRaidTop3Ids } from "./raid";
 const TURN_RECORD_NONE = 9999;
 
 const SCORE_COLUMNS =
-  "(user_id, username, display_name, best_score, max_stage, wins_count, best_turns, total_runs, total_damage, endless_best_score, endless_best_wave, updated_at)";
-const SCORE_VALUES = "?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, CURRENT_TIMESTAMP";
+  "(user_id, username, display_name, best_score, max_stage, wins_count, best_turns, total_runs, total_damage, endless_best_score, endless_best_wave, act1_best_score, act1_best_difficulty, act1_max_stage, act2_best_score, act2_best_difficulty, act2_max_stage, updated_at)";
+const SCORE_VALUES = "?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP";
+
+// Per-act fields keep Act I and Act II apart: a score only ever lands in its own act.
+// Difficulty follows the act's best score (ties keep the higher tier; deterministic).
 const SCORE_CONFLICT = `ON CONFLICT(user_id) DO UPDATE SET
     username = excluded.username,
     display_name = excluded.display_name,
@@ -19,9 +22,29 @@ const SCORE_CONFLICT = `ON CONFLICT(user_id) DO UPDATE SET
     total_damage = game_scores.total_damage + excluded.total_damage,
     endless_best_score = MAX(COALESCE(game_scores.endless_best_score, 0), excluded.endless_best_score),
     endless_best_wave = MAX(COALESCE(game_scores.endless_best_wave, 0), excluded.endless_best_wave),
+    act1_best_score = MAX(COALESCE(game_scores.act1_best_score, 0), excluded.act1_best_score),
+    act1_best_difficulty = CASE
+      WHEN excluded.act1_best_score > COALESCE(game_scores.act1_best_score, 0) THEN excluded.act1_best_difficulty
+      WHEN excluded.act1_best_score = COALESCE(game_scores.act1_best_score, 0)
+        THEN MAX(COALESCE(game_scores.act1_best_difficulty, 0), excluded.act1_best_difficulty)
+      ELSE COALESCE(game_scores.act1_best_difficulty, 0) END,
+    act1_max_stage = MAX(COALESCE(game_scores.act1_max_stage, 0), excluded.act1_max_stage),
+    act2_best_score = MAX(COALESCE(game_scores.act2_best_score, 0), excluded.act2_best_score),
+    act2_best_difficulty = CASE
+      WHEN excluded.act2_best_score > COALESCE(game_scores.act2_best_score, 0) THEN excluded.act2_best_difficulty
+      WHEN excluded.act2_best_score = COALESCE(game_scores.act2_best_score, 0)
+        THEN MAX(COALESCE(game_scores.act2_best_difficulty, 0), excluded.act2_best_difficulty)
+      ELSE COALESCE(game_scores.act2_best_difficulty, 0) END,
+    act2_max_stage = MAX(COALESCE(game_scores.act2_max_stage, 0), excluded.act2_max_stage),
     updated_at = CURRENT_TIMESTAMP`;
 
 const SCORE_UPSERT = `INSERT INTO game_scores ${SCORE_COLUMNS} VALUES (${SCORE_VALUES}) ${SCORE_CONFLICT}`;
+
+// Rows written outside the API (admin SQL, imports) may only have best_score.
+// Count it as Act I, same as the 0004 backfill, so they never vanish from the board.
+const LB_SCORE_SQL = `CASE
+  WHEN COALESCE(act1_best_score, 0) = 0 AND COALESCE(act2_best_score, 0) = 0 AND best_score > 0 THEN best_score
+  ELSE COALESCE(act1_best_score, 0) + COALESCE(act2_best_score, 0) END`;
 
 // A run can submit progress after each battle and again at the end. Once the
 // receipt exists, keep improving the run's records without counting the run,
@@ -33,6 +56,18 @@ const SCORE_PROGRESS = `UPDATE game_scores SET
     best_turns = MIN(best_turns, ?),
     endless_best_score = MAX(COALESCE(endless_best_score, 0), ?),
     endless_best_wave = MAX(COALESCE(endless_best_wave, 0), ?),
+    act1_best_score = MAX(COALESCE(act1_best_score, 0), ?),
+    act1_best_difficulty = CASE
+      WHEN ? > COALESCE(act1_best_score, 0) THEN ?
+      WHEN ? = COALESCE(act1_best_score, 0) THEN MAX(COALESCE(act1_best_difficulty, 0), ?)
+      ELSE COALESCE(act1_best_difficulty, 0) END,
+    act1_max_stage = MAX(COALESCE(act1_max_stage, 0), ?),
+    act2_best_score = MAX(COALESCE(act2_best_score, 0), ?),
+    act2_best_difficulty = CASE
+      WHEN ? > COALESCE(act2_best_score, 0) THEN ?
+      WHEN ? = COALESCE(act2_best_score, 0) THEN MAX(COALESCE(act2_best_difficulty, 0), ?)
+      ELSE COALESCE(act2_best_difficulty, 0) END,
+    act2_max_stage = MAX(COALESCE(act2_max_stage, 0), ?),
     wins_count = wins_count + ?,
     total_damage = total_damage + ?,
     updated_at = CURRENT_TIMESTAMP
@@ -59,6 +94,10 @@ export interface SubmitGameRunArgs {
   endlessWave?: number;
   runId?: string;
   difficulty?: number;
+  /** Story act the run is currently in (1 or 2). Defaults to stage >= 9 ? 2 : 1. */
+  act?: number;
+  /** Points earned within the current act; falls back to `score` for old clients. */
+  actScore?: number;
   /** New cumulative damage since the previous post for this run. */
   damageDelta?: number;
   /** Filled by submitGameRun so the route can distinguish a new receipt from a concurrent duplicate. */
@@ -95,11 +134,24 @@ export async function submitGameRun(env: Env, args: SubmitGameRunArgs): Promise<
   const sScore = isEndless ? 0 : score;
   const sStage = isEndless ? 0 : stage;
   const winInc = !isEndless && args.won ? 1 : 0;
-  // difficulty is applied to score by the route (Python parity) and is not stored here.
+  // The route sanitizes raw act_score, clamps it to the run's raw score and applies
+  // the hardmode multiplier there; store the values as given.
+  const difficulty = Math.max(0, Math.min(10, toInt(args.difficulty)));
+  const actRaw = toInt(args.act);
+  const act = actRaw === 1 || actRaw === 2 ? actRaw : stage >= 9 ? 2 : 1;
+  const actScore = isEndless ? 0 : Math.max(0, Math.min(999999, toInt(args.actScore ?? args.score)));
+  const actDifficulty = actScore > 0 ? difficulty : 0;
+  const inAct1 = !isEndless && act === 1;
+  const a1Score = inAct1 ? actScore : 0;
+  const a1Diff = inAct1 ? actDifficulty : 0;
+  const a1Stage = inAct1 ? stage : 0;
+  const a2Score = !isEndless && act === 2 ? actScore : 0;
+  const a2Diff = !isEndless && act === 2 ? actDifficulty : 0;
+  const a2Stage = !isEndless && act === 2 ? stage : 0;
   const winTurns = !isEndless && args.won ? turns : TURN_RECORD_NONE;
   const runId = String(args.runId ?? "").trim().slice(0, 64);
 
-  const params = [userId, cleanUser, cleanName, sScore, sStage, winInc, winTurns, damage, eScore, eWave];
+  const params = [userId, cleanUser, cleanName, sScore, sStage, winInc, winTurns, damage, eScore, eWave, a1Score, a1Diff, a1Stage, a2Score, a2Diff, a2Stage];
   const existingReceipt = runId
     ? await first<{ won: number }>(env, "SELECT won FROM game_run_receipts WHERE user_id = ? AND run_id = ?", userId, runId)
     : null;
@@ -116,7 +168,13 @@ export async function submitGameRun(env: Env, args: SubmitGameRunArgs): Promise<
     const winAdd = claimedWin === 1 ? 1 : 0;
     if (args.receiptState) args.receiptState.winClaimed = winAdd === 1;
     const damageAdd = Math.max(0, toInt(args.damageDelta));
-    await run(env, SCORE_PROGRESS, cleanUser, cleanName, sScore, sStage, winTurns, eScore, eWave, winAdd, damageAdd, userId);
+    await run(
+      env, SCORE_PROGRESS,
+      cleanUser, cleanName, sScore, sStage, winTurns, eScore, eWave,
+      a1Score, a1Score, a1Diff, a1Score, a1Diff, a1Stage,
+      a2Score, a2Score, a2Diff, a2Score, a2Diff, a2Stage,
+      winAdd, damageAdd, userId,
+    );
   } else {
     const statements = [
       runId
@@ -150,6 +208,13 @@ export async function submitGameRun(env: Env, args: SubmitGameRunArgs): Promise<
       total_damage: damage,
       endless_best_score: eScore,
       endless_best_wave: eWave,
+      act1_best_score: a1Score,
+      act1_best_difficulty: a1Diff,
+      act1_max_stage: a1Stage,
+      act2_best_score: a2Score,
+      act2_best_difficulty: a2Diff,
+      act2_max_stage: a2Stage,
+      leaderboard_score: a1Score + a2Score,
     }
   );
 }
@@ -198,7 +263,14 @@ export async function getPlayerGameStats(env: Env, userId: number): Promise<Game
   const row = await first<Record<string, unknown>>(
     env,
     `SELECT user_id, username, display_name, best_score, max_stage, wins_count, best_turns, total_runs, total_damage,
-            COALESCE(endless_best_score, 0) AS endless_best_score, COALESCE(endless_best_wave, 0) AS endless_best_wave
+            COALESCE(endless_best_score, 0) AS endless_best_score, COALESCE(endless_best_wave, 0) AS endless_best_wave,
+            COALESCE(act1_best_score, 0) AS act1_best_score,
+            COALESCE(act1_best_difficulty, 0) AS act1_best_difficulty,
+            COALESCE(act1_max_stage, 0) AS act1_max_stage,
+            COALESCE(act2_best_score, 0) AS act2_best_score,
+            COALESCE(act2_best_difficulty, 0) AS act2_best_difficulty,
+            COALESCE(act2_max_stage, 0) AS act2_max_stage,
+            ${LB_SCORE_SQL} AS leaderboard_score
      FROM game_scores WHERE user_id = ?`,
     toInt(userId),
   );
@@ -215,15 +287,29 @@ export async function getPlayerGameStats(env: Env, userId: number): Promise<Game
     total_damage: Number(row.total_damage || 0),
     endless_best_score: Number(row.endless_best_score || 0),
     endless_best_wave: Number(row.endless_best_wave || 0),
+    act1_best_score: Number(row.act1_best_score || 0),
+    act1_best_difficulty: Number(row.act1_best_difficulty || 0),
+    act1_max_stage: Number(row.act1_max_stage || 0),
+    act2_best_score: Number(row.act2_best_score || 0),
+    act2_best_difficulty: Number(row.act2_best_difficulty || 0),
+    act2_max_stage: Number(row.act2_max_stage || 0),
+    leaderboard_score: Number(row.leaderboard_score || 0),
   };
 }
 
 export async function getGameLeaderboard(env: Env, limit = 50, eventId?: string | null): Promise<AnyObj[]> {
   const rows = await all<Record<string, unknown>>(
     env,
-    `SELECT user_id, username, display_name, best_score, max_stage, wins_count, best_turns, total_runs, total_damage
+    `SELECT user_id, username, display_name, best_score, max_stage, wins_count, best_turns, total_runs, total_damage,
+            COALESCE(act1_best_score, 0) AS act1_best_score,
+            COALESCE(act1_best_difficulty, 0) AS act1_best_difficulty,
+            COALESCE(act1_max_stage, 0) AS act1_max_stage,
+            COALESCE(act2_best_score, 0) AS act2_best_score,
+            COALESCE(act2_best_difficulty, 0) AS act2_best_difficulty,
+            COALESCE(act2_max_stage, 0) AS act2_max_stage,
+            ${LB_SCORE_SQL} AS leaderboard_score
      FROM game_scores
-     ORDER BY best_score DESC, wins_count DESC, best_turns ASC, max_stage DESC, user_id ASC
+     ORDER BY leaderboard_score DESC, wins_count DESC, best_turns ASC, max_stage DESC, user_id ASC
      LIMIT ?`,
     Math.max(1, toInt(limit) || 50),
   );
@@ -239,6 +325,13 @@ export async function getGameLeaderboard(env: Env, limit = 50, eventId?: string 
     best_turns: bestTurns(row),
     total_runs: Number(row.total_runs || 0),
     total_damage: Number(row.total_damage || 0),
+    act1_best_score: Number(row.act1_best_score || 0),
+    act1_best_difficulty: Number(row.act1_best_difficulty || 0),
+    act1_max_stage: Number(row.act1_max_stage || 0),
+    act2_best_score: Number(row.act2_best_score || 0),
+    act2_best_difficulty: Number(row.act2_best_difficulty || 0),
+    act2_max_stage: Number(row.act2_max_stage || 0),
+    leaderboard_score: Number(row.leaderboard_score || 0),
     raid_crown: crownFor(crowns, Number(row.user_id)),
   }));
 }
@@ -279,37 +372,42 @@ export async function getGameLeaderboardMeta(
 
   const me = await first<Record<string, unknown>>(
     env,
-    `SELECT best_score, wins_count, COALESCE(best_turns, ${TURN_RECORD_NONE}) AS best_turns, max_stage
+    `SELECT ${LB_SCORE_SQL} AS lb_score,
+            wins_count, COALESCE(best_turns, ${TURN_RECORD_NONE}) AS best_turns, max_stage
      FROM game_scores WHERE user_id = ?`,
     uid,
   );
   if (!me) return { total_players: totalPlayers, player_rank: null };
 
-  const bs = Number(me.best_score || 0);
+  const ls = Number(me.lb_score || 0);
   const wc = Number(me.wins_count || 0);
   const bt = Number(me.best_turns ?? TURN_RECORD_NONE);
   const ms = Number(me.max_stage || 0);
   const ahead = await first<{ n: number }>(
     env,
-    `SELECT COUNT(*) AS n FROM game_scores
+    `SELECT COUNT(*) AS n FROM (
+       SELECT ${LB_SCORE_SQL} AS lb_score, wins_count,
+              COALESCE(best_turns, ${TURN_RECORD_NONE}) AS best_turns, max_stage, user_id
+       FROM game_scores
+     )
      WHERE (
-       best_score > ?
-       OR (best_score = ? AND wins_count > ?)
-       OR (best_score = ? AND wins_count = ? AND COALESCE(best_turns, ${TURN_RECORD_NONE}) < ?)
-       OR (best_score = ? AND wins_count = ? AND COALESCE(best_turns, ${TURN_RECORD_NONE}) = ? AND max_stage > ?)
-       OR (best_score = ? AND wins_count = ? AND COALESCE(best_turns, ${TURN_RECORD_NONE}) = ? AND max_stage = ? AND user_id < ?)
+       lb_score > ?
+       OR (lb_score = ? AND wins_count > ?)
+       OR (lb_score = ? AND wins_count = ? AND best_turns < ?)
+       OR (lb_score = ? AND wins_count = ? AND best_turns = ? AND max_stage > ?)
+       OR (lb_score = ? AND wins_count = ? AND best_turns = ? AND max_stage = ? AND user_id < ?)
      )`,
-    bs,
-    bs,
+    ls,
+    ls,
     wc,
-    bs,
+    ls,
     wc,
     bt,
-    bs,
+    ls,
     wc,
     bt,
     ms,
-    bs,
+    ls,
     wc,
     bt,
     ms,
@@ -331,6 +429,8 @@ export async function resetAllGameScoresKeepNames(env: Env): Promise<number> {
          total_damage = 0,
          endless_best_score = 0,
          endless_best_wave = 0,
+         act1_best_score = 0, act1_best_difficulty = 0, act1_max_stage = 0,
+         act2_best_score = 0, act2_best_difficulty = 0, act2_max_stage = 0,
          updated_at = CURRENT_TIMESTAMP`,
   );
   return Number(countRow?.n ?? 0);
@@ -369,6 +469,8 @@ export async function adminResetSinglePlayerKeepName(env: Env, userId: number): 
        SET best_score = 0, max_stage = 0, wins_count = 0,
            best_turns = ${TURN_RECORD_NONE}, total_runs = 0, total_damage = 0,
            endless_best_score = 0, endless_best_wave = 0,
+           act1_best_score = 0, act1_best_difficulty = 0, act1_max_stage = 0,
+           act2_best_score = 0, act2_best_difficulty = 0, act2_max_stage = 0,
            updated_at = CURRENT_TIMESTAMP
        WHERE user_id = ?`,
       uid,
@@ -403,6 +505,12 @@ const PLAYER_EDITABLE_FIELDS: Record<string, { kind: "int" | "str"; lo: number; 
   total_damage: { kind: "int", lo: 0, hi: 9999999 },
   endless_best_score: { kind: "int", lo: 0, hi: 9999999 },
   endless_best_wave: { kind: "int", lo: 0, hi: 999 },
+  act1_best_score: { kind: "int", lo: 0, hi: 999999 },
+  act1_best_difficulty: { kind: "int", lo: 0, hi: 10 },
+  act1_max_stage: { kind: "int", lo: 0, hi: 12 },
+  act2_best_score: { kind: "int", lo: 0, hi: 999999 },
+  act2_best_difficulty: { kind: "int", lo: 0, hi: 10 },
+  act2_max_stage: { kind: "int", lo: 0, hi: 12 },
 };
 
 export async function adminUpdatePlayerScore(

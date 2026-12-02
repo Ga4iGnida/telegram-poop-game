@@ -77,6 +77,7 @@ function buildRunSavePayload() {
     stageIndex: state.stageIndex || 0,
     waveIndex: state.waveIndex || 0,
     score: state.score || 0,
+    actScore: state.actScore || 0,
     totalTurns: state.totalTurns || 0,
     totalDamage: state.totalDamage || 0,
     runId: state.runId || null,
@@ -231,6 +232,9 @@ function applySavedRunState(saved) {
   state.costMods = state.costMods || {};
   state._itemRerollUsed = !!saved.itemRerollUsed;
   state.synergiesTriggered = state.synergiesTriggered || 0;
+  if (!Number.isFinite(Number(state.actScore))) {
+    state.actScore = (Number(state.stageIndex) || 0) < 8 ? Number(state.score) || 0 : 0;
+  }
   state.fork = state.fork || null;
   state.endless = state.endless || null;
   // Сейвы до развилок (v1) считали шагами 0=крип1, 1=крип2, 2=босс; теперь 1 — развилка.

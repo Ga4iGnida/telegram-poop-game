@@ -29,6 +29,13 @@ export interface GameStats {
   total_damage: number;
   endless_best_score: number;
   endless_best_wave: number;
+  act1_best_score: number;
+  act1_best_difficulty: number;
+  act1_max_stage: number;
+  act2_best_score: number;
+  act2_best_difficulty: number;
+  act2_max_stage: number;
+  leaderboard_score: number;
 }
 
 export interface RaidEvent {

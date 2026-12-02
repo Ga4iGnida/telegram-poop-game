@@ -319,6 +319,88 @@ describe("http api", () => {
     expect(meta.profile.stats.act2_cleared).toBeUndefined();
   });
 
+  it("ranks by best score per act and never lowers an act score", async () => {
+    const e = createTestEnv();
+    const uid = 81;
+    e.__db
+      .prepare(
+        `INSERT INTO player_meta (user_id, story_cleared_tanya, stats) VALUES (?, 1, ?)
+         ON CONFLICT(user_id) DO UPDATE SET story_cleared_tanya = 1, stats = excluded.stats`,
+      )
+      .run(uid, JSON.stringify({ hardmode_best_tier: 3, story_cleared_tanya: 1 }));
+    const tok = await token(e, uid);
+    const score = (body: Record<string, unknown>) => post(e, "/api/game/score", { token: tok, mode: "story", turns: 10, ...body });
+
+    const act1 = await (await score({
+      score: 1000, act_score: 1000, act: 1, stage: 8, won: false, damage: 1000, difficulty: 2, run_id: "act1-run",
+    })).json() as any;
+    // Both score and raw act_score get the x1.6 hardmode multiplier.
+    expect(act1.stats.act1_best_score).toBe(1600);
+    expect(act1.stats.act1_best_difficulty).toBe(2);
+    expect(act1.stats.leaderboard_score).toBe(1600);
+
+    const act2 = await (await score({
+      score: 600, act_score: 600, act: 2, stage: 9, won: false, damage: 600, difficulty: 4, run_id: "act2-run",
+    })).json() as any;
+    expect(act2.stats.act1_best_score).toBe(1600);
+    expect(act2.stats.act2_best_score).toBe(1320); // 600 * 2.2
+    expect(act2.stats.act2_best_difficulty).toBe(4);
+    expect(act2.stats.leaderboard_score).toBe(2920);
+    // best_score keeps the legacy max-run value (Act I 1600 beats Act II 1320).
+    expect(act2.stats.best_score).toBe(1600);
+
+    // Old clients send no act_score: it falls back to the already-scaled score, not scaled twice.
+    e.__db
+      .prepare(
+        `INSERT INTO player_meta (user_id, story_cleared_tanya, stats) VALUES (?, 1, ?)
+         ON CONFLICT(user_id) DO UPDATE SET story_cleared_tanya = 1, stats = excluded.stats`,
+      )
+      .run(82, JSON.stringify({ hardmode_best_tier: 3, story_cleared_tanya: 1 }));
+    const noActScore = await (await post(e, "/api/game/score", {
+      token: await token(e, 82), mode: "story", score: 100, stage: 1, turns: 10, damage: 100, difficulty: 2, run_id: "no-act-score",
+    })).json() as any;
+    expect(noActScore.stats.act1_best_score).toBe(160);
+    expect(noActScore.stats.leaderboard_score).toBe(160);
+
+    // A forged act_score is clamped to the raw score (100) before the x1.6 multiplier.
+    const forged = await (await post(e, "/api/game/score", {
+      token: await token(e, 82), mode: "story", score: 100, act_score: 5000, stage: 1, turns: 10, damage: 100, difficulty: 2, run_id: "forged-act-score",
+    })).json() as any;
+    expect(forged.stats.act1_best_score).toBe(160);
+    expect(forged.stats.leaderboard_score).toBe(160);
+
+    // A bigger legacy best_score (hardmode total) must not outrank the act sum.
+    e.__db
+      .prepare(
+        `INSERT INTO game_scores (user_id, username, display_name, best_score, act1_best_score, act2_best_score)
+         VALUES (?, '', 'Hardmode', 1700, 800, 400)`,
+      )
+      .run(99);
+
+    // Lower and equal replays keep the stored Act II best and difficulty.
+    const lower = await (await score({
+      score: 600, act_score: 500, act: 2, stage: 9, won: false, damage: 600, difficulty: 4, run_id: "act2-run",
+    })).json() as any;
+    expect(lower.stats.act2_best_score).toBe(1320);
+    expect(lower.stats.leaderboard_score).toBe(2920);
+    const equal = await (await score({
+      score: 600, act_score: 600, act: 2, stage: 9, won: false, damage: 600, difficulty: 4, run_id: "act2-run-b",
+    })).json() as any;
+    expect(equal.stats.act2_best_score).toBe(1320);
+    expect(equal.stats.act2_best_difficulty).toBe(4);
+    expect(equal.stats.best_score).toBe(1600);
+
+    const lb = await (await call(e, "/api/game/leaderboard", { headers: { authorization: `Bearer ${tok}` } })).json() as any;
+    const row = lb.leaderboard.find((r: any) => r.user_id === uid);
+    expect(row.act1_best_score).toBe(1600);
+    expect(row.act2_best_score).toBe(1320);
+    expect(row.leaderboard_score).toBe(2920);
+    expect(row.act1_best_difficulty).toBe(2);
+    expect(row.act2_best_difficulty).toBe(4);
+    expect(lb.leaderboard[0].user_id).toBe(uid);
+    expect(lb.player_rank).toBe(1);
+  });
+
   it("accepts a Bearer token on the leaderboard", async () => {
     const e = createTestEnv();
     const tok = await token(e, 73);

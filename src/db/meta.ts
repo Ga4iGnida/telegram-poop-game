@@ -896,7 +896,7 @@ export async function getPublicPlayerProfile(env: Env, userId: number): Promise<
   const uid = int(userId);
   const scoreRow = await first<Record<string, unknown>>(
     env,
-    "SELECT display_name, username, best_score, wins_count, endless_best_wave, endless_best_score FROM game_scores WHERE user_id=?",
+    "SELECT display_name, username, best_score, wins_count, endless_best_wave, endless_best_score, act1_best_score, act1_best_difficulty, act2_best_score, act2_best_difficulty FROM game_scores WHERE user_id=?",
     uid,
   );
   const metaRow = await first<Record<string, unknown>>(
@@ -914,6 +914,10 @@ export async function getPublicPlayerProfile(env: Env, userId: number): Promise<
   const cardRow = await first<{ c: number }>(env, "SELECT COUNT(*) AS c FROM player_cards WHERE user_id=?", uid);
   const achs = await getPlayerAchievements(env, uid);
   const bestTier = Math.max(0, int(stats.hardmode_best_tier ?? -1, -1));
+  const act1Best = int(scoreRow?.act1_best_score);
+  const act2Best = int(scoreRow?.act2_best_score);
+  // Legacy rows with only best_score count as Act I, same as the board.
+  const leaderboardScore = act1Best + act2Best > 0 ? act1Best + act2Best : int(scoreRow?.best_score);
 
   return {
     user_id: uid,
@@ -923,6 +927,11 @@ export async function getPublicPlayerProfile(env: Env, userId: number): Promise<
     wins_count: int(scoreRow?.wins_count),
     endless_best_wave: int(scoreRow?.endless_best_wave),
     endless_best_score: int(scoreRow?.endless_best_score),
+    act1_best_score: act1Best,
+    act1_best_difficulty: int(scoreRow?.act1_best_difficulty),
+    act2_best_score: act2Best,
+    act2_best_difficulty: int(scoreRow?.act2_best_difficulty),
+    leaderboard_score: leaderboardScore,
     level: metaRow ? Math.max(1, int(metaRow.level, 1)) : 1,
     active_hero: activeHero,
     selected_cosmetics: metaRow
@@ -958,8 +967,11 @@ export async function enrichLeaderboardDifficulty(env: Env, rows: AnyObj[]): Pro
     }
     for (const row of list) {
       const { best, ap } = info.get(int(row.user_id)) || { best: 0, ap: 0 };
-      row.difficulty = best;
-      row.difficulty_label = best > 0 ? `+${best}` : "Обычный";
+      // Per-act difficulties live on the row; the legacy single difficulty shows the max act tier.
+      const actBest = Math.max(int(row.act1_best_difficulty), int(row.act2_best_difficulty));
+      const shown = actBest > 0 ? actBest : best;
+      row.difficulty = shown;
+      row.difficulty_label = shown > 0 ? `+${shown}` : "Обычный";
       row.hardmode_ap = ap;
     }
   } catch {

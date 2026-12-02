@@ -2041,7 +2041,7 @@ function checkAchievementToasts(achs) {
 function renderMenuProfile() {
   const nameTxt = PLAYER.username ? `${PLAYER.display_name} (@${PLAYER.username})` : PLAYER.display_name;
   $("player-name-label").textContent = nameTxt;
-  const best = PLAYER.stats ? PLAYER.stats.best_score : 0;
+  const best = PLAYER.stats ? (PLAYER.stats.leaderboard_score ?? PLAYER.stats.best_score) : 0;
   const wins = PLAYER.stats ? PLAYER.stats.wins_count : 0;
   $("player-best-label").textContent = `Рекорд: ${best} · Побед: ${wins}`;
 
