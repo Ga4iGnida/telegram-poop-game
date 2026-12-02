@@ -116,7 +116,7 @@ function saveRunProgress(localOnly) {
     // Отдельный ключ: серверный сейв истории не должен затирать рейд на загрузке.
     try {
       const payload = buildRunSavePayload();
-      if (state.raid) payload.raid = { ...state.raid, eventId: RAID_STATE ? RAID_STATE.event_id : null };
+      if (state.raid) payload.raid = { ...state.raid, eventId: state.raid.isSolo ? state.raid.eventId : (RAID_STATE ? RAID_STATE.event_id : null) };
       payload.dayKey = raidDayKey();
       localStorage.setItem(getRaidSaveKey(), JSON.stringify(payload));
     } catch (_) {}

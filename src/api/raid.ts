@@ -107,7 +107,7 @@ export async function handleRaidSync(req: Request, env: Env): Promise<Response> 
     extraCards,
   });
 
-  const allyRewards = res.raid?.active !== false
+  const allyRewards = res.raid?.active !== false && res.delta > 0 && !data.run_finished
     ? await allyBattleXp(env, user.uid, Boolean(data.battle_won), String(data.enemy_kind || ""))
     : null;
   let metaRewards: Record<string, any> | null = null;
@@ -278,8 +278,18 @@ export async function handleSoloProgress(req: Request, env: Env): Promise<Respon
   if (r instanceof Response) return r;
   const { clampSoloPayload } = await import("./common");
   const state = clampSoloPayload(r.data, r.eventId);
+  const prior = await getRaidSoloRun(env, r.uid, r.eventId);
   const run = await saveRaidSoloProgress(env, r.uid, r.eventId, state);
-  const allyRewards = await allyBattleXp(env, r.uid, Boolean(r.data.battle_won), String(r.data.enemy_kind || ""));
+  // Ally XP only for real forward progress, once per kent/phase change.
+  let advanced = false;
+  if (prior && run) {
+    advanced = Number(run.run_state.kents_killed) > Number(prior.run_state.kents_killed) ||
+      Number(run.run_state.phase_index) > Number(prior.run_state.phase_index) ||
+      Number(run.run_state.boss_hp) < Number(prior.run_state.boss_hp);
+  }
+  const allyRewards = advanced
+    ? await allyBattleXp(env, r.uid, Boolean(r.data.battle_won), String(r.data.enemy_kind || ""))
+    : null;
   return json({ ok: true, run, ally_rewards: allyRewards });
 }
 
@@ -292,9 +302,11 @@ export async function handleSoloFinish(req: Request, env: Env): Promise<Response
   const prior = await getRaidSoloRun(env, r.uid, r.eventId);
   const state = prior?.run_state || {};
   const proven = Number(state.phase_index) === 5 && Number(state.boss_hp) === 0;
-  const won = Boolean(r.data.won) && proven;
   const maxDamage = Number(solo.hp || 0) + (eventCfg.kents || []).reduce((s: number, k: any) => s + Number(k.max_hp || 0), 0);
   const damage = safeInt(r.data.damage, 0, Math.max(0, maxDamage), 0);
+  const kentCount = Number(solo.kent_count || (eventCfg.kents || []).length || 0);
+  // A finish is only credible if the run did the boss damage and cleared the required kents.
+  const won = Boolean(r.data.won) && proven && damage >= Number(solo.hp || 0) && Number(state.kents_killed || 0) >= kentCount;
   const clearBonus = Math.max(0, Number(solo.clear_tugriki || 0));
   const res = await finishRaidSoloRun(env, r.uid, r.eventId, won);
   let rewards: Record<string, any> | null = null;

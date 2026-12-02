@@ -595,7 +595,7 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
     const kindMult = won ? 1 : enemyKind === "creep" ? 0.25 : enemyKind === "elite" ? 0.4 : 1;
     rawTug = Math.round(baseStageTug * kindMult);
   } else if (mode === "endless") {
-    rawTug = Math.max(12, (endlessWave || stage) * 15);
+    rawTug = Math.max(12, Math.min(400, (endlessWave || stage) * 15));
   } else if (mode === "event_active" || mode === "event_archive") {
     rawTug = Math.max(20, Math.round(Math.pow(Math.max(0, damage), 0.55) * 2.4));
   }

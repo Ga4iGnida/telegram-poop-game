@@ -153,7 +153,13 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   const won = Boolean(body.won);
   const turns = safeInt(body.turns, 1, 9999, 1);
   const damage = safeInt(body.damage, 0, 999999, 0);
-  const endlessWave = safeInt(body.endless_wave, 0, 9999, 0);
+  let endlessWave = safeInt(body.endless_wave, 0, 9999, 0);
+  if (mode === "endless") {
+    // The client owns the wave number, so cap it by reported damage; otherwise a single
+    // 1-damage post could claim wave 9999 rewards and leaderboard rank.
+    const plausibleWave = Math.max(1, 1 + Math.floor(damage / 250));
+    endlessWave = Math.min(endlessWave || 1, plausibleWave);
+  }
   const runId = String(body.run_id || "").trim().slice(0, 64);
   if (!runId) return apiError(400, "bad_run_id");
 
@@ -166,6 +172,11 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   else if (sameRun || !prevStats.score_run_id) {
     damageDelta = Math.max(0, damage - (sameRun ? Number(prevStats.score_run_damage || 0) : 0));
   }
+  const priorScore = mode === "story" ? await getPlayerGameStats(env, user.uid) : null;
+  const priorMaxStage = Math.max(0, Number(priorScore?.max_stage || 0));
+  // A fresh client may only enter the first stage; Act I/II stages need prior progression.
+  const invalidStage = mode === "story" && stage >= 8 && !prevStats.story_cleared_tanya && priorMaxStage < stage - 1;
+  if (invalidStage) damageDelta = 0;
   if (mode === "story" && difficulty > 0) {
     const best = Number(prevStats?.hardmode_best_tier ?? -1);
     const unlockedTier = prevStats?.act2_cleared || best >= 0 ? Math.min(10, Math.max(0, best + 1)) : 0;
@@ -173,11 +184,11 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   }
   const impossibleSpeed = mode === "story" && won && stage >= 12 && turns < 24;
   const maxRawScore = mode === "endless" ? Math.max(5000, (endlessWave || 1) * 5000) : Math.max(2000, Math.max(1, stage) * 3500);
-  let score = impossibleSpeed ? 0 : Math.min(safeInt(body.score, 0, 999999, 0), maxRawScore);
+  let score = impossibleSpeed || invalidStage ? 0 : Math.min(safeInt(body.score, 0, 999999, 0), maxRawScore);
   if (mode === "story" && difficulty > 0) score = applyHardmodeScore(score, difficulty);
   const wonDuplicate = Boolean(won && receipt && Number(receipt.won) === 1);
   // A duplicate/impossible win must not pay story_wins, AP or stage Tugriki again.
-  const rewardWon = won && !wonDuplicate && !impossibleSpeed;
+  const rewardWon = won && !wonDuplicate && !impossibleSpeed && !invalidStage;
 
   if (maint.frozen) {
     const lbMeta = await getGameLeaderboardMeta(env, user.uid);
@@ -198,8 +209,8 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
     username: user.username,
     displayName: user.displayName,
     score,
-    stage,
-    won,
+    stage: invalidStage ? 0 : stage,
+    won: rewardWon,
     turns,
     damage,
     mode,
@@ -231,11 +242,11 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   let rewardDamage = mode === "endless"
     ? Math.min(damageDelta, Math.max(3000, (endlessWave || stage) * 4000))
     : Math.min(damageDelta, Math.max(2000, stage * 3000));
-  if (turns > 300 || impossibleSpeed) rewardDamage = 0;
+  if (turns > 300 || impossibleSpeed || invalidStage) rewardDamage = 0;
   const forkPct = Math.max(0, Math.min(0.2, Number(body.fork_tug_pct) || 0));
 
   let metaRewards: Record<string, any> | null = null;
-  if (damageDelta > 0 || rewardWon) {
+  if (!invalidStage && (damageDelta > 0 || rewardWon)) {
     metaRewards = await awardRunRewards(env, {
       user_id: user.uid,
       damage: rewardDamage,

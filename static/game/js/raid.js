@@ -499,7 +499,7 @@ async function _doSyncRaidToServer(runFinished = false, runWon = false, battleWo
   // сервер требует run_id и по нему отличает продолжение забега от нового
   if (!state.runId) state.runId = Date.now();
   try {
-    const resp = await fetch("/api/game/raid/sync", {
+    const syncInit = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -515,7 +515,10 @@ async function _doSyncRaidToServer(runFinished = false, runWon = false, battleWo
         card_levels: state.cardLevels || {},
         extra_cards: state.raid.extraCards || []
       })
-    });
+    };
+    const resp = await (typeof fetchWithTimeout === "function"
+      ? fetchWithTimeout("/api/game/raid/sync", syncInit, 6000)
+      : fetch("/api/game/raid/sync", syncInit));
     const d = await resp.json();
     if (d && d.ok) {
       if (state && state.raid) state.raid.pendingDailyDamage = 0;
@@ -1298,12 +1301,18 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
   state._stripEnergyUsed = false;
   state._synergyRefundUsed = false;
   state.enemySummons = [];
+  state.summons = [];
   selectedHandIdx = null;
   previewingUlt = false;
   state.lockedCardIdx = -1;
 
   // Сброс временных дебаффов между боями
-  state.hero.block = 0;
+  state.hero.block = Math.round(T("turn_block"));
+  state.hero.atkTransfer = 0;
+  state.hero.skipEnemyTurn = 0;
+  state.hero.evadeTurns = 0;
+  state.hero.frostTurns = 0;
+  state.hero.blockRetainNext = 0;
   state.hero.poison = 0;
   state.hero.burn = 0;
   state.hero.vulnerableTurns = 0;
@@ -1321,8 +1330,15 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
   state.hero.synergy = { toxic: 0, attack: 0, guard: 0 };
   resetHeroReviveForNewBattle();
   state.hero.energy = state.hero.maxEnergy;
+  const heroObj = (CONFIG.heroes && CONFIG.heroes[state.heroId]) || CONFIG.hero || {};
+  const t1 = (heroObj.passive && heroObj.passive.turn1_energy ? heroObj.passive.turn1_energy : 0) + Math.round(T("turn1_energy"));
+  state.hero.energy += t1;
   if (Math.random() < Math.min(1, T("turn1_energy_chance"))) state.hero.energy += 1;
 
+  Object.keys(state.allies || {}).forEach((aid) => {
+    state.allies[aid].uses = 0;
+    state.allies[aid].ultReady = false;
+  });
   if (stageIdx > 0 && waveIndex === 0) {
     Object.keys(state.allies || {}).forEach((aid) => {
       state.allies[aid].cd = Math.max(0, (state.allies[aid].cd || 0) - 1);

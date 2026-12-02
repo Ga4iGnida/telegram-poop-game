@@ -103,7 +103,7 @@ function triggerUlt() {
     let anyCrit = false;
     for (let i = 0; i < ult.hits; i++) {
       const perHit = Math.max(1, Math.round(((Number(ult.dmg) || 9) + i * 3) * ultMult));
-      let hitDmg = dealDamageToBoss(perHit, { pierce: true, direct: false, applyDepression: false });
+      let hitDmg = dealDamageToBoss(perHit, { pierce: true, direct: false, applyDepression: false, canCrit: true });
       if (state._lastHitCrit) anyCrit = true;
       const hitFx = [];
       if (Math.random() < chance) {
@@ -127,7 +127,7 @@ function triggerUlt() {
     }
     if (anyCrit && T("ult_bonus_hit_on_crit") > 0 && b.hp > 0) {
       const perHit5 = Math.max(1, Math.round(((Number(ult.dmg) || 9) + ult.hits * 3) * ultMult));
-      const hit5 = dealDamageToBoss(perHit5, { pierce: true, direct: false, applyDepression: false });
+      const hit5 = dealDamageToBoss(perHit5, { pierce: true, direct: false, applyDepression: false, canCrit: true });
       dealtTotal += hit5;
       applied.push("5-й удар стулом");
       hitList.push({ dmg: hit5, fx: "5-Й УДАР!" });

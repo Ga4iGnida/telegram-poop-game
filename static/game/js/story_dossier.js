@@ -1335,6 +1335,8 @@ function pickEndlessOffers() {
 function openEndlessBranchScreen() {
   const e = ensureEndlessState();
   const branches = endlessCfg().branches || [];
+  // Ветка выбирается до первого боя круга: без showScreen модалка остаётся за пределами активного экрана.
+  showScreen("battle");
   // Мутатор применяется только к боссу круга (узел 4/5) — не пугаем им на промежуточных ветках.
   const mutBase = (endlessCfg().mutators || []).find((m) => m.id === e.mutator) || null;
   const mut = (mutBase && e.node === 3) ? { ...mutBase, name: `Босс круга: ${mutBase.name}` } : null;

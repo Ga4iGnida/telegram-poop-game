@@ -1173,8 +1173,9 @@ function playHandCard(idx) {
   }
 
   state.hero.energy -= cost;
+  const costBase = card.cost + (state.hero.cardTax || 0) - (((state.costMods || {})[card.id]) || 0);
+  if (T("cost2_discount") && !state.cost2DiscountUsed && costBase >= 2) state.cost2DiscountUsed = true;
   state.hero.cardTax = 0;
-  if (T("cost2_discount") && card.cost >= 2) state.cost2DiscountUsed = true;
   const baseCd = (st && st.cooldown != null) ? st.cooldown : (card.cooldown || 0);
   if (baseCd > 0) {
     if (!state.cardCooldowns) state.cardCooldowns = {};
@@ -2323,6 +2324,7 @@ async function endTurn() {
     state.cost2DiscountUsed = false;
     state._stripEnergyUsed = false;
     state._synergyRefundUsed = false;
+    h.cardTax = 0;
     state.lockedCardIdx = -1;
     selectedHandIdx = null;
     previewingUlt = false;
@@ -2961,7 +2963,7 @@ function checkBattleOutcome(victoryDelayMs = VIS(700)) {
     playReviveReaction();
     logMsg(`«Снова дать Кириллу»: смерть отменена, ГГ встаёт с ${state.hero.hp} HP!`);
   }
-  if (state.hero.hp <= 0) {
+  if (state.hero.hp <= 0 && state.boss.hp > 0) {
     state.busy = true;
     closeTutorial(false);
     finishRun(false);
@@ -3232,7 +3234,7 @@ function pickWeightedItems(pool, count) {
       };
       container.appendChild(btn);
     });
-    if (T("item_reroll") && !state._itemRerollUsed) {
+    if (T("item_reroll") && !state._itemRerollUsed && !atItemCap) {
       const rerollBtn = document.createElement("button");
       rerollBtn.className = "reward-choice";
       rerollBtn.innerHTML = `

@@ -73,14 +73,15 @@ const TUT_HUB_MODULES = [
     id: "deck",
     cat: "battle",
     icon: "shield",
-    tag: "10 + 1",
+    tag: "10 + ГЕРОЙ",
     title: "Колода",
-    desc: "10 обычных + 1 легендарная. 68 карт и 5 пресетов.",
-    intro: "Колода — 10 обычных карт и 1 легендарная. В пуле 68 карт, из них 10 легендарных, и 5 слотов под пресеты.",
+    desc: "10 базовых карт, уникальные карты героя и 1 легендарная. 68 карт и 5 пресетов.",
+    intro: "Колода — 10 базовых карт, уникальные карты героя и 1 легендарная. В пуле 68 карт, из них 10 легендарных, и 5 слотов под пресеты.",
     sections: [
       { title: "Правила", bullets: [
-        "10 обычных карт и 1 легендарная.",
-        "В пуле 68 карт: 58 обычных и 10 легендарных.",
+        "10 базовых карт и уникальные карты героя.",
+        "1 легендарная карта; с Русланом открывается второй слот.",
+        "В пуле 68 карт: обычные, редкие, эпические, уникальные и 10 легендарных.",
         "Уровни 1–10: чем выше, тем сильнее эффект.",
         "5 пресетов для быстрых сборок."
       ] },
@@ -181,7 +182,7 @@ const TUT_HUB_MODULES = [
     ],
     tip: "Не прыгай сразу на +10. Каждая новая ступень — это +2 AP, а не медаль за героизм.",
     custom: "ascension",
-    actions: [{ label: "ОТКРЫТЬ ПРОФИЛЬ", action: "profile" }]
+    actions: [{ label: "ОТКРЫТЬ ВОСХОЖДЕНИЕ", action: "ascension" }]
   },
   {
     id: "shop",
@@ -264,7 +265,6 @@ const TUT_HUB_MODULES = [
     intro: "Косметика меняет внешний вид, но не трогает баланс.",
     sections: [
       { title: "Откуда", bullets: [
-        "Кейсы в магазине.",
         "Награды ивентов и рейдов.",
         "Достижения."
       ] },
@@ -315,10 +315,21 @@ const TUT_HUB_ACTIONS = {
     // Бесконечность не хардмод: сбрасываем ступень, чтобы не тащить баффы сюжета.
     if (typeof applyHardmodeToConfig === "function") applyHardmodeToConfig(0);
     const btn = $("btn-endless");
+    if (btn && btn.classList.contains("hidden")) {
+      if (typeof showToast === "function") showToast("Бесконечность откроется после Акта I (этап 8).");
+      return;
+    }
     if (btn) btn.click();
     else if (typeof startNewRun === "function") startNewRun(false, "endless");
   },
-  events: () => { if (typeof showEventsHub === "function") showEventsHub(); },
+  events: () => {
+    const btn = $("btn-events-hub");
+    if (btn && btn.classList.contains("hidden")) {
+      if (typeof showToast === "function") showToast("Ивенты откроются после Акта I (этап 8).");
+      return;
+    }
+    if (typeof showEventsHub === "function") showEventsHub();
+  },
   shop: () => {
     const btn = $("btn-shop");
     if (btn) btn.click();
@@ -328,6 +339,13 @@ const TUT_HUB_ACTIONS = {
     const btn = $("btn-profile");
     if (btn) btn.click();
     else if (typeof renderProfileScreen === "function") { renderProfileScreen(); showScreen("profile"); }
+  },
+  ascension: () => {
+    const btn = $("btn-profile");
+    if (btn) btn.click();
+    else if (typeof renderProfileScreen === "function") { renderProfileScreen(); showScreen("profile"); }
+    const tab = document.querySelector('#profile-tabs [data-ptab="asc"]');
+    if (tab) tab.click();
   },
   achievements: () => {
     const btn = $("btn-achievements");
@@ -497,6 +515,12 @@ function tutHubAscensionHtml() {
   return `<div class="profile-summary-box"><strong>Твой прогресс: AP ${ap}/${cap} · лучшая ступень ${best < 0 ? "—" : escHtml(hardmodeTierLabel(best))}</strong><div style="display:flex;flex-wrap:wrap;margin-top:6px;">${tiers}</div></div>`;
 }
 
+function tutHubActionLocked(action) {
+  if (action === "endless") return !!($("btn-endless") && $("btn-endless").classList.contains("hidden"));
+  if (action === "events") return !!($("btn-events-hub") && $("btn-events-hub").classList.contains("hidden"));
+  return false;
+}
+
 function tutHubDetailHtml(mod) {
   const parts = [];
   if (mod.intro) parts.push(`<p class="tut-hub-detail-intro">${escHtml(mod.intro)}</p>`);
@@ -517,7 +541,10 @@ function tutHubDetailHtml(mod) {
     parts.push(`<div class="tut-hub-tip"><span class="tut-hub-tip-ico">${ico("bonuses", "px-ico-sm")}</span><span>${escHtml(mod.tip)}</span></div>`);
   }
   if (mod.actions && mod.actions.length) {
-    parts.push(`<div class="tut-hub-actions">${mod.actions.map((action) => `<button class="btn-primary tut-hub-action" data-tut-action="${action.action}" type="button">${escHtml(action.label)}</button>`).join("")}</div>`);
+    parts.push(`<div class="tut-hub-actions">${mod.actions.map((action) => {
+      const locked = tutHubActionLocked(action.action);
+      return `<button class="btn-primary tut-hub-action" data-tut-action="${action.action}" type="button"${locked ? ' disabled aria-disabled="true"' : ""}>${escHtml(locked ? "ОТКРОЕТСЯ ПОСЛЕ АКТА I" : action.label)}</button>`;
+    }).join("")}</div>`);
   }
   return parts.join("");
 }

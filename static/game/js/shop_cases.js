@@ -139,7 +139,7 @@ function renderCasesTab(body, mc) {
           <button class="btn-primary btn-open-case" data-bid="${b.id}" data-count="1" data-price="${b.price}" data-free="${useFree ? 1 : 0}">
             ${useFree ? `БЕСПЛАТНО (${freeStd})` : `ОТКРЫТЬ · ${b.price}`}
           </button>
-          <button class="btn-secondary btn-open-case" data-bid="${b.id}" data-count="5" data-price="${b.price * 5}" data-free="${useFree && freeStd >= 5 ? 1 : 0}">
+          <button class="btn-secondary btn-open-case" data-bid="${b.id}" data-count="5" data-price="${b.price * Math.max(0, 5 - (useFree ? freeStd : 0))}" data-free="${useFree && freeStd >= 5 ? 1 : 0}">
             ×5 · ${useFree ? Math.max(0, 5 - freeStd) * b.price : b.price * 5}
           </button>
         </div>
@@ -171,7 +171,7 @@ function renderCasesTab(body, mc) {
       const res = await metaApiPost("/api/game/shop/case/open", { banner_id: btn.dataset.bid, count: cnt });
       btn.dataset.busy = "0";
       btn.classList.remove("is-busy");
-      if (!res.ok) return showShopNeedToast(price);
+      if (!res.ok) return showToast(res.error || "Не удалось открыть кейс");
       META.pity = res.pity;
       META.cards = res.cards;
       META.profile.tugriki = res.tugriki;

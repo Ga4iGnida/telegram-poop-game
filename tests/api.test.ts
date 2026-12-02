@@ -219,7 +219,7 @@ describe("http api", () => {
     const e = createTestEnv();
     const tok = await token(e, 999);
     const sc = await (await post(e, "/api/game/score", {
-      token: tok, mode: "story", score: 1000, stage: 12, won: true, turns: 30, damage: 1000, difficulty: 10, run_id: "locked-hardmode",
+      token: tok, mode: "story", score: 1000, stage: 1, won: true, turns: 30, damage: 1000, difficulty: 10, run_id: "locked-hardmode",
     })).json() as any;
     expect(sc.ok).toBe(true);
     expect(sc.stats.best_score).toBe(1000);
@@ -238,6 +238,25 @@ describe("http api", () => {
     expect(r.status).toBe(400);
     expect((await r.json() as any).error).toBe("bad_run_id");
     expect(Number(queryTestDb<{ n: number }>(e, "SELECT COUNT(*) AS n FROM game_scores")[0].n)).toBe(0);
+  });
+
+  it("blocks skipped story stages and caps implausible endless waves", async () => {
+    const e = createTestEnv();
+    const tok = await token(e);
+    const skipped = await (await post(e, "/api/game/score", {
+      token: tok, mode: "story", score: 999999, stage: 12, won: true, turns: 30, damage: 60000, run_id: "skip-12",
+    })).json() as any;
+    expect(skipped.stats.best_score).toBe(0);
+    expect(skipped.meta_rewards).toBeFalsy();
+    expect(skipped.stats.max_stage || 0).toBeLessThan(8);
+
+    const endless = await (await post(e, "/api/game/score", {
+      token: tok, mode: "endless", score: 999999, endless_wave: 9999, won: true, turns: 30, damage: 100, run_id: "wave-9999",
+    })).json() as any;
+    expect(endless.stats.best_score).toBeLessThanOrEqual(5000);
+    expect(endless.meta_rewards.xp).toBeLessThan(1000);
+    const meta = await (await call(e, `/api/game/meta/state?token=${encodeURIComponent(tok)}`)).json() as any;
+    expect(meta.profile.stats.max_endless_wave).toBe(1);
   });
 
   it("does not pay win rewards for a replayed or already-won run", async () => {
