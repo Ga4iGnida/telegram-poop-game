@@ -2,8 +2,8 @@
 
 > **Базовая точка аудита:** `32bd29c` (master до правок v4).
 > **Дата:** 02.12.2026.
-> **Проверки сейчас:** `npm run check` — **8 файлов / 114 тестов passed**, `tsc --noEmit` — 0 ошибок, `build:client` — 14 JS / 523.5 KB min, `style.min.css` — 154.0 KB min.
-> **Production:** v4.1 задеплоен 02.12.2026, worker `89f2c320-67ba-4bbd-a957-e5bad671456e`; production-смоук: версия, `config`, `style.min.css`, `data/story.json`, `raid/feed` — 200; DO-биндинг `RAID_FEED` активен, D1-миграция `0003` применена.
+> **Проверки сейчас:** `npm run check` — **8 файлов / 115 тестов passed**, `tsc --noEmit` — 0 ошибок, `build:client` — 14 JS / 523.5 KB min, `style.min.css` — 154.0 KB min.
+> **Production:** v4.1 задеплоен 02.12.2026, worker `7e83e40a-ae69-4548-a851-437a52fb77a0`; production-смоук: версия, `config`, `style.min.css`, `data/story.json`, `raid/feed` — 200; DO-биндинг `RAID_FEED` активен, D1-миграция `0003` применена.
 
 ---
 
@@ -102,14 +102,14 @@
 - Полностью серверно проверить форк/синергии нельзя без серверного лога боя; сейчас форк не платит, а синергии/суммоны капнуты.
 - `total_damage` и часть достижений всё ещё принимают клиентский урон в пределах серверных капов.
 - Нет refund бесплатного кейса при неудачном ×5; JS не минифицируется в рантайме.
-- Split `battle.js` / `style.css`, Login Widget, сжатие `intro.mp4` и физический iOS-прогон.
+- Split `battle.js` / `style.css`, Login Widget и физический iOS-прогон.
 
 ---
 
 ## 6. Проверено
 
-- `npm run check`: **114 тестов / 8 файлов**, typecheck чистый, build 14 JS (523.5 KB) + CSS 154.0 KB.
-- Server: миграция `0003` применена remote; `claimRunReward` проверяет повтор payload; `submitGameRun` возвращает `created`/`winClaimed`; тесты 114.
+- `npm run check`: **115 тестов / 8 файлов**, typecheck чистый, build 14 JS (523.5 KB) + CSS 154.0 KB.
+- Server: миграция `0003` применена remote; `claimRunReward` проверяет повтор payload; `submitGameRun` возвращает `created`/`winClaimed`; отдельный тест проверяет 12 этапов, 2 крипа, 12 глав и пролог/эпилог.
 - Production: `RAID_FEED` DO-биндинг, `/api/game/raid/feed` 200, index `20261202_9`.
 - Playwright 390×844, rich-аккаунт: меню, сюжет, бой, награда «карта в колоду», Фаза 2 (чип + аура), чип комбо, магазин/кейсы/герои, достижения, досье, профиль/дерево, лидерборд, интерлюдия на этапе 9, хардмод HP 94 на +10.
 - Playwright newbie-аккаунт: меню без лишних режимов, только Пролог + Глава 1, обучение 6 шагов, лист не перекрывает руку, кейс за 120 тугриков открывается.
@@ -130,7 +130,7 @@
 5. Разбить `battle.js` (~4.1k строк) на `combat_cards.js` / `combat_ults.js` / `combat_render.js`.
 6. Разбить `style.css` на `base/battle/meta`.
 7. Login Widget для десктопа; экран карты этапа.
-8. Пережать `intro.mp4` (3.83 MB → <1.5 MB).
+8. `intro.mp4` уже 1.17 MB (ниже цели), отдельное сжатие не требуется.
 9. Дорисовать арт старым событиям; проверить 26px-суммоны на читаемость.
 10. Юнит-тесты чистых формул боя и синергий.
 

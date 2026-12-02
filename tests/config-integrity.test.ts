@@ -55,4 +55,18 @@ describe("config.json integrity", () => {
     expect(tiers[10].hp_mult).toBe(3);
     expect(tiers[10].dmg_mult).toBe(2.2);
   });
+
+  it("has all 12 stages with two creeps, a boss, and story chapters", () => {
+    const bosses = (cfg.bosses || []) as any[];
+    expect(bosses.length).toBe(12);
+    bosses.forEach((b, i) => {
+      expect(Array.isArray(b.creeps) && b.creeps.length >= 2, `stage ${i + 1} missing creeps`).toBe(true);
+      expect(Boolean(b.name && (b.art || b.avatar)), `stage ${i + 1} missing boss identity`).toBe(true);
+    });
+    const story = JSON.parse(fs.readFileSync(path.join(ROOT, "static", "game", "data", "story.json"), "utf8")) as any;
+    expect(Object.keys(story.chapters || {}).length).toBe(12);
+    expect(Array.isArray(story.prologue.lines) && story.prologue.lines.length >= 7).toBe(true);
+    expect(Array.isArray(story.epilogue.lines) && story.epilogue.lines.length >= 7).toBe(true);
+    expect(story.interludes && story.interludes.act2).toBeTruthy();
+  });
 });
