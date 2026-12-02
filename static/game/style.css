@@ -6971,3 +6971,30 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
     max-height: 62%;
   }
 }
+
+/* ============================================================================
+   03.12.2026 · P1 FIX: двухстрочные подписи меню и 5-строчный текст ульты
+   Только типографика: высоты 48px у меню и 66px у ульты не меняются.
+   ============================================================================ */
+
+/* Меню: нормальный интерлиньяж у двухстрочных подписей. Padding 8px + min-height
+   48px оставляют высоту кнопки прежней (48), текст помещается без overflow. */
+#screen-menu .menu-buttons .btn-secondary:not(.btn-support) {
+  min-height: 48px;
+  padding: 8px 6px;
+}
+#screen-menu .menu-buttons .btn-secondary:not(.btn-support) > span:not(.btn-ico):not(.menu-btn-badge) {
+  line-height: 1.25;
+}
+/* «ДОСЬЕ (1–10)»: две строки по смыслу, номер не рвётся пополам. */
+#btn-dossier > span:last-child { text-wrap: balance; }
+
+/* Ульта: 5 строк при 10px шли впритык (normal = 10px). 1.2 даёт 12px на строку;
+   вертикальный padding 1px сохраняет высоту кнопки 66px и не двигает HUD. */
+#btn-ult {
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+#btn-ult > span {
+  line-height: 1.2;
+}

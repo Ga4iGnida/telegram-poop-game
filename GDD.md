@@ -1,9 +1,9 @@
 # Таня vs Бывшие (90s Edition) — GDD v4.10
 
 > **Базовая точка аудита:** `32bd29c` (master до правок v4) → статический аудит AntiGravity v4.2 от `02.12.2026` → второй продуктовый аудит v4.6 → P1-полировка v4.8 → swipe v4.9 → art CSS v4.10.
-> **Проверка после правок:** `npm run check` — **8 файлов / 131 тестов passed**, `tsc --noEmit` — 0 ошибок, `build:client` — 14 JS / **532.0 KB min**, `style.min.css` — **161.9 KB min**. Playwright 390×844 и 390×700 — меню, бой, награда, магазин, кейсы, колода; fatal error state.
-> **Сборка сейчас:** `build:client` пишет 14 `*.min.js` и `style.min.css`; cache-bust считается из SHA-256 содержимого (сейчас `844466d285`). Исходники остаются для правок.
-> **Production:** worker `15592271-b63a-4119-acf0-be879bcc6fa8`, client `844466d285`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003`–`0005` применены.
+> **Проверка после правок:** `npm run check` — **8 файлов / 131 тестов passed**, `tsc --noEmit` — 0 ошибок, `build:client` — 14 JS / **532.0 KB min**, `style.min.css` — **162.3 KB min**. Playwright 390×844 и 390×700 — меню, бой, награда, магазин, кейсы, колода; fatal error state.
+> **Сборка сейчас:** `build:client` пишет 14 `*.min.js` и `style.min.css`; cache-bust считается из SHA-256 содержимого (сейчас `164d5c8409`). Исходники остаются для правок.
+> **Production:** worker `15592271-b63a-4119-acf0-be879bcc6fa8`, client `844466d285` до деплоя фикса `164d5c8409`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003`–`0005` применены.
 > **Стори-референсы:** `STORY_REFERENCES.md` — локальная сводка по приватным чатам, в git не коммитится.
 
 ---
@@ -130,7 +130,7 @@
 
 ## 6. Проверено
 
-- `npm run check`: **131 тестов / 8 файлов**, typecheck чистый, build 14 JS (532.0 KB) + CSS 161.9 KB, client `844466d285`.
+- `npm run check`: **131 тестов / 8 файлов**, typecheck чистый, build 14 JS (532.0 KB) + CSS 162.3 KB, client `164d5c8409`.
 - CI: `.github/workflows/ci.yml` запускает `npm run db:migrate:check` (чистая локальная D1, все 5 миграций) перед `npm run check`; локальный dry-run прошёл, повторный запуск идемпотентен.
 - Solo XP: чекпоинт с тем же `kents_killed`/`phase_index` больше не платит XP; milestone-claim атомарный, `run_started_at` — серверный. Regression-тест: 3 HP-чекпоинта → 0 XP, 1 кент/фаза → 1 выплата.
 - Solo finish: `damage` из тела игнорируется; выплата считается по серверному чекпоинту (`solo.hp - boss_hp` + HP убитых кентов), `kents/phase` не откатываются, `boss_hp:null` на смерти кента больше не обнуляет HP. Regression-тест: finish с `damage:999999` платит по evidence.
@@ -138,7 +138,7 @@
 - Playwright swipe v4.9, 390×844: тап открывает предпросмотр; upward swipe (touch/mouse, 42 px, ≤700 мс) играет ровно одну карту; `.swiping` поднимает карту; недоступная/заблокированная/КД карта не играет; горизонтальный drag скроллит руку; down/диагональ/медленный жест не играют; «СЫГРАТЬ» работает. Synthetic-suite 53/53, console errors 0.
 - Art CSS v4.10: единые 2px-рамки и жёсткая тень карт/наград/кейсов/достижений; summon-аватар 34px вместо 26px; на 390×700 скрыт декоративный stage-progress, рука с саммонами не сжимается; на 390×844 карта руки 88×150, hand.bottom = footer.top = 790; на 390×700 — 88×127 и 646/646; кейс-баннер 370px, CTA 170×44, горизонтального overflow нет; console/pageerror 0. Проверено Chromium; WebView/iOS — риск.
 - Story endings v4.10: в `story.json` добавлены `epilogue_hard` (хардмод +1…+7) и `epilogue_hardcore` (+8…+10), по 7 реплик; `finishRun` выбирает вариант по `window.HARDMODE_TIER`. Playwright открыл hardcore-эпилог (заголовок, 1/7, реплика Тани) без ошибок; config-integrity проверяет оба варианта.
-- Build/UI: сгенерированы 14 `*.min.js`, `index.html` грузит их под хешем `844466d285`; локальный Playwright открыл меню, бой, награду, магазин, кейсы и колоду без console/pageerror; `CombatDotFormulas` доступны.
+- Build/UI: сгенерированы 14 `*.min.js`, `index.html` грузит их под хешем `164d5c8409`; локальный Playwright открыл меню, бой, награду, магазин, кейсы и колоду без console/pageerror; `CombatDotFormulas` доступны.
 - UI v4.7: synergy-badge 9px с ellipsis, hardmode-чип 10px.
 - Art cleanup v4.7: удалены неиспользуемые `bosses/nikita_phase2.webp` и `bosses/pyatiletnyaya_phase2.webp` (37 KB); production отдаёт их 404.
 - Hand v4.7: на 390×700 `hand.bottom = footer.top = 646`, карты 644; на 390×844 + inset 34 — 756/756, кнопка «КОНЕЦ ХОДА» выше home-indicator, превью карты по тапу.
