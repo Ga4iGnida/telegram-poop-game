@@ -375,7 +375,7 @@ function setAnimSpeed(speed) {
 }
 
 function setUiToggle(key, enabled) {
-  if (key !== "flashesDisabled" && key !== "animationsDisabled" && key !== "screenShake") return;
+  if (key !== "flashesDisabled" && key !== "animationsDisabled" && key !== "screenShake" && key !== "crtEnabled") return;
   uiPrefs[key] = !!enabled;
   saveUiPrefs();
   applyUiSettings();

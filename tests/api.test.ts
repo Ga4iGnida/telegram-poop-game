@@ -79,7 +79,7 @@ describe("http api", () => {
   it("submits a story run and awards meta progress", async () => {
     const tok = await token(env);
     const r = await post(env, "/api/game/score", {
-      token: tok, mode: "story", score: 500, stage: 3, won: true, turns: 12, damage: 900, run_id: "run-1",
+      token: tok, mode: "story", score: 500, stage: 1, won: true, turns: 12, damage: 900, run_id: "run-1",
     });
     expect(r.status).toBe(200);
     const data = await r.json() as any;
@@ -92,7 +92,7 @@ describe("http api", () => {
     expect(meta.profile.stats.story_wins).toBe(1);
     // The same run_id must not bump the counters twice.
     const again = await (await post(env, "/api/game/score", {
-      token: tok, mode: "story", score: 500, stage: 3, won: true, turns: 12, damage: 900, run_id: "run-1",
+      token: tok, mode: "story", score: 500, stage: 1, won: true, turns: 12, damage: 900, run_id: "run-1",
     })).json() as any;
     expect(again.stats.total_runs).toBe(1);
     expect(again.stats.wins_count).toBe(1);
@@ -111,7 +111,7 @@ describe("http api", () => {
     expect(allyMeta.allies.liza.xp).toBe(5);
 
     const finish = await (await post(env, "/api/game/score", {
-      token: tok, mode: "story", score: 900, stage: 3, won: true, turns: 20, damage: 900, run_id: "run-progress",
+      token: tok, mode: "story", score: 900, stage: 2, won: true, turns: 20, damage: 900, run_id: "run-progress",
     })).json() as any;
     expect(finish.stats.best_score).toBe(900);
     expect(finish.stats.wins_count).toBe(1);
@@ -125,7 +125,7 @@ describe("http api", () => {
     expect(meta.achievements.find((a: any) => a.id === "ach_story_clear").progress).toBe(1);
 
     const retry = await (await post(env, "/api/game/score", {
-      token: tok, mode: "story", score: 900, stage: 3, won: true, turns: 20, damage: 900, run_id: "run-progress",
+      token: tok, mode: "story", score: 900, stage: 2, won: true, turns: 20, damage: 900, run_id: "run-progress",
     })).json() as any;
     expect(retry.stats.wins_count).toBe(1);
     expect(retry.stats.total_damage).toBe(900);
@@ -259,26 +259,48 @@ describe("http api", () => {
     expect(meta.profile.stats.max_endless_wave).toBe(1);
   });
 
+  it("blocks story stages ahead of progress but allows the first stage", async () => {
+    const e = createTestEnv();
+    const tok = await token(e, 79);
+    const score = (body: Record<string, unknown>) => post(e, "/api/game/score", { token: tok, mode: "story", turns: 10, ...body });
+
+    const skipped = await (await score({ score: 500, stage: 2, won: true, damage: 500, run_id: "gate-skip" })).json() as any;
+    expect(skipped.stats.best_score).toBe(0);
+    expect(skipped.stats.wins_count).toBe(0);
+    expect(skipped.stats.max_stage || 0).toBe(0);
+    expect(skipped.meta_rewards).toBeFalsy();
+    const meta = await (await call(e, `/api/game/meta/state?token=${encodeURIComponent(tok)}`)).json() as any;
+    expect(meta.profile.stats.story_wins || 0).toBe(0);
+
+    const first = await (await score({ score: 100, stage: 1, won: false, damage: 100, run_id: "gate-1" })).json() as any;
+    expect(first.stats.best_score).toBe(100);
+    expect(first.stats.max_stage).toBe(1);
+
+    const second = await (await score({ score: 200, stage: 2, won: true, damage: 200, run_id: "gate-2" })).json() as any;
+    expect(second.stats.best_score).toBe(200);
+    expect(second.stats.wins_count).toBe(1);
+  });
+
   it("does not pay win rewards for a replayed or already-won run", async () => {
     const e = createTestEnv();
     const tok = await token(e, 71);
     const metaUrl = `/api/game/meta/state?token=${encodeURIComponent(tok)}`;
     const score = (body: Record<string, unknown>) => post(e, "/api/game/score", { token: tok, mode: "story", turns: 10, ...body });
 
-    await score({ score: 100, stage: 2, won: true, damage: 300, run_id: "win-a" });
-    await score({ score: 100, stage: 2, won: true, damage: 300, run_id: "win-b" });
+    await score({ score: 100, stage: 1, won: true, damage: 300, run_id: "win-a" });
+    await score({ score: 100, stage: 1, won: true, damage: 300, run_id: "win-b" });
     const before = await (await call(e, metaUrl)).json() as any;
     expect(before.profile.stats.story_wins).toBe(2);
 
     // A then B then A again must not pay the win a second time.
-    const replay = await (await score({ score: 100, stage: 2, won: true, damage: 300, run_id: "win-a" })).json() as any;
+    const replay = await (await score({ score: 100, stage: 1, won: true, damage: 300, run_id: "win-a" })).json() as any;
     expect(replay.stats.wins_count).toBe(2);
     const afterReplay = await (await call(e, metaUrl)).json() as any;
     expect(afterReplay.profile.stats.story_wins).toBe(2);
     expect(afterReplay.profile.tugriki).toBe(before.profile.tugriki);
 
     // Extra damage on an already-won run pays damage XP at most, never win rewards.
-    await (await score({ score: 100, stage: 2, won: true, damage: 301, run_id: "win-b" })).json();
+    await (await score({ score: 100, stage: 1, won: true, damage: 301, run_id: "win-b" })).json();
     const afterBump = await (await call(e, metaUrl)).json() as any;
     expect(afterBump.profile.stats.story_wins).toBe(2);
     expect(afterBump.profile.tugriki).toBe(before.profile.tugriki);

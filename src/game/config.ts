@@ -125,7 +125,7 @@ function rebuildCardLevelTexts(cardId: string, lv: AnyObj, baseShort: string, ba
     }
     case "support_tea": {
       const hl = n("heal", 7), b = n("block", 4);
-      return [`+${hl} HP · +${b} щит`, `Поддержка: +${hl} HP, +${b} Щита и снимает Яд.`];
+      return [`+${hl} HP · +${b} щит`, `Поддержка: +${hl} HP и +${b} Щита.`];
     }
     case "support_makeup": {
       const b = n("block", 6), ct = n("crit_turns", 2), rg = n("rage", 10);
@@ -157,7 +157,7 @@ function rebuildCardLevelTexts(cardId: string, lv: AnyObj, baseShort: string, ba
     }
     case "blacklist_ban": {
       const sp = pct("strip_pct", 0.6), b = n("block", 5);
-      return [`-${sp}% щита · +${b} щит`, `Срезает ${sp}% Щита врага, даёт +${b} Щита и снимает 1 АТК врага.`];
+      return [`-${sp}% щита · +${b} щит`, `Срезает ${sp}% Щита врага и даёт +${b} Щита.`];
     }
     case "energy_coffee": {
       const e = n("energy", 2), dr = n("draw", 2), rg = n("rage", 10);

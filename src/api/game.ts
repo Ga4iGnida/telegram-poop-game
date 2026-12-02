@@ -174,8 +174,8 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   }
   const priorScore = mode === "story" ? await getPlayerGameStats(env, user.uid) : null;
   const priorMaxStage = Math.max(0, Number(priorScore?.max_stage || 0));
-  // A fresh client may only enter the first stage; Act I/II stages need prior progression.
-  const invalidStage = mode === "story" && stage >= 8 && !prevStats.story_cleared_tanya && priorMaxStage < stage - 1;
+  // A fresh client may only enter the first stage; later stages need prior progression.
+  const invalidStage = mode === "story" && stage > 1 && !prevStats.story_cleared_tanya && priorMaxStage < stage - 1;
   if (invalidStage) damageDelta = 0;
   if (mode === "story" && difficulty > 0) {
     const best = Number(prevStats?.hardmode_best_tier ?? -1);
@@ -352,7 +352,7 @@ export async function handleDeck(req: Request, env: Env): Promise<Response> {
   return json({ ok: true });
 }
 
-export async function handleAuthTelegram(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+export async function handleAuthTelegram(req: Request, env: Env): Promise<Response> {
   const parsed = await readJson<Record<string, any>>(req, 65536);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
@@ -366,12 +366,6 @@ export async function handleAuthTelegram(req: Request, env: Env, ctx: ExecutionC
   const un = String(tgUser.username || "");
   const fn = String(tgUser.first_name || un || `Игрок #${uid}`);
   const token = await signGameToken({ uid, un, fn }, env.BOT_TOKEN);
-  ctx.waitUntil(
-    tgApi(env, "sendMessage", {
-      chat_id: uid,
-      text: "✅ Вы успешно авторизованы в игре «Таня vs Бывшие».\nПрогресс сохранён за твоим Telegram-аккаунтом.",
-    }).catch(() => undefined),
-  );
   return json({ ok: true, token });
 }
 
@@ -385,7 +379,7 @@ export async function handlePublicProfile(req: Request, env: Env): Promise<Respo
   return json({ ok: true, profile });
 }
 
-export async function handleAvatar(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+export async function handleAvatar(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   // Header-only on purpose: query tokens end up in logs and referrers.
   const header = req.headers.get("authorization") || "";
@@ -403,13 +397,6 @@ export async function handleAvatar(req: Request, env: Env, ctx: ExecutionContext
       uid, uid, uid,
     );
     if (!known.length) return new Response(null, { status: 404 });
-  }
-
-  const cache = (globalThis as any).caches?.default as Cache | undefined;
-  const cacheKey = new Request(`${url.origin}/__avatar/${uid}`, { method: "GET" });
-  if (cache) {
-    const hit = await cache.match(cacheKey);
-    if (hit) return hit;
   }
 
   let bytes: Uint8Array | null = null;
@@ -430,7 +417,8 @@ export async function handleAvatar(req: Request, env: Env, ctx: ExecutionContext
   if (!bytes) {
     return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
   }
-  const response = new Response(bytes as unknown as BodyInit, {
+  // Private response: caches.default cannot store it, so no edge cache.
+  return new Response(bytes as unknown as BodyInit, {
     status: 200,
     headers: {
       "content-type": "image/jpeg",
@@ -438,8 +426,6 @@ export async function handleAvatar(req: Request, env: Env, ctx: ExecutionContext
       "x-content-type-options": "nosniff",
     },
   });
-  if (cache && typeof cache.put === "function") ctx.waitUntil(cache.put(cacheKey, response.clone()).catch(() => undefined));
-  return response;
 }
 
 export async function handleGameApi(req: Request, env: Env, ctx: ExecutionContext): Promise<Response | null> {
@@ -451,9 +437,9 @@ export async function handleGameApi(req: Request, env: Env, ctx: ExecutionContex
   if (m === "POST" && p === "/api/game/score") return handleScore(req, env);
   if (m === "POST" && p === "/api/game/save") return handleSave(req, env);
   if (m === "POST" && p === "/api/game/deck") return handleDeck(req, env);
-  if (m === "POST" && p === "/api/game/auth/telegram") return handleAuthTelegram(req, env, ctx);
+  if (m === "POST" && p === "/api/game/auth/telegram") return handleAuthTelegram(req, env);
   if (m === "GET" && p.startsWith("/api/game/profile/")) return handlePublicProfile(req, env);
-  if (m === "GET" && p.startsWith("/api/game/avatar/")) return handleAvatar(req, env, ctx);
+  if (m === "GET" && p.startsWith("/api/game/avatar/")) return handleAvatar(req, env);
   return null;
 }
 

@@ -1470,7 +1470,7 @@ function sortHandCards() {
   const lockedId = (state.lockedCardIdx >= 0 && state.lockedCardIdx < state.hand.length)
     ? state.hand[state.lockedCardIdx]
     : null;
-  const typeOrder = { attack: 0, debuff: 1, defense: 2, support: 3, heal: 4 };
+  const typeOrder = { attack: 0, toxic: 1, debuff: 1, control: 2, tactic: 3, skill: 3, summon: 4, defense: 5, support: 6, heal: 6, buff: 6 };
   state.hand.sort((a, b) => {
     const ca = getCardView(a);
     const cb = getCardView(b);

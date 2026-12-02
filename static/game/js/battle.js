@@ -1348,12 +1348,15 @@ function playHandCard(idx) {
       const dr = st.draw ?? 1;
       addHeroBlock(blk);
       // Карта чистит дебаффы инлайном, не через cleanseOneDebuff — броня за снятие выдаётся тут же.
-      if (h.poison || h.burn || h.vulnerableTurns || h.depressionTurns || h.healCut) grantCleanseBlock();
+      if (h.poison || h.burn || h.burnTurns || h.frostTurns || h.vulnerableTurns || h.depressionTurns || h.healCut || h.cardTax) grantCleanseBlock();
       h.poison = 0;
       h.burn = 0;
+      h.burnTurns = 0;
+      h.frostTurns = 0;
       h.vulnerableTurns = 0;
       h.depressionTurns = 0;
       h.healCut = false;
+      h.cardTax = 0;
       if ((st.rage ?? 0) > 0) h.rage = Math.min(100, h.rage + st.rage);
       drawCards(dr);
       dealAnimationNeeded = true;
@@ -2973,6 +2976,9 @@ function checkBattleOutcome(victoryDelayMs = VIS(700)) {
     return true;
   }
 
+  // Simultaneous death counts as a win: revive the hero on 1 HP so the run stays resumable.
+  if (state.boss.hp <= 0 && state.hero.hp <= 0) state.hero.hp = 1;
+
   if (state.boss.hp <= 0) {
     if (state.mode === "raid") {
       state.busy = true;
@@ -4049,8 +4055,8 @@ if ($("db-preset-name")) $("db-preset-name").onkeydown = (e) => {
 };
 if ($("btn-hand-sort")) $("btn-hand-sort").onclick = cycleHandSort;
 
-if ($("btn-crt-on")) $("btn-crt-on").onclick = () => { setUiPref("crtEnabled", true); sfx("click"); };
-if ($("btn-crt-off")) $("btn-crt-off").onclick = () => { setUiPref("crtEnabled", false); sfx("click"); };
+if ($("btn-crt-on")) $("btn-crt-on").onclick = () => setUiToggle("crtEnabled", true);
+if ($("btn-crt-off")) $("btn-crt-off").onclick = () => setUiToggle("crtEnabled", false);
 
 function renderPileGroup(title, ids) {
   const counts = {};

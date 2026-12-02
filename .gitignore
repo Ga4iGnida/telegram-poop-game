@@ -17,3 +17,6 @@ data.sql
 
 dist/
 
+# internal story notes from private chats; never publish
+STORY_REFERENCES.md
+

@@ -9556,7 +9556,7 @@
             "safe": true
           }
         ],
-        "art": "/game/assets/events/event_chat.webp"
+        "art": "/game/assets/events/event_exam.webp"
       },
       {
         "id": "tablichka_lizy",
@@ -9577,7 +9577,7 @@
             "safe": true
           }
         ],
-        "art": "/game/assets/events/event_garage.webp"
+        "art": "/game/assets/events/event_liza_table.webp"
       },
       {
         "id": "vor_s_jeney",
@@ -9604,7 +9604,7 @@
             "safe": true
           }
         ],
-        "art": "/game/assets/events/event_garage.webp"
+        "art": "/game/assets/events/event_thief_shift.webp"
       },
       {
         "id": "kiosk_lensk",
@@ -9632,7 +9632,7 @@
             "safe": true
           }
         ],
-        "art": "/game/assets/events/event_night.webp"
+        "art": "/game/assets/events/event_frozen_kiosk.webp"
       },
       {
         "id": "koroba_ok_opt",
@@ -9659,7 +9659,7 @@
             "safe": true
           }
         ],
-        "art": "/game/assets/events/event_garage.webp"
+        "art": "/game/assets/events/event_boxes_wholesale.webp"
       },
       {
         "id": "kosar_temy",
@@ -9686,7 +9686,7 @@
             "safe": true
           }
         ],
-        "art": "/game/assets/events/event_night.webp"
+        "art": "/game/assets/events/event_kosar_tema.webp"
       },
       {
         "id": "noch_s_ritoy",
@@ -9708,7 +9708,7 @@
             "safe": true
           }
         ],
-        "art": "/game/assets/events/event_night.webp"
+        "art": "/game/assets/events/event_night_rita.webp"
       },
       {
         "id": "byvshiy_mamy_tani",
@@ -9736,7 +9736,7 @@
             "safe": true
           }
         ],
-        "art": "/game/assets/events/event_chat.webp"
+        "art": "/game/assets/events/event_mother_ex.webp"
       },
       {
         "id": "devochka_tiktok",
@@ -9764,7 +9764,7 @@
             "safe": true
           }
         ],
-        "art": "/game/assets/events/event_chat.webp"
+        "art": "/game/assets/events/event_tiktok_girl.webp"
       },
       {
         "id": "act2_kvd_spravka",
@@ -9792,7 +9792,7 @@
             "safe": true
           }
         ],
-        "art": "/game/assets/events/event_clinic.webp"
+        "art": "/game/assets/events/event_kvd_queue.webp"
       },
       {
         "id": "act2_garazh_razborka",
@@ -9820,7 +9820,7 @@
             "safe": true
           }
         ],
-        "art": "/game/assets/events/event_garage.webp"
+        "art": "/game/assets/events/event_garage_meet.webp"
       },
       {
         "id": "act2_nochnoy_larek",
@@ -9842,7 +9842,7 @@
             "safe": true
           }
         ],
-        "art": "/game/assets/events/event_night.webp"
+        "art": "/game/assets/events/event_night_kiosk.webp"
       },
       {
         "id": "act2_staryy_chat",
@@ -9865,7 +9865,7 @@
             "safe": true
           }
         ],
-        "art": "/game/assets/events/event_chat.webp"
+        "art": "/game/assets/events/event_voice_archive.webp"
       },
       {
         "id": "act2_taksi_ekonom",
@@ -9887,7 +9887,7 @@
             "safe": true
           }
         ],
-        "art": "/game/assets/events/event_night.webp"
+        "art": "/game/assets/events/event_taxi_econom.webp"
       },
       {
         "id": "act2_balkon_kuryashka",
@@ -9909,7 +9909,7 @@
             "safe": true
           }
         ],
-        "art": "/game/assets/events/event_night.webp"
+        "art": "/game/assets/events/event_stairwell_smoke.webp"
       },
       {
         "id": "act1_mama_balcony",
