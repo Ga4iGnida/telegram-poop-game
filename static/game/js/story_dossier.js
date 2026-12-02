@@ -1266,7 +1266,10 @@ function applyForkChoice(ch) {
     logMsg(ch.hp > 0 ? `Событие: +${ch.hp} HP.` : `Событие: ${ch.hp} HP.`);
   }
   if (ch.tug) f.tug = Math.round((f.tug || 0) + ch.tug * 100) / 100;
-  if (ch.atk) f.atk = Math.round((f.atk || 0) + ch.atk * 100) / 100;
+  if (ch.atk) {
+    f.atk = Math.round((f.atk || 0) + ch.atk * 100) / 100;
+    logMsg(`Бонус: +${Math.round(ch.atk * 100)}% урона до конца этапа.`);
+  }
   if (ch.item) grantForkItem(ch.item);
   if (f.ev && !(f.seen || []).includes(f.ev)) f.seen = [...(f.seen || []), f.ev];
   finishForkNode();

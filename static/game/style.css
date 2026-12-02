@@ -4357,6 +4357,7 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
 @keyframes title-shimmer { 0%,100% { text-shadow:0 0 4px rgba(255,210,77,0.25); } 50% { text-shadow:0 0 10px rgba(255,210,77,0.85); } }
 @keyframes back-sheen { 0%,100% { filter:brightness(1); } 50% { filter:brightness(1.22); } }
 
+.profile-avatar-frame.frame-default { border-color:#6b608a; }
 .profile-avatar-frame.frame-biysk { border-color:#e05252; animation:frame-fire-glow 4s steps(4) infinite; }
 .profile-avatar-frame.frame-neon { border-color:#b967ff; animation:frame-neon-flicker 5.2s steps(2) infinite; }
 .profile-avatar-frame.frame-toxic { border-color:#4fe378; animation:frame-toxic-pulse 3.6s steps(4) infinite; }

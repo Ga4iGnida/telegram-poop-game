@@ -90,7 +90,7 @@ function rebuildCardLevelTexts(cardId: string, lv: AnyObj, baseShort: string, ba
     }
     case "steal_plates": {
       const d = n("dmg", 9), b = n("block", 5);
-      return [`Кража+${b} · ${d} ур.`, `Крадёт всю щит врага себе, ещё +${b} Щита и ${d} урона.`];
+      return [`Кража+${b} · ${d} ур.`, `Крадёт весь щит врага себе, ещё +${b} Щита и ${d} урона.`];
     }
     case "balms_6": {
       const p = n("poison", 5);
