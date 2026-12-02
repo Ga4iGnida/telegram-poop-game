@@ -1,8 +1,8 @@
 # Таня vs Бывшие (90s Edition) — GDD v4.6
 
 > **Базовая точка аудита:** `32bd29c` (master до правок v4) → статический аудит AntiGravity v4.2 от `02.12.2026` → второй продуктовый аудит v4.6.
-> **Проверка после правок:** `npm run check` — **8 файлов / 123 тестов passed**, `tsc --noEmit` — 0 ошибок, `build:client` — 14 JS / **527.2 KB min**, `style.min.css` — **154.9 KB min**. Playwright 390×844 и 540×960 — меню, акты, туториал.
-> **Сборка сейчас:** `build:client` минифицирует только `style.min.css`; 14 JS-файлов минифицируются в памяти для подсчёта, но на диск не пишутся (`index.html` грузит сырые JS; основные — `?v=20261202_18`, `sfx`/`events_hub` — свои версии).
+> **Проверка после правок:** `npm run check` — **8 файлов / 123 тестов passed**, `tsc --noEmit` — 0 ошибок, `build:client` — 14 JS / **527.3 KB min**, `style.min.css` — **154.9 KB min**. Playwright 390×844 и 540×960 — меню, акты, туториал.
+> **Сборка сейчас:** `build:client` пишет 14 `*.min.js` и `style.min.css`; `index.html` грузит минифицированные JS под единым `?v=20261202_20`. Исходники остаются для правок.
 > **Production:** worker `d0fe3922-a11b-4f17-9a48-438732252931`, index `20261202_18`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003` и `0004` применены.
 > **Стори-референсы:** `STORY_REFERENCES.md` — локальная сводка по приватным чатам, в git не коммитится.
 
@@ -130,7 +130,8 @@
 
 ## 6. Проверено
 
-- `npm run check`: **123 теста / 8 файлов**, typecheck чистый, build 14 JS (527.2 KB) + CSS 154.9 KB.
+- `npm run check`: **123 теста / 8 файлов**, typecheck чистый, build 14 JS (527.3 KB) + CSS 154.9 KB.
+- Build/UI: сгенерированы 14 `*.min.js`, `index.html` грузит их под `?v=20261202_20`; локальный Playwright открыл меню и бой (stage 9, boss 205 HP) без console errors; `CombatDotFormulas` доступны.
 - P0 второго аудита: stage-1 фарм закрыт (локально 11 → 2 → 45 → 7, `story_wins=0`), повторный reward cap 120/день UTC+7; `won` на stage 1–11 не даёт win-наград; `claimRunReward` fail closed; `story_cleared_tanya` top-level + вход в Act II только stage 9.
 - DoT: `CombatDotFormulas` (`burnTurnsFor`, `poisonTickDamage`, `poisonDecay`) живут в `combat_dots.js`, используются боем и проверяются тестом; локально в браузере `12 → 4`, `5×1.5 → 8`, `5 → 3`.
 - Config/static: guest `/api/game/config` — ETag + `public, max-age=60, s-maxage=60`, 304; auth — `private, no-store`; 60 req/мин на uid/IP; `_headers` даёт `nosniff`/`no-referrer`/`Permissions-Policy` и 7-дневный кэш ассетов. CI workflow подготовлен локально, но не запушен: у OAuth-приложения нет scope `workflow`.
@@ -222,7 +223,7 @@
 - **`claimRunReward` fails open** — при ошибке D1 возвращал `true`. **Исправлено:** fail closed + regression test.
 - **`story_cleared_tanya`** читается из `.stats`, хотя поле верхнеуровневое; bypass гейта мёртвый. **Исправлено:** top-level профиль; при этом гейт пускает только на вход Act II (stage 9), не на stage 10–12.
 - **`/api/game/config`** был публичным, тяжёлым и без rate limit/edge-кэша. **Исправлено:** 60 запросов/мин на uid/IP, guest ETag + `max-age=60, s-maxage=60`, auth `private, no-store`.
-- **Сборка:** JS минифицируется только в памяти, на диск пишется CSS; версии `?v=` пока ручные.
+- **Сборка:** JS теперь пишутся минифицированными (`*.min.js`), `index.html` грузит их; версии `?v=` пока ручные.
 - **`_headers`:** добавлены `nosniff`, `no-referrer`, `Permissions-Policy` и 7-дневный кэш для JS/ассетов. CSP/HSTS, аналитика, error state и нижний safe-area — ещё нет. CI workflow готов, но push отклонён GitHub: OAuth без scope `workflow`.
 - **Арт:** остаются разные стили, вшитые рамки, 26px-суммоны, `tanya_chair_hit` без альфы, ~74 неиспользуемых файла.
 - **Экономика:** сюжет ~2 037 тугриков, дейлики ~300/день, кейсы 120/240/360, герой 1 200.
@@ -239,7 +240,7 @@
 **P1 (1–2 недели):**
 1. Серверный action-log/receipts для наград; не доверять клиентским синергиям/суммонам/урону.
 2. Токен только `Authorization: Bearer`, короткий TTL/refresh.
-3. Реальная JS-минификация на диск + автоматический cache-bust `?v=`.
+3. Автоматический cache-bust `?v=` (JS уже минифицируется на диск).
 4. Error state/retry, нижний safe-area, минимальный шрифт 10–11px, `window.onerror`.
 5. CI: включить подготовленный workflow после выдачи OAuth scope `workflow`; добавить `wrangler deploy --dry-run` и проверку миграций.
 6. CSP/HSTS и аналитика после проверки Telegram WebView.

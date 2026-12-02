@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --port 8788",
-    "deploy": "wrangler deploy",
+    "deploy": "npm run build:client && wrangler deploy",
     "typecheck": "tsc --noEmit",
     "build:client": "node scripts/build-client.mjs",
     "test": "vitest run",

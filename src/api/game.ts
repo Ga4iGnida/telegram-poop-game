@@ -83,6 +83,7 @@ export async function handleGameConfig(req: Request, env: Env, _ctx: ExecutionCo
   const etag = `"cfg-${eventId}-${gameJson.length}"`;
   const cacheHeaders = {
     ETag: etag,
+    Vary: "Authorization",
     "Cache-Control": uid ? "private, no-store" : "public, max-age=60, s-maxage=60",
   };
   if (!uid && req.headers.get("if-none-match") === etag) {

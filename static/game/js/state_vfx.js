@@ -1925,7 +1925,8 @@ async function init() {
   }
 
   try {
-    const resp = await fetchWithTimeout("/api/game/config", { headers: authHeaders() }, 8000);
+    // Auth config is user-specific; bypass the browser cache even if a guest copy exists.
+    const resp = await fetchWithTimeout("/api/game/config", { headers: authHeaders(), cache: TOKEN ? "no-store" : "default" }, 8000);
     const data = await resp.json();
     if (data.ok) {
       CONFIG = data.game;

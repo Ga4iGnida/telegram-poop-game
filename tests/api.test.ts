@@ -58,6 +58,7 @@ describe("http api", () => {
     const etag = r.headers.get("etag");
     expect(etag).toBeTruthy();
     expect(r.headers.get("cache-control")).toContain("public");
+    expect(r.headers.get("vary")).toContain("Authorization");
     const cached = await call(env, "/api/game/config", { headers: { "if-none-match": etag! } });
     expect(cached.status).toBe(304);
     expect(cached.headers.get("cache-control")).toContain("public");

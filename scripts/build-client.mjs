@@ -6,7 +6,7 @@ const root = process.cwd();
 const jsFiles = [
   "static/game/sfx.js",
   ...fs.readdirSync(path.join(root, "static/game/js"))
-    .filter((f) => f.endsWith(".js"))
+    .filter((f) => f.endsWith(".js") && !f.endsWith(".min.js"))
     .map((f) => `static/game/js/${f}`),
 ];
 
@@ -14,6 +14,7 @@ let totalJs = 0;
 for (const rel of jsFiles) {
   const src = fs.readFileSync(path.join(root, rel), "utf8");
   const out = await transform(src, { loader: "js", minify: true, target: "es2020" });
+  fs.writeFileSync(path.join(root, rel.replace(/\.js$/, ".min.js")), out.code);
   totalJs += out.code.length;
 }
 
