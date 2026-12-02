@@ -712,7 +712,7 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   const tugrikiDelta = gainedTugriki + firstClearBonus + bonusTugriki;
 
   applyDailyQuestProgress(stats, {
-    bosses: battleWon && enemyKind === "boss" ? 1 : 0,
+    bosses: battleWon && enemyKind === "boss" && damage > 0 ? 1 : 0,
     synergies: Math.max(0, synergiesTriggered),
     summons: Math.max(0, summonsSpawned),
     damage: Math.max(0, damage),

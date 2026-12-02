@@ -277,10 +277,12 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
     : Math.min(damageDelta, Math.max(2000, stage * 3000));
   if (turns > 300 || impossibleSpeed || invalidStage) rewardDamage = 0;
   const forkPct = Math.max(0, Math.min(0.2, Number(body.fork_tug_pct) || 0));
+  // Combat metrics are client-reported. Zero-damage battle posts cannot progress achievements/quests.
+  const battleMetrics = battleWon && rewardDamage > 0 && !invalidStage && !impossibleSpeed;
 
   let metaRewards: Record<string, any> | null = null;
   const shouldPayReward = !invalidStage && !lostReceiptRace && !lostWinClaim
-    && (damageDelta > 0 || rewardWon || (mode === "story" && battleWon));
+    && (damageDelta > 0 || rewardWon || (mode === "story" && battleWon && rewardDamage > 0));
   const claimKey = `${Math.max(0, Math.round(damage))}:${rewardWon ? 1 : 0}:${battleWon ? 1 : 0}:${String(body.enemy_kind || "")}`;
   const rewardClaimed = shouldPayReward
     ? (runId ? await claimRunReward(env, user.uid, runId, claimKey) : true)
@@ -296,8 +298,8 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
       endless_wave: endlessWave,
       battle_won: battleWon,
       enemy_kind: String(body.enemy_kind || ""),
-      synergies_triggered: Boolean(body.battle_won) ? safeInt(body.synergies_triggered, 0, 20, 0) : 0,
-      summons_spawned: Boolean(body.battle_won) ? safeInt(body.summons_spawned, 0, 10, 0) : 0,
+      synergies_triggered: battleMetrics ? Math.min(turns * 2, safeInt(body.synergies_triggered, 0, 20, 0)) : 0,
+      summons_spawned: battleMetrics ? Math.min(turns, safeInt(body.summons_spawned, 0, 10, 0)) : 0,
       starter_lv1: Boolean(body.starter_lv1),
       fork_tug_pct: forkPct,
       run_id: runId,

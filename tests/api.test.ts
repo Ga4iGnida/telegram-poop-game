@@ -365,6 +365,22 @@ describe("http api", () => {
     expect(third.stats.wins_count).toBe(0);
   });
 
+  it("does not count zero-damage battle posts as combat progress", async () => {
+    const e = createTestEnv();
+    const tok = await token(e, 84);
+    const before = await (await authed(e, "/api/game/meta/state", tok)).json() as any;
+    const res = await (await post(e, "/api/game/score", {
+      token: tok, mode: "story", score: 0, stage: 1, won: false, battle_won: true,
+      enemy_kind: "creep", turns: 10, damage: 0, synergies_triggered: 20, summons_spawned: 10,
+      run_id: "zero-combat",
+    })).json() as any;
+    expect(res.meta_rewards).toBeFalsy();
+    const after = await (await authed(e, "/api/game/meta/state", tok)).json() as any;
+    expect(after.profile.stats.synergies_triggered || 0).toBe(before.profile.stats.synergies_triggered || 0);
+    expect(after.profile.stats.summons_spawned || 0).toBe(before.profile.stats.summons_spawned || 0);
+    expect(after.profile.stats.total_damage || 0).toBe(before.profile.stats.total_damage || 0);
+  });
+
   it("pays nothing for impossible-speed story clears", async () => {
     const e = createTestEnv();
     const tok = await token(e, 72);
