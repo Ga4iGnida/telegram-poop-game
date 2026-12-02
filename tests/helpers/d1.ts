@@ -41,7 +41,7 @@ class TestD1 {
   }
   async batch(statements: TestStatement[]) {
     const out = [];
-    for (const s of statements) out.push(await s.all());
+    for (const s of statements) out.push(await s.run());
     return out;
   }
   async exec(sql: string) {

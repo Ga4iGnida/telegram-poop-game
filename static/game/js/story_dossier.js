@@ -535,8 +535,8 @@ function openEnemyModal(enemy, overrideStage = null, isCreepFlag = null) {
   $("enemy-modal-name").textContent = enemy.name || "Враг";
   $("enemy-modal-sub").textContent = enemy.subtitle || "";
   $("enemy-modal-hp").textContent = enemy.hp !== undefined
-    ? `HP: ${enemy.hp} / ${enemy.max_hp}${enemy.block ? ` · Щит: ${enemy.block}` : ""}`
-    : `Макс. HP: ${enemy.max_hp}`;
+    ? `HP: ${Math.max(0, Math.round(Number(enemy.hp) || 0))} / ${Math.max(1, Math.round(Number(enemy.max_hp) || 1))}${enemy.block ? ` · Щит: ${Math.max(0, Math.round(Number(enemy.block) || 0))}` : ""}`
+    : `Макс. HP: ${Math.max(1, Math.round(Number(enemy.max_hp) || 1))}`;
   $("enemy-modal-trait").textContent = enemy.trait || "Коварный противник у подъезда.";
   $("enemy-modal-intro").textContent = enemy.intro || "";
 

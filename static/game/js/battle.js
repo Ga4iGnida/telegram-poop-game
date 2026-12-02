@@ -556,7 +556,7 @@ function renderSummons() {
     };
     const sumArt = resolveSummonArt(s);
     const portHtml = `<img class="summon-portrait-img" src="${escHtml(sumArt)}" onerror="this.outerHTML='<span class=\\'summon-portrait\\'>${escHtml(glyph)}</span>'" alt="" />`;
-    return `<div class="summon-chip${enemy ? " is-enemy" : ""}${taunt ? " is-taunt" : ""}">${portHtml}${taunt ? `<span class="summon-shield" title="Таунт">${ico("shield", "px-ico-sm")}</span>` : ""}<span class="summon-name">${escHtml(s.name)}</span><span class="summon-stats">${s.atk}/${Math.max(0, s.hp)}</span><span class="summon-tags">${tags.join(" · ")}</span></div>`;
+    return `<div class="summon-chip${enemy ? " is-enemy" : ""}${taunt ? " is-taunt" : ""}">${portHtml}${taunt ? `<span class="summon-shield" title="Таунт">${ico("shield", "px-ico-sm")}</span>` : ""}<span class="summon-name">${escHtml(s.name)}</span><span class="summon-stats">${Math.round(Number(s.atk) || 0)}/${Math.max(0, Math.round(Number(s.hp) || 0))}</span><span class="summon-tags">${tags.join(" · ")}</span></div>`;
   };
   bar.innerHTML = player.map((s) => chip(s, false)).join("") + enemies.map((s) => chip(s, true)).join("");
 }
@@ -856,22 +856,25 @@ function dealDamageToBoss(rawDmg, { pierce = false, direct = true, applyDepressi
     dmg = Math.round(dmg * b.nextDmgMult);
     b.nextDmgMult = 0;
   }
-  dmg = Math.max(1, dmg);
+  dmg = Math.max(1, Math.round(Number(dmg) || 0));
 
   if (direct && T("shield_bash_pct")) {
     dmg += Math.round(h.block * T("shield_bash_pct"));
   }
 
   const wasBlock = b.block;
-  let actualDmg = dmg;
+  let actualDmg = Math.max(0, Math.round(Number(dmg) || 0));
   if (!pierce && b.block > 0) {
     const armorPen = Math.max(0, Math.min(1, T("armor_pen")));
     const absorbed = Math.min(Math.floor(b.block * (1 - armorPen)), dmg);
     b.block -= absorbed;
     actualDmg -= absorbed;
+    actualDmg = Math.max(0, Math.round(actualDmg));
     if (state._dmgTally) state._dmgTally.blocked = (state._dmgTally.blocked || 0) + absorbed;
   }
+  const hpBeforeHit = Math.max(0, Math.round(Number(b.hp) || 0));
   applyBossDamageAndSync(b, actualDmg, { isCrit, isUlt: activeAttackLabel === "УЛЬТА", cardName: activeAttackLabel });
+  const shownDmg = Math.min(actualDmg, hpBeforeHit);
   // хардмод: прямая атака по врагу ранит ГГ (мод ступени 3)
   const hmThorns = direct ? getBossMechVal(b, "hm_thorns") : null;
   if (hmThorns && state.hero.hp > 0) {
@@ -895,12 +898,12 @@ function dealDamageToBoss(rawDmg, { pierce = false, direct = true, applyDepressi
     healHero(2);
   }
 
-  const floatLabel = actualDmg > 0 ? (isCrit ? `-${actualDmg} КРИТ!` : `-${actualDmg}`) : "БЛОК!";
-  spawnFloat("boss-float-layer", floatLabel, isCrit || actualDmg >= 20 ? "crit" : "dmg");
-  if (isCrit && actualDmg > 0) maybeSpawnEnemyBark(b, 0.28);
+  const floatLabel = shownDmg > 0 ? (isCrit ? `-${shownDmg} КРИТ!` : `-${shownDmg}`) : "БЛОК!";
+  spawnFloat("boss-float-layer", floatLabel, isCrit || shownDmg >= 20 ? "crit" : "dmg");
+  if (isCrit && shownDmg > 0) maybeSpawnEnemyBark(b, 0.28);
   triggerAnim($("hero-portrait-box"), "anime-hero-dash");
   shakeBoss();
-  if (isCrit || actualDmg >= 18) {
+  if (isCrit || shownDmg >= 18) {
     playAnimeFX(isCrit ? "crit" : "heavy", "boss-float-layer", { label: isCrit ? `КРИТ x${critMult}!` : "МОЩНО!", color: isCrit ? "#ffcf5c" : "#ff4733" });
     if (isCrit) {
       sfx("crit");
@@ -3482,7 +3485,7 @@ async function finishRun(won) {
     <div class="stat-cell"><strong>${state.score}</strong><div class="muted">Очков за забег</div></div>
     <div class="stat-cell"><strong>${state.mode === "endless" ? `Волна ${stageReached}` : `${stageReached} / ${CONFIG.bosses.length}`}</strong><div class="muted">${state.mode === "endless" ? "Волна" : "Этап бывших"}</div></div>
     <div class="stat-cell"><strong>${state.totalTurns}</strong><div class="muted">Всего ходов</div></div>
-    <div class="stat-cell"><strong>${state.totalDamage}</strong><div class="muted">Нанесено урона</div></div>
+    <div class="stat-cell"><strong>${Math.round(Number(state.totalDamage) || 0).toLocaleString("ru-RU")}</strong><div class="muted">Нанесено урона</div></div>
   `;
 
   showScreen("end");
@@ -3616,40 +3619,41 @@ function renderBattle() {
 
   const bPct = Math.max(0, Math.min(100, (b.hp / b.max_hp) * 100));
   $("boss-hp-fill").style.width = `${bPct}%`;
-  $("boss-hp-text").textContent = `${b.hp} / ${b.max_hp}`;
+  $("boss-hp-text").textContent = `${Math.max(0, Math.round(Number(b.hp) || 0))} / ${Math.max(1, Math.round(Number(b.max_hp) || 1))}`;
 
   if (b.block > 0) {
-    $("boss-block-badge").innerHTML = `${ico("shield", "px-ico-sm")} ${b.block}`;
+    $("boss-block-badge").innerHTML = `${ico("shield", "px-ico-sm")} ${Math.max(0, Math.round(Number(b.block) || 0))}`;
     $("boss-block-badge").classList.remove("hidden");
   } else {
     $("boss-block-badge").classList.add("hidden");
   }
 
   const bSt = [];
+  const bossChip = (html, tip, cls = "") => `<span class="status-chip ${cls}" title="${escHtml(tip)}" data-battle-tip-title="${escHtml(tip.split(":")[0])}" data-battle-tip="${escHtml(tip)}">${html}</span>`;
   if (b.phase2 && b.phase2Cfg) {
-    bSt.push(`<span class="status-chip boss-phase-chip">${ico("rage", "px-ico-sm")} ФАЗА 2: ${escHtml(b.phase2Cfg.title || "")}</span>`);
+    bSt.push(bossChip(`${ico("rage", "px-ico-sm")} ФАЗА 2: ${escHtml(b.phase2Cfg.title || "")}`, "Фаза 2: у босса новые механики и усиление. Следи за его намерением.", "boss-phase-chip"));
   }
   if (!b.phase2 && b.phase2Cfg && b.phase2Cfg.threshold && !b.isCreep && !b.isElite) {
     const phaseHp = Math.max(1, Math.round(b.hp - b.max_hp * b.phase2Cfg.threshold));
-    bSt.push(`<span class="status-chip phase2-soon">${ico("rage", "px-ico-sm")} ФАЗА 2 ЧЕРЕЗ ${phaseHp} HP</span>`);
+    bSt.push(bossChip(`${ico("rage", "px-ico-sm")} ФАЗА 2 ЧЕРЕЗ ${phaseHp} HP`, "Фаза 2 начнётся, когда у босса останется указанное количество HP.", "phase2-soon"));
   }
-  if (b.poison > 0) bSt.push(`<span class="status-chip">${ico("poison", "px-ico-sm")} Яд: ${b.poison}</span>`);
-  if (b.burn > 0) bSt.push(`<span class="status-chip">${ico("rage", "px-ico-sm")} Ожог: ${b.burn} (${b.burnTurns || 0} х.)</span>`);
-  if (b.frostTurns > 0) bSt.push(`<span class="status-chip">${ico("shield", "px-ico-sm")} Мороз (${b.frostTurns} х.)</span>`);
+  if (b.poison > 0) bSt.push(bossChip(`${ico("poison", "px-ico-sm")} Яд: ${b.poison}`, "Яд: босс теряет HP каждый ход. Складывается."));
+  if (b.burn > 0) bSt.push(bossChip(`${ico("rage", "px-ico-sm")} Ожог: ${b.burn} (${b.burnTurns || 0} х.)`, "Ожог: босс теряет HP каждый ход, пока действует эффект."));
+  if (b.frostTurns > 0) bSt.push(bossChip(`${ico("shield", "px-ico-sm")} Мороз (${b.frostTurns} х.)`, "Мороз: лечение босса снижено, пока действует эффект."));
   if (Array.isArray(b.mechanics) && b.mechanics.length) {
     b.mechanics.forEach((mc) => {
-      bSt.push(`<span class="status-chip">${ico("rage", "px-ico-sm")} ${escHtml(mc.label)}</span>`);
+      bSt.push(bossChip(`${ico("rage", "px-ico-sm")} ${escHtml(mc.label)}`, `Механика босса: ${mc.label}.`));
     });
   } else if (b.mechanic && b.mechanic.label) {
-    bSt.unshift(`<span class="status-chip">${ico("rage", "px-ico-sm")} ${escHtml(b.mechanic.label)}</span>`);
+    bSt.unshift(bossChip(`${ico("rage", "px-ico-sm")} ${escHtml(b.mechanic.label)}`, `Механика босса: ${b.mechanic.label}.`));
   }
-  if (b.antistun && b.stunImmuneTurns > 0) bSt.push(`<span class="status-chip">${ico("shield", "px-ico-sm")} Анти-стан</span>`);
-  if (b.weakTurns > 0) bSt.push(`<span class="status-chip">${ico("shield", "px-ico-sm")} -35% АТК (${b.weakTurns})</span>`);
-  if (b.vulnTurns > 0) bSt.push(`<span class="status-chip">${ico("poop", "px-ico-sm")} Уязвимость (${b.vulnTurns})</span>`);
-  if (b.evadeTurns > 0) bSt.push(`<span class="status-chip">${ico("energy", "px-ico-sm")} Уклонение (${b.evadeTurns})</span>`);
-  if (b.reflectTurns > 0) bSt.push(`<span class="status-chip">${ico("shield", "px-ico-sm")} Шипы ${b.phase2Cfg && b.phase2Cfg.reflect ? b.phase2Cfg.reflect : 3}</span>`);
-  if (b.atkBonus !== 0) bSt.push(`<span class="status-chip">${ico("sword", "px-ico-sm")} АТК ${b.atkBonus > 0 ? "+" : ""}${b.atkBonus}</span>`);
-  if (b.stunned) bSt.push(`<span class="status-chip">${ico("rage", "px-ico-sm")} ОГЛУШЁН</span>`);
+  if (b.antistun && b.stunImmuneTurns > 0) bSt.push(bossChip(`${ico("shield", "px-ico-sm")} Анти-стан`, "Анти-стан: босс не поддаётся оглушению, пока действует эффект."));
+  if (b.weakTurns > 0) bSt.push(bossChip(`${ico("shield", "px-ico-sm")} -35% АТК (${b.weakTurns})`, "Слабость: атаки босса ослаблены на 35%. Число в скобках — ходы."));
+  if (b.vulnTurns > 0) bSt.push(bossChip(`${ico("poop", "px-ico-sm")} Уязвимость (${b.vulnTurns})`, "Уязвимость: босс получает +35% урона. Число в скобках — ходы."));
+  if (b.evadeTurns > 0) bSt.push(bossChip(`${ico("energy", "px-ico-sm")} Уклонение (${b.evadeTurns})`, "Уклонение: босс частично избегает прямых атак."));
+  if (b.reflectTurns > 0) bSt.push(bossChip(`${ico("shield", "px-ico-sm")} Шипы ${b.phase2Cfg && b.phase2Cfg.reflect ? b.phase2Cfg.reflect : 3}`, "Шипы: атака по боссу возвращает часть урона тебе."));
+  if (b.atkBonus !== 0) bSt.push(bossChip(`${ico("sword", "px-ico-sm")} АТК ${b.atkBonus > 0 ? "+" : ""}${b.atkBonus}`, "Бонус к атаке босса: увеличивает урон его ударов."));
+  if (b.stunned) bSt.push(bossChip(`${ico("rage", "px-ico-sm")} ОГЛУШЁН`, "Оглушён: босс пропустит следующий ход."));
   $("boss-statuses").innerHTML = bSt.join("");
 
   const intentEl = $("boss-intent");
@@ -3694,12 +3698,12 @@ function renderBattle() {
 
   const hPct = Math.max(0, Math.min(100, (h.hp / h.maxHp) * 100));
   $("hero-hp-fill").style.width = `${hPct}%`;
-  $("hero-hp-text").textContent = `${h.hp} / ${h.maxHp}`;
+  $("hero-hp-text").textContent = `${Math.max(0, Math.round(Number(h.hp) || 0))} / ${Math.max(1, Math.round(Number(h.maxHp) || 1))}`;
   const effMaxEnergy = h.maxEnergy + ((state.mode === "raid" && state.raid && state.raid.bonuses && state.raid.bonuses.energy) || 0);
   $("energy-badge").innerHTML = `${ico("energy", "px-ico-sm")} ${h.energy}/${effMaxEnergy}`;
 
   if (h.block > 0) {
-    $("hero-block-badge").innerHTML = `${ico("shield", "px-ico-sm")} ${h.block}`;
+    $("hero-block-badge").innerHTML = `${ico("shield", "px-ico-sm")} ${Math.max(0, Math.round(Number(h.block) || 0))}`;
     $("hero-block-badge").classList.remove("hidden");
   } else {
     $("hero-block-badge").classList.add("hidden");
@@ -3737,12 +3741,12 @@ function renderBattle() {
   const synEl = $("hero-synergies");
   if (synEl) {
     const syn = h.synergy || { toxic: 0, attack: 0, guard: 0, combo: 0 };
-    const mkSyn = (lbl, val, title) => `<span class="synergy-chip ${val >= 2 ? "is-primed" : ""}" title="${title}">${lbl} ${val}/3</span>`;
+    const mkSyn = (lbl, val, title, tipTitle) => `<span class="synergy-chip ${val >= 2 ? "is-primed" : ""}" title="${title}" data-battle-tip-title="${tipTitle || lbl}" data-battle-tip="${title}">${lbl} ${val}/3</span>`;
     synEl.innerHTML = [
-      mkSyn("ЯД", syn.toxic || 0, "3 яда/контроля = Супер-Яд"),
-      mkSyn("АТК", syn.attack || 0, "3 атаки = Натиск +30% ур., +20% крит, +10% Яр."),
-      mkSyn("ЩИТ", syn.guard || 0, "3 защиты/поддержки = +8 Щит, +1 ОД"),
-      mkSyn("РЕЗ", syn.combo || 0, "3 тактики/суммона = +1 карта, -1 КД напарницам, +2/+4 суммонам")
+      mkSyn("ЯД", syn.toxic || 0, "3 яда/контроля = Супер-Яд", "Супер-Яд"),
+      mkSyn("АТК", syn.attack || 0, "3 атаки = Натиск +30% ур., +20% крит, +10% Яр.", "Натиск"),
+      mkSyn("ЩИТ", syn.guard || 0, "3 защиты/поддержки = +8 Щит, +1 ОД", "Щит"),
+      mkSyn("РЕЗ", syn.combo || 0, "3 тактики/суммона = +1 карта, -1 КД напарницам, +2/+4 суммонам", "Резонанс")
     ].join("");
   }
 
@@ -3764,21 +3768,21 @@ function renderBattle() {
   }
 
   const hSt = [];
-  if (h.combo === 1) hSt.push(`Комбо x1`);
+  if (h.combo === 1) hSt.push({ html: `Комбо x1`, tip: "Комбо: играй карты подряд. Со второй карты комбо даёт +5% урона за карту, максимум +20%." });
   if (state.mode === "raid" && state.raid && state.raid.allyIdleDmgPct > 0) {
-    hSt.push(`Без подруг +${state.raid.allyIdleDmgPct}%`);
+    hSt.push({ html: `Без подруг +${state.raid.allyIdleDmgPct}%`, tip: "Бонус рейда за игру без напарниц: временно повышает урон." });
   }
-  if (h.berserkReady) hSt.push(`${ico("sword", "px-ico-sm")} Натиск +30%`);
-  if (h.reflectTurns > 0) hSt.push(`${ico("shield", "px-ico-sm")} Отражение (${h.reflectTurns})`);
-  if (h.poison > 0) hSt.push(`${ico("poison", "px-ico-sm")} Яд ${h.poison}`);
-  if (h.burn > 0) hSt.push(`${ico("rage", "px-ico-sm")} Ожог -${h.burn} (${h.burnTurns || 0} х.)`);
-  if (h.frostTurns > 0) hSt.push(`${ico("shield", "px-ico-sm")} Мороз -50% хил (${h.frostTurns} х.)`);
-  if (h.depressionTurns > 0) hSt.push(`${ico("poop", "px-ico-sm")} Депрессия -25% (${h.depressionTurns})`);
-  if (h.vulnerableTurns > 0) hSt.push(`${ico("poop", "px-ico-sm")} Слухи (${h.vulnerableTurns})`);
-  if (h.healCut) hSt.push(`${ico("poison", "px-ico-sm")} Чипсы (-50% хил)`);
-  if (h.cardTax > 0) hSt.push(`${ico("energy", "px-ico-sm")} Налог +1 ОД`);
-  const comboHtml = h.combo >= 2 ? `<span class="status-chip combo-chip" title="+5% урона за карту (кап +20%)">КОМБО ×${h.combo}</span>` : "";
-  $("hero-statuses").innerHTML = comboHtml + hSt.map((s) => `<span class="status-chip">${s}</span>`).join("");
+  if (h.berserkReady) hSt.push({ html: `${ico("sword", "px-ico-sm")} Натиск +30%`, tip: "Натиск: следующая атака нанесёт +30% урона. Срабатывает один раз, затем исчезает." });
+  if (h.reflectTurns > 0) hSt.push({ html: `${ico("shield", "px-ico-sm")} Отражение (${h.reflectTurns})`, tip: "Отражение: часть полученного урона возвращается врагу. Число в скобках — сколько ходов осталось." });
+  if (h.poison > 0) hSt.push({ html: `${ico("poison", "px-ico-sm")} Яд ${h.poison}`, tip: "Яд: каждый ход теряешь HP. Складывается, лечится очищением." });
+  if (h.burn > 0) hSt.push({ html: `${ico("rage", "px-ico-sm")} Ожог -${h.burn} (${h.burnTurns || 0} х.)`, tip: "Ожог (Духота): каждый ход теряешь HP, пока действует эффект." });
+  if (h.frostTurns > 0) hSt.push({ html: `${ico("shield", "px-ico-sm")} Мороз -50% хил (${h.frostTurns} х.)`, tip: "Мороз: лечение снижено на 50%, пока действует эффект." });
+  if (h.depressionTurns > 0) hSt.push({ html: `${ico("poop", "px-ico-sm")} Депрессия -25% (${h.depressionTurns})`, tip: "Депрессия: твой урон снижен на 25%, пока действует эффект." });
+  if (h.vulnerableTurns > 0) hSt.push({ html: `${ico("poop", "px-ico-sm")} Слухи (${h.vulnerableTurns})`, tip: "Слухи: по тебе наносят +25% урона, пока действует эффект." });
+  if (h.healCut) hSt.push({ html: `${ico("poison", "px-ico-sm")} Чипсы (-50% хил)`, tip: "Чипсы: всё лечение снижено на 50%." });
+  if (h.cardTax > 0) hSt.push({ html: `${ico("energy", "px-ico-sm")} Налог +1 ОД`, tip: "Налог: следующая карта стоит на 1 ОД больше." });
+  const comboHtml = h.combo >= 2 ? `<span class="status-chip combo-chip" title="+5% урона за карту (кап +20%)" data-battle-tip-title="Комбо" data-battle-tip="Комбо: каждая следующая карта подряд даёт +5% урона, максимум +20%.">КОМБО ×${h.combo}</span>` : "";
+  $("hero-statuses").innerHTML = comboHtml + hSt.map((s) => `<span class="status-chip" title="${escHtml(s.tip)}" data-battle-tip-title="${escHtml(s.html.replace(/<[^>]*>/g, "").trim())}" data-battle-tip="${escHtml(s.tip)}">${s.html}</span>`).join("");
   syncTeamGuardIndicator();
 
   const activeHid = state.heroId || "tanya";

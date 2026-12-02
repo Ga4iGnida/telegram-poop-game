@@ -317,7 +317,7 @@ const TUT_HUB_ACTIONS = {
     // Бесконечность не хардмод: сбрасываем ступень, чтобы не тащить баффы сюжета.
     if (typeof applyHardmodeToConfig === "function") applyHardmodeToConfig(0);
     const btn = $("btn-endless");
-    if (btn && btn.classList.contains("hidden")) {
+    if (btn && (btn.classList.contains("hidden") || btn.disabled)) {
       if (typeof showToast === "function") showToast("Бесконечность откроется после Акта I (этап 8).");
       return;
     }
@@ -326,7 +326,7 @@ const TUT_HUB_ACTIONS = {
   },
   events: () => {
     const btn = $("btn-events-hub");
-    if (btn && btn.classList.contains("hidden")) {
+    if (btn && (btn.classList.contains("hidden") || btn.disabled)) {
       if (typeof showToast === "function") showToast("Ивенты откроются после Акта I (этап 8).");
       return;
     }
@@ -519,8 +519,8 @@ function tutHubAscensionHtml() {
 }
 
 function tutHubActionLocked(action) {
-  if (action === "endless") return !!($("btn-endless") && $("btn-endless").classList.contains("hidden"));
-  if (action === "events") return !!($("btn-events-hub") && $("btn-events-hub").classList.contains("hidden"));
+  if (action === "endless") return !!($("btn-endless") && ($("btn-endless").classList.contains("hidden") || $("btn-endless").disabled));
+  if (action === "events") return !!($("btn-events-hub") && ($("btn-events-hub").classList.contains("hidden") || $("btn-events-hub").disabled));
   return false;
 }
 

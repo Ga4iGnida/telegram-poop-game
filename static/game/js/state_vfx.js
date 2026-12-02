@@ -562,6 +562,7 @@ function showScreen(name) {
     if (typeof stopRaidFeedPolling === "function") stopRaidFeedPolling();
   }
   if ($("modal-enemy")) $("modal-enemy").classList.add("hidden");
+  if ($("modal-battle-tip")) $("modal-battle-tip").classList.add("hidden");
   if ($("modal-tut-hub")) $("modal-tut-hub").classList.add("hidden");
   if ($("modal-ally")) $("modal-ally").classList.add("hidden");
   Object.values(screens).forEach((el) => el.classList.remove("active"));
@@ -1569,7 +1570,7 @@ function ultcFlyHit(hit, run) {
     num.className = "ultc-fly-dmg";
     num.style.left = `${hitX}px`;
     num.style.top = `${hitY - 20}px`;
-    num.textContent = `-${Number(hit.dmg) || 0}`;
+    num.textContent = `-${Math.max(0, Math.round(Number(hit.dmg) || 0))}`;
     els.fly.appendChild(num);
     run.timers.push(setTimeout(() => num.remove(), VIS(760)));
 
@@ -2127,14 +2128,16 @@ function applyMenuDisclosure() {
   if (newbie) {
     if (raidBtn) raidBtn.classList.add("hidden");
     if (raidBar) raidBar.classList.add("hidden");
-    if (endlessBtn) endlessBtn.classList.add("hidden");
-    if (eventsHubBtn) eventsHubBtn.classList.add("hidden");
+    // Keep the two mode buttons visible but disabled: hiding them left a ragged,
+    // asymmetrical menu and made the disclosure hint look like a missing button.
+    if (endlessBtn) { endlessBtn.classList.remove("hidden"); endlessBtn.disabled = true; }
+    if (eventsHubBtn) { eventsHubBtn.classList.remove("hidden"); eventsHubBtn.disabled = true; }
     if (lockedHint) lockedHint.classList.remove("hidden");
   } else {
     if (raidBtn) raidBtn.classList.remove("hidden");
     if (raidBar) raidBar.classList.remove("hidden");
-    if (endlessBtn) endlessBtn.classList.remove("hidden");
-    if (eventsHubBtn) eventsHubBtn.classList.remove("hidden");
+    if (endlessBtn) { endlessBtn.classList.remove("hidden"); endlessBtn.disabled = false; }
+    if (eventsHubBtn) { eventsHubBtn.classList.remove("hidden"); eventsHubBtn.disabled = false; }
     if (lockedHint) lockedHint.classList.add("hidden");
   }
 }

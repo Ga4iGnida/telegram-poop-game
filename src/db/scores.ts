@@ -61,6 +61,8 @@ export interface SubmitGameRunArgs {
   difficulty?: number;
   /** New cumulative damage since the previous post for this run. */
   damageDelta?: number;
+  /** Filled by submitGameRun so the route can distinguish a new receipt from a concurrent duplicate. */
+  receiptState?: { existed: boolean; created: boolean; winClaimed?: boolean };
 }
 
 function toInt(value: unknown): number {
@@ -101,6 +103,10 @@ export async function submitGameRun(env: Env, args: SubmitGameRunArgs): Promise<
   const existingReceipt = runId
     ? await first<{ won: number }>(env, "SELECT won FROM game_run_receipts WHERE user_id = ? AND run_id = ?", userId, runId)
     : null;
+  if (args.receiptState) {
+    args.receiptState.existed = Boolean(existingReceipt);
+    args.receiptState.created = false;
+  }
   if (runId && existingReceipt) {
     // The final win is often a second post for the same run: the first post
     // created the receipt without a win. Claim it once, then add it to the row.
@@ -108,6 +114,7 @@ export async function submitGameRun(env: Env, args: SubmitGameRunArgs): Promise<
       ? await run(env, "UPDATE game_run_receipts SET won = 1 WHERE user_id = ? AND run_id = ? AND won = 0", userId, runId)
       : 0;
     const winAdd = claimedWin === 1 ? 1 : 0;
+    if (args.receiptState) args.receiptState.winClaimed = winAdd === 1;
     const damageAdd = Math.max(0, toInt(args.damageDelta));
     await run(env, SCORE_PROGRESS, cleanUser, cleanName, sScore, sStage, winTurns, eScore, eWave, winAdd, damageAdd, userId);
   } else {
@@ -120,7 +127,11 @@ export async function submitGameRun(env: Env, args: SubmitGameRunArgs): Promise<
       statements.push(stmt(env, "INSERT OR IGNORE INTO game_run_receipts (user_id, run_id, won) VALUES (?, ?, ?)", userId, runId, winInc));
     }
     try {
-      await batch(env, statements);
+      const results = await batch(env, statements);
+      if (args.receiptState && runId) {
+        args.receiptState.created = Number((results[1] as any)?.meta?.changes || 0) > 0;
+        if (args.receiptState.created) args.receiptState.winClaimed = winInc > 0;
+      }
     } catch (e) {
       console.error("submitGameRun:", e);
     }

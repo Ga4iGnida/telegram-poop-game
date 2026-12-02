@@ -146,6 +146,22 @@ describe("submitGameRun", () => {
     await submitGameRun(env, story(4, { runId: "run-1" }));
     expect(Number(queryTestDb<{ n: number }>(env, "SELECT COUNT(*) AS n FROM game_run_receipts")[0].n)).toBe(3);
   });
+
+  it("reports whether this call created the run receipt", async () => {
+    const env = createTestEnv();
+    const createdState = { existed: false, created: false, winClaimed: false };
+    const created = await submitGameRun(env, story(5, { runId: "race-1", won: true, receiptState: createdState }));
+    expect(createdState.existed).toBe(false);
+    expect(createdState.created).toBe(true);
+    expect(createdState.winClaimed).toBe(true);
+    expect(created.total_runs).toBe(1);
+
+    const duplicateState = { existed: false, created: false, winClaimed: false };
+    await submitGameRun(env, story(5, { runId: "race-1", won: true, receiptState: duplicateState }));
+    expect(duplicateState.existed).toBe(true);
+    expect(duplicateState.created).toBe(false);
+    expect(duplicateState.winClaimed).toBe(false);
+  });
 });
 
 describe("leaderboards", () => {

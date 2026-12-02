@@ -618,6 +618,13 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
   font-size: calc(9.5px * var(--fs) * var(--pixel-adjust));
 }
 
+.btn-secondary:disabled,
+.btn-primary:disabled {
+  opacity: 0.5;
+  filter: grayscale(0.65);
+  cursor: not-allowed;
+}
+
 .btn-small {
   background: #232926;
   color: var(--paper);
@@ -1057,7 +1064,7 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
 
 .rage-wrap {
   position: relative;
-  height: auto;
+  height: calc(18px * var(--fs));
   min-height: calc(18px * var(--fs));
   background: #191311;
   border: 2px solid #6b3b2c;
@@ -1476,6 +1483,22 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
   box-shadow: 6px 6px 0 #000;
   padding: 14px;
   animation: preview-pop 0.28s steps(3);
+}
+
+.battle-tip-box {
+  max-width: 420px;
+}
+
+.battle-tip-body {
+  margin: 0;
+  font-family: var(--font-compact);
+  font-size: calc(13px * var(--fs));
+  line-height: 1.5;
+  color: var(--paper);
+}
+
+[data-battle-tip] {
+  cursor: pointer;
 }
 
 .modal-head {
@@ -6082,7 +6105,7 @@ html.no-shake .secret-ult-overlay {
 .case-open-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 body.no-crt #crt-overlay, body.no-crt::after { display: none !important; }
 .deck-counts { cursor: pointer; text-decoration: underline dotted; }
-.tree-node, .asc-node { position: relative; }
+/* Keep tree nodes absolutely positioned; the pseudo-element only enlarges the tap target. */
 .tree-node::after, .asc-node::after { content: ""; position: absolute; inset: -7px; min-width: 40px; min-height: 40px; }
 .tree-node.is-search-match { outline: 2px solid #ffd54f; box-shadow: 0 0 10px #ffd54f; z-index: 4; }
 .tree-search-row { margin: 6px 0; }

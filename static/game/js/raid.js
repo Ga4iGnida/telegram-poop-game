@@ -368,7 +368,7 @@ async function pollRaidFeed() {
         state.boss.maxHp = srvMax;
         const bPct = Math.max(0, Math.min(100, (state.boss.hp / state.boss.max_hp) * 100));
         if ($("boss-hp-fill")) $("boss-hp-fill").style.width = `${bPct}%`;
-        if ($("boss-hp-text")) $("boss-hp-text").textContent = `${state.boss.hp} / ${state.boss.max_hp}`;
+        if ($("boss-hp-text")) $("boss-hp-text").textContent = `${Math.max(0, Math.round(Number(state.boss.hp) || 0))} / ${Math.max(1, Math.round(Number(state.boss.max_hp) || 1))}`;
       }
     }
     const hits = Array.isArray(d.hits) ? d.hits.slice(-4) : [];
@@ -451,12 +451,13 @@ function applyRaidBossDamage(actualDmg, hitOpts = {}) {
 }
 
 function applyBossDamageAndSync(b, dmg, hitOpts = {}) {
-  if (!b || dmg <= 0) return;
-  state.totalDamage += dmg;
+  const amount = Math.max(0, Math.round(Number(dmg) || 0));
+  if (!b || amount <= 0) return;
+  state.totalDamage = Math.round(Number(state.totalDamage) || 0) + amount;
   if (state.mode === "raid" && state.raid && !b.isKent) {
-    applyRaidBossDamage(dmg, hitOpts);
+    applyRaidBossDamage(amount, hitOpts);
   } else {
-    b.hp = Math.max(0, b.hp - dmg);
+    b.hp = Math.max(0, Math.round(Number(b.hp) || 0) - amount);
   }
 }
 

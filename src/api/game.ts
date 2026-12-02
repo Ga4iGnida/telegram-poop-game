@@ -204,6 +204,7 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
     });
   }
 
+  const receiptState: { existed: boolean; created: boolean; winClaimed?: boolean } = { existed: false, created: false };
   const stats = await submitGameRun(env, {
     userId: user.uid,
     username: user.username,
@@ -218,7 +219,12 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
     runId: runId || undefined,
     difficulty,
     damageDelta,
+    receiptState,
   });
+  // A concurrent duplicate can read an empty receipt, then lose the insert race.
+  // It must not pay meta rewards even though it got past the initial check.
+  const lostReceiptRace = !receiptState.existed && !receiptState.created;
+  const lostWinClaim = mode === "story" && rewardWon && !receiptState.winClaimed;
 
   let tgSynced = false;
   const cid = user.payload.cid, mid = user.payload.mid, imid = user.payload.imid;
@@ -246,7 +252,7 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   const forkPct = Math.max(0, Math.min(0.2, Number(body.fork_tug_pct) || 0));
 
   let metaRewards: Record<string, any> | null = null;
-  if (!invalidStage && (damageDelta > 0 || rewardWon)) {
+  if (!invalidStage && !lostReceiptRace && !lostWinClaim && (damageDelta > 0 || rewardWon)) {
     metaRewards = await awardRunRewards(env, {
       user_id: user.uid,
       damage: rewardDamage,

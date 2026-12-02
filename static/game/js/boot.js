@@ -170,6 +170,20 @@ $("boss-name-row").onclick = () => {
   openEnemyModal(state.boss);
 };
 $("btn-close-enemy").onclick = () => $("modal-enemy").classList.add("hidden");
+$("btn-close-battle-tip").onclick = () => $("modal-battle-tip").classList.add("hidden");
+$("modal-battle-tip").onclick = (event) => {
+  if (event.target === $("modal-battle-tip")) $("modal-battle-tip").classList.add("hidden");
+};
+document.addEventListener("click", (event) => {
+  const chip = event.target && event.target.closest ? event.target.closest("[data-battle-tip]") : null;
+  if (!chip || !chip.closest("#screen-battle")) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const title = chip.dataset.battleTipTitle || chip.textContent.trim() || "Подсказка";
+  $("battle-tip-title").textContent = title;
+  $("battle-tip-body").textContent = chip.dataset.battleTip;
+  $("modal-battle-tip").classList.remove("hidden");
+}, true);
 $("btn-ult").onclick = triggerUlt;
 $("hero-rage-wrap").onclick = () => {
   window.GameSFX.click();
