@@ -88,6 +88,17 @@ describe("http api", () => {
     expect(header.status).toBe(200);
   });
 
+  it("accepts CSP and product analytics events without auth", async () => {
+    const csp = await post(env, "/api/game/csp-report", {
+      "csp-report": { "violated-directive": "script-src", "blocked-uri": "inline" },
+    });
+    expect(csp.status).toBe(204);
+    const analytics = await post(env, "/api/game/analytics", { event: "app_open", props: { guest: false } });
+    expect(analytics.status).toBe(204);
+    const ignored = await post(env, "/api/game/analytics", { event: "not_allowed" });
+    expect(ignored.status).toBe(204);
+  });
+
   it("serves leaderboards", async () => {
     const r = await call(env, "/api/game/leaderboard");
     const data = await r.json() as any;

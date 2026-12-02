@@ -3521,6 +3521,7 @@ async function finishRun(won) {
     $("end-desc").textContent = `${getActiveHeroName()} отдохнёт после смены и вернётся с новой битой от бабушки.`;
   }
 
+  if (typeof trackEvent === "function") trackEvent("run_end", { mode: state.mode, won: Boolean(won), stage: Math.max(1, stageReached) });
   // The winning battle already posted battle_won + enemy_kind for ally XP.
   // Repeating it here would award the final boss's ally XP twice.
   await submitScoreToServer(won, Math.max(1, stageReached), false, "");

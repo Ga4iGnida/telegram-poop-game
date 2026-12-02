@@ -33,6 +33,23 @@ function authHeaders(extra = {}) {
   return TOKEN ? { ...extra, Authorization: `Bearer ${TOKEN}` } : { ...extra };
 }
 
+function trackEvent(event, props = {}) {
+  try {
+    if (!event || typeof fetch !== "function") return;
+    const body = JSON.stringify({ event, props });
+    if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+      navigator.sendBeacon("/api/game/analytics", new Blob([body], { type: "application/json" }));
+      return;
+    }
+    fetch("/api/game/analytics", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      keepalive: true,
+    }).catch(() => {});
+  } catch (_) {}
+}
+
 const _avatarBlobCache = new Map();
 function getCachedAvatarBlob(uid) {
   return _avatarBlobCache.get(String(uid)) || null;
@@ -2025,6 +2042,7 @@ async function init() {
   if (loader) loader.classList.add("hidden");
   // After this point runtime errors must not raise the blocking boot overlay.
   window.__appReady = true;
+  trackEvent("app_open", { auth: Boolean(PLAYER && PLAYER.authorized), guest: !TOKEN });
 
   if (!TOKEN || !(PLAYER && PLAYER.authorized)) {
     // Прямая ссылка без токена: молча играем гостем, без блокирующего модала входа.

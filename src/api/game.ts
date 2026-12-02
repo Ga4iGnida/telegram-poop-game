@@ -495,10 +495,44 @@ export async function handleAvatar(req: Request, env: Env): Promise<Response> {
   });
 }
 
+export async function handleCspReport(req: Request, env: Env): Promise<Response> {
+  const ip = req.headers.get("cf-connecting-ip") || "local";
+  if (!allowRate(`csp:${ip}`, 30, 60_000)) return new Response(null, { status: 204 });
+  const parsed = await readJson<Record<string, unknown>>(req, 8192);
+  if (parsed.ok) {
+    const report = (parsed.data["csp-report"] || parsed.data) as Record<string, unknown>;
+    console.warn("csp-report", JSON.stringify(report).slice(0, 1500));
+  }
+  return new Response(null, { status: 204 });
+}
+
+const ANALYTICS_EVENTS = new Set([
+  "app_open", "run_start", "run_end", "battle_start", "battle_end",
+  "tutorial_start", "tutorial_finish", "shop_open", "case_open",
+]);
+
+export async function handleAnalytics(req: Request, env: Env): Promise<Response> {
+  const ip = req.headers.get("cf-connecting-ip") || "local";
+  if (!allowRate(`analytics:${ip}`, 60, 60_000)) return new Response(null, { status: 204 });
+  const parsed = await readJson<Record<string, unknown>>(req, 2048);
+  if (parsed.ok) {
+    const event = String(parsed.data.event || "");
+    if (ANALYTICS_EVENTS.has(event)) {
+      const props = parsed.data.props && typeof parsed.data.props === "object"
+        ? JSON.stringify(parsed.data.props).slice(0, 500)
+        : "";
+      console.log("analytics", event, props);
+    }
+  }
+  return new Response(null, { status: 204 });
+}
+
 export async function handleGameApi(req: Request, env: Env, ctx: ExecutionContext): Promise<Response | null> {
   const url = new URL(req.url);
   const p = url.pathname;
   const m = req.method;
+  if (m === "POST" && p === "/api/game/csp-report") return handleCspReport(req, env);
+  if (m === "POST" && p === "/api/game/analytics") return handleAnalytics(req, env);
   if (m === "GET" && p === "/api/game/config") return handleGameConfig(req, env, ctx);
   if (m === "GET" && p === "/api/game/leaderboard") return handleLeaderboard(req, env);
   if (m === "POST" && p === "/api/game/score") return handleScore(req, env);
