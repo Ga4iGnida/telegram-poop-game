@@ -6350,6 +6350,24 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
   box-shadow: 4px 4px 0 #000, 0 0 0 2px var(--nicotine), 0 0 14px rgba(255, 210, 77, 0.45);
 }
 
+/* Swipe up on a hand card plays it. pan-x keeps finger scrolling of the hand;
+   vertical movement is claimed by the gesture. */
+#screen-battle .hand-cards .play-card {
+  touch-action: pan-x;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#screen-battle .hand-cards .play-card img {
+  -webkit-user-drag: none;
+}
+#screen-battle .hand-cards .play-card.swiping {
+  transform: translateY(-14px) scale(1.03);
+  border-color: var(--rust-bright);
+  box-shadow: 4px 4px 0 #000, 0 0 0 2px var(--nicotine), 0 0 18px rgba(255, 210, 77, 0.55);
+  z-index: 3;
+  transition: transform 0.12s steps(3);
+}
+
 /* --- 4. Туториал: нижний лист + затемнение (скрим 100vmax) ------------------ */
 /* shortcut: лист остаётся pos-aware — шаги «нажми карту/конец хода» иначе накрыты. */
 .tut-coach {

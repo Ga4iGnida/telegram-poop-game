@@ -3902,13 +3902,51 @@ function renderBattle() {
         <span>${ico(typeIco, "px-ico")}${lvlBadge ? " " + lvlBadge : ""}</span>
         <span class="card-cost">${isLocked ? ico("lock", "px-ico-sm") : (cardCd > 0 ? `КД:${cardCd}` : cost)}</span>
       </div>
-      <img class="card-art" src="${card.art}" onerror="this.src='/game/assets/card_back.jpg'" alt="${card.name}" />
+      <img class="card-art" src="${card.art}" draggable="false" onerror="this.src='/game/assets/card_back.jpg'" alt="${card.name}" />
       <div class="card-name">${card.displayName}</div>
       <div class="card-short">${card.short_desc}</div>
       ${pairSyn ? `<span class="synergy-badge" title="${escHtml(`${pairSyn.name}: ${pairSyn.desc}`)}">СИНЕРГИЯ!</span>` : ""}
     `;
+    // Swipe up to play, tap to preview. Tracked per card so a rerender cannot
+    // leak an in-flight gesture onto a different card.
+    let swipe = null;
+    let suppressClickUntil = 0;
+    const endSwipe = (e, cancelled) => {
+      if (!swipe || (e && e.pointerId !== swipe.id)) return;
+      const s = swipe;
+      swipe = null;
+      div.classList.remove("swiping");
+      if (cancelled) return;
+      const dy = e.clientY - s.y;
+      const dx = e.clientX - s.x;
+      const dur = performance.now() - s.t;
+      if (dy > -42 || Math.abs(dx) >= Math.abs(dy) * 0.7 || dur >= 700) return;
+      suppressClickUntil = performance.now() + 500;
+      // Same guards as playHandCard, checked before calling it: a blocked swipe
+      // must not touch energy/cooldowns and must keep the current selection.
+      if (idx === state.lockedCardIdx) { logMsg("Карта заблокирована на этот ход!"); return; }
+      if (cardCd > 0) { logMsg(`Карта «${card.name}» на перезарядке ещё ${cardCd} х.!`); return; }
+      if (h.energy < cost) { logMsg("Не хватает ОД!"); return; }
+      playHandCard(idx);
+    };
+    div.addEventListener("pointerdown", (e) => {
+      if (state.busy || e.button !== 0) return;
+      swipe = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
+      if (div.setPointerCapture) {
+        try { div.setPointerCapture(e.pointerId); } catch { /* capture is best-effort */ }
+      }
+    });
+    div.addEventListener("pointermove", (e) => {
+      if (!swipe || e.pointerId !== swipe.id) return;
+      const dy = e.clientY - swipe.y;
+      const dx = e.clientX - swipe.x;
+      div.classList.toggle("swiping", dy < -14 && Math.abs(dx) < Math.abs(dy) * 0.9);
+    });
+    div.addEventListener("pointerup", (e) => endSwipe(e, false));
+    div.addEventListener("pointercancel", (e) => endSwipe(e, true));
+
     div.onclick = () => {
-      if (state.busy) return;
+      if (state.busy || performance.now() < suppressClickUntil) return;
       previewingUlt = false;
       // A single tap only selects. Playing is always an explicit «СЫГРАТЬ» tap,
       // so a layout shift after selection can never fire the previously selected card.
