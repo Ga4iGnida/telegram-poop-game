@@ -1,7 +1,7 @@
 ﻿import type { Env } from "../env";
 import { all, jparse } from "../db/client";
 import { getGameOverrides, isAdmin } from "../db/settings";
-import { getGameDeck, getGameLeaderboard, getGameLeaderboardMeta, getEndlessLeaderboard, getPlayerGameStats, getGameRun, saveGameDeck, saveGameRun, clearGameRun, submitGameRun, getRunReceipt, claimRunReward } from "../db/scores";
+import { getGameDeck, getGameLeaderboard, getGameLeaderboardMeta, getEndlessLeaderboard, getPlayerGameStats, getGameRun, saveGameDeck, saveGameRun, clearGameRun, submitGameRun, getRunReceipt, claimRunReward, saveBattleLog } from "../db/scores";
 import { getRaidEvent, getRaidLeaderboard, getRaidParticipant } from "../db/raid";
 import { getDmBlockedUids } from "../db/targets";
 import { getOrCreateMetaProfile, getTalentsState, awardRunRewards, getPlayerAllies, getPlayerAchievements, getPublicPlayerProfile, enrichLeaderboardDifficulty, ensureDailyQuests } from "../db/meta";
@@ -143,6 +143,30 @@ export async function handleLeaderboard(req: Request, env: Env): Promise<Respons
   });
 }
 
+function sanitizeCombatLog(
+  raw: unknown,
+  turns: number,
+  battleDamage: number,
+): Array<Record<string, number>> | null {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  if (raw.length > Math.min(320, Math.max(1, turns) + 1)) return null;
+  const out: Array<Record<string, number>> = [];
+  let sum = 0;
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+    const row = item as Record<string, unknown>;
+    const t = Number(row.t);
+    const d = Number(row.d);
+    const hp = Number(row.hp);
+    const e = Number(row.e);
+    if (![t, d, hp, e].every((n) => Number.isFinite(n) && Number.isInteger(n))) return null;
+    if (t < 1 || t > 9999 || d < 0 || d > 50000 || hp < 0 || hp > 99999 || e < 0 || e > 99) return null;
+    sum += d;
+    out.push({ t, d, hp, e });
+  }
+  return sum === battleDamage ? out : null;
+}
+
 export async function handleScore(req: Request, env: Env): Promise<Response> {
   const parsed = await readJson<Record<string, any>>(req, 65536);
   if (!parsed.ok) return parsed.response;
@@ -169,6 +193,9 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   }
   const runId = String(body.run_id || "").trim().slice(0, 64);
   if (!runId) return apiError(400, "bad_run_id");
+  const battleDamage = safeInt(body.battle_damage, 0, 999999, 0);
+  const combatLog = body.battle_log === undefined ? null : sanitizeCombatLog(body.battle_log, turns, battleDamage);
+  const invalidCombatLog = body.battle_log !== undefined && (!combatLog || battleDamage > damage);
 
   // Receipts are the anti-replay source of truth: they track every run, not just the last one.
   const prevProfile = await getOrCreateMetaProfile(env, user.uid);
@@ -281,7 +308,7 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   const battleMetrics = battleWon && rewardDamage > 0 && !invalidStage && !impossibleSpeed;
 
   let metaRewards: Record<string, any> | null = null;
-  const shouldPayReward = !invalidStage && !lostReceiptRace && !lostWinClaim
+  const shouldPayReward = !invalidStage && !invalidCombatLog && !lostReceiptRace && !lostWinClaim
     && (damageDelta > 0 || rewardWon || (mode === "story" && battleWon && rewardDamage > 0));
   const claimKey = `${Math.max(0, Math.round(damage))}:${rewardWon ? 1 : 0}:${battleWon ? 1 : 0}:${String(body.enemy_kind || "")}`;
   const rewardClaimed = shouldPayReward
@@ -305,6 +332,16 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
       run_id: runId,
       run_total: damage,
       difficulty: mode === "story" ? difficulty : 0,
+    });
+  }
+  if (combatLog) {
+    await saveBattleLog(env, {
+      userId: user.uid,
+      runId,
+      mode,
+      stage,
+      battleDamage,
+      log: combatLog,
     });
   }
   const lbMeta = await getGameLeaderboardMeta(env, user.uid);

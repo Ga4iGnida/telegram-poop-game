@@ -381,6 +381,26 @@ describe("http api", () => {
     expect(after.profile.stats.total_damage || 0).toBe(before.profile.stats.total_damage || 0);
   });
 
+  it("stores a consistent battle log and rejects a forged one", async () => {
+    const e = createTestEnv();
+    const tok = await token(e, 85);
+    const score = (body: Record<string, unknown>) => post(e, "/api/game/score", { token: tok, mode: "story", stage: 1, turns: 10, ...body });
+
+    const ok = await (await score({
+      score: 100, won: false, battle_won: true, enemy_kind: "creep", damage: 100,
+      battle_damage: 100, battle_log: [{ t: 1, d: 100, hp: 80, e: 3 }], run_id: "log-ok",
+    })).json() as any;
+    expect(ok.meta_rewards).toBeTruthy();
+    expect(Number(queryTestDb<{ n: number }>(e, "SELECT COUNT(*) AS n FROM game_battle_logs")[0].n)).toBe(1);
+
+    const bad = await (await score({
+      score: 100, won: false, battle_won: true, enemy_kind: "creep", damage: 100,
+      battle_damage: 100, battle_log: [{ t: 1, d: 50, hp: 80, e: 3 }], run_id: "log-bad",
+    })).json() as any;
+    expect(bad.meta_rewards).toBeFalsy();
+    expect(Number(queryTestDb<{ n: number }>(e, "SELECT COUNT(*) AS n FROM game_battle_logs")[0].n)).toBe(1);
+  });
+
   it("pays nothing for impossible-speed story clears", async () => {
     const e = createTestEnv();
     const tok = await token(e, 72);

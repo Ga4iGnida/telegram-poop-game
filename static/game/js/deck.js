@@ -223,6 +223,8 @@ function applySavedRunState(saved) {
     busy: false
   };
   state.heroId = state.heroId || "tanya";
+  state.battleLog = [];
+  state.battleLogTotal = Math.max(0, Number(state.totalDamage) || 0);
   state.activeAllies = state.activeAllies || [];
   state.items = state.items || [];
   state.summons = state.summons || [];

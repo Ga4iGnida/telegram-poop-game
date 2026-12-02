@@ -259,6 +259,39 @@ export async function claimRunReward(
   }
 }
 
+export async function saveBattleLog(
+  env: Env,
+  args: {
+    userId: number;
+    runId: string;
+    mode: string;
+    stage: number;
+    battleDamage: number;
+    log: Array<Record<string, number>>;
+  },
+): Promise<boolean> {
+  try {
+    const json = JSON.stringify(args.log).slice(0, 20_000);
+    await run(
+      env,
+      `INSERT INTO game_battle_logs
+         (user_id, run_id, mode, stage, battle_damage, log_json)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      toInt(args.userId),
+      String(args.runId || "").slice(0, 64),
+      String(args.mode || "story").slice(0, 16),
+      Math.max(0, Math.min(12, Math.trunc(args.stage || 0))),
+      Math.max(0, Math.trunc(args.battleDamage || 0)),
+      json,
+    );
+    return true;
+  } catch (e) {
+    // Observability must never block the reward path.
+    console.error("saveBattleLog:", e);
+    return false;
+  }
+}
+
 export async function getPlayerGameStats(env: Env, userId: number): Promise<GameStats | null> {
   const row = await first<Record<string, unknown>>(
     env,
@@ -457,6 +490,7 @@ export async function resetAllPlayerProgressKeepNames(env: Env): Promise<void> {
     // Old run receipts must go with the progress: otherwise a replay stays silent forever.
     stmt(env, "DELETE FROM game_run_receipts"),
     stmt(env, "DELETE FROM game_run_reward_claims"),
+    stmt(env, "DELETE FROM game_battle_logs"),
   ]);
 }
 
@@ -477,6 +511,7 @@ export async function adminResetSinglePlayerKeepName(env: Env, userId: number): 
     ),
     stmt(env, "DELETE FROM game_run_receipts WHERE user_id = ?", uid),
     stmt(env, "DELETE FROM game_run_reward_claims WHERE user_id = ?", uid),
+    stmt(env, "DELETE FROM game_battle_logs WHERE user_id = ?", uid),
   ]);
   return getPlayerGameStats(env, uid);
 }
@@ -489,6 +524,7 @@ export async function adminDeleteGamePlayer(env: Env, userId: number): Promise<b
     stmt(env, "DELETE FROM game_scores WHERE user_id = ?", uid),
     stmt(env, "DELETE FROM game_run_receipts WHERE user_id = ?", uid),
     stmt(env, "DELETE FROM game_run_reward_claims WHERE user_id = ?", uid),
+    stmt(env, "DELETE FROM game_battle_logs WHERE user_id = ?", uid),
     ...PLAYER_META_WIPE_TABLES.map((tbl) => stmt(env, `DELETE FROM ${tbl} WHERE user_id = ?`, uid)),
     stmt(env, "DELETE FROM raid_solo_runs WHERE user_id = ?", uid),
   ]);

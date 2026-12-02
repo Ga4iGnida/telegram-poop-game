@@ -42,7 +42,7 @@ function startNewRun(forceTut = false, mode = "story", startStage = 0) {
     score: 0,
     actScore: 0,
     totalTurns: 0,
-    totalDamage: 0,
+    totalDamage: 0, battleLog: [], battleLogTotal: 0,
     forceTutorial: forceTut === true,
     deck: starterDeck,
     cardLevels,
@@ -609,7 +609,7 @@ async function startRaidRun() {
     score: 0,
     actScore: 0,
     totalTurns: 0,
-    totalDamage: 0,
+    totalDamage: 0, battleLog: [], battleLogTotal: 0,
     forceTutorial: false,
     deck: starterDeck,
     cardLevels,
@@ -740,7 +740,7 @@ function startSoloRaidRun(eventId, runData) {
     score: 0,
     actScore: 0,
     totalTurns: 0,
-    totalDamage: 0,
+    totalDamage: 0, battleLog: [], battleLogTotal: 0,
     forceTutorial: false,
     deck: starterDeck,
     cardLevels,
@@ -1084,7 +1084,7 @@ function startRaidEncounter(summonKent = false) {
     state.raid.allyUsedThisTurn = {};
     state.raid._endAction = null;
   }
-  state.battleTurn = 1;
+  state.battleTurn = 1; state.battleLog = []; state.battleLogTotal = Number(state.totalDamage) || 0;
   state.totalTurns += 1;
   state.busy = false;
   selectedHandIdx = null;
@@ -1299,7 +1299,7 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
   if (state.raid) {
     state.raid.allyUsedThisTurn = {};
   }
-  state.battleTurn = 1;
+  state.battleTurn = 1; state.battleLog = []; state.battleLogTotal = Number(state.totalDamage) || 0;
   state.totalTurns += 1;
   state.busy = false;
   state._firstHitUsed = false;

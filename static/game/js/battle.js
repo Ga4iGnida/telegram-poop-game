@@ -2307,6 +2307,7 @@ function executeAllySkill(allyId, skillId) {
 
 async function endTurn() {
   if (!state || state.busy) return;
+  recordBattleTurn();
   sfx("endTurn");
   triggerAnim($("app"), "anime-turn-sweep");
   state.busy = true;
@@ -3326,9 +3327,40 @@ function isStarterLv1Run() {
   return ids.every((id) => (((META && META.allies && META.allies[id]) || {}).level || 1) === 1);
 }
 
+function recordBattleTurn() {
+  if (!state) return;
+  state.battleLog = Array.isArray(state.battleLog) ? state.battleLog : [];
+  const total = Math.max(0, Math.round(Number(state.totalDamage) || 0));
+  const prev = Math.max(0, Math.round(Number(state.battleLogTotal) || 0));
+  state.battleLog.push({
+    t: Math.max(1, Math.round(Number(state.battleTurn) || 1)),
+    d: Math.max(0, total - prev),
+    hp: Math.max(0, Math.round(Number(state.hero && state.hero.hp) || 0)),
+    e: Math.max(0, Math.round(Number(state.hero && state.hero.energy) || 0)),
+  });
+  state.battleLogTotal = total;
+}
+
+function battleLogSnapshot() {
+  if (!state) return { log: [], damage: 0 };
+  const log = Array.isArray(state.battleLog) ? state.battleLog.slice(-320) : [];
+  const total = Math.max(0, Math.round(Number(state.totalDamage) || 0));
+  const prev = Math.max(0, Math.round(Number(state.battleLogTotal) || 0));
+  if (total > prev) {
+    log.push({
+      t: Math.max(1, Math.round(Number(state.battleTurn) || 1)),
+      d: total - prev,
+      hp: Math.max(0, Math.round(Number(state.hero && state.hero.hp) || 0)),
+      e: Math.max(0, Math.round(Number(state.hero && state.hero.energy) || 0)),
+    });
+  }
+  return { log, damage: log.reduce((sum, row) => sum + Math.max(0, Math.round(Number(row.d) || 0)), 0) };
+}
+
 async function submitScoreToServer(won, stageReached, battleWon = false, enemyKind = "") {
   if (!TOKEN) return null;
   try {
+    const battleLog = battleLogSnapshot();
     const resp = await fetch("/api/game/score", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -3341,6 +3373,8 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
         won,
         turns: Math.max(1, state.totalTurns),
         damage: state.totalDamage,
+        battle_damage: battleLog.damage,
+        battle_log: battleLog.log,
         run_id: state.runId || null,
         mode: state.mode || "story",
         endless_wave: state.endlessWave || 0,
