@@ -89,7 +89,7 @@ $("btn-story-skip").onclick = () => {
 
 $("btn-tut-next").onclick = () => {
   window.GameSFX.click();
-  const steps = (CONFIG && CONFIG.tutorial) || [];
+  const steps = (typeof getActiveTutorialSteps === "function" ? getActiveTutorialSteps() : (CONFIG && CONFIG.tutorial)) || [];
   if (tutStepIdx >= steps.length - 1) {
     closeTutorial(true);
   } else {
@@ -190,7 +190,7 @@ $("btn-cancel-selected").onclick = () => {
   previewingUlt = false;
   $("card-preview").classList.add("hidden");
   if (tutActive) {
-    const steps = (CONFIG && CONFIG.tutorial) || [];
+    const steps = (typeof getActiveTutorialSteps === "function" ? getActiveTutorialSteps() : (CONFIG && CONFIG.tutorial)) || [];
     if (steps[tutStepIdx] && steps[tutStepIdx].id === "play_card") {
       tutStepIdx = 0;
       renderTutorialStep();

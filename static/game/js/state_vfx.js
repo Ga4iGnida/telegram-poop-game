@@ -562,6 +562,8 @@ function showScreen(name) {
     if (typeof stopRaidFeedPolling === "function") stopRaidFeedPolling();
   }
   if ($("modal-enemy")) $("modal-enemy").classList.add("hidden");
+  if ($("modal-tut-hub")) $("modal-tut-hub").classList.add("hidden");
+  if ($("modal-ally")) $("modal-ally").classList.add("hidden");
   Object.values(screens).forEach((el) => el.classList.remove("active"));
   if (screens[name]) screens[name].classList.add("active");
   if (name !== "battle" && name !== "reward" && name !== "end" && document.body) {

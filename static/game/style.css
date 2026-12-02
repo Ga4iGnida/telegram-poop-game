@@ -2042,6 +2042,7 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
   font-family: var(--font-pixel);
   font-size: calc(9px * var(--fs) * var(--pixel-adjust));
   white-space: nowrap;
+  transform: translateX(-50%);
   animation: ptr-bounce 1.3s steps(2) infinite;
 }
 
@@ -6341,9 +6342,10 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
   box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.55), 0 -3px 0 #000;
 }
 .tut-coach.tut-pos-top {
-  top: 0;
+  top: max(0px, env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px));
   bottom: auto;
   border-top: 0;
+  padding-top: calc(10px + max(2px, env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)));
   box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.55), 0 3px 0 #000;
 }
 @keyframes tut-sheet-in {

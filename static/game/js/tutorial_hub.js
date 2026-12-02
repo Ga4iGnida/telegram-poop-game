@@ -97,14 +97,14 @@ const TUT_HUB_MODULES = [
     tag: "12 ЭТАПОВ",
     title: "Сюжет",
     desc: "12 этапов, развилки А/Б/В и боссы. Акт I — бывшие Тани, Акт II — разборка за подруг и финальная Пятилетняя.",
-    intro: "12 этапов. На каждом — 2 шестёрки, развилка А/Б/В и босс. В сюжете играет Таня: история написана от её лица.",
+    intro: "12 этапов. На каждом — шестёрка, развилка А/Б/В, вторая шестёрка и босс. В сюжете играет Таня: история написана от её лица.",
     sections: [
       { title: "Структура", bullets: [
         "Акт I: этапы 1–8. Восемь бывших Тани, от Вани (1/10) до Никиты (10/10).",
         "Между актами — «Перемотка»: двор помогает подругам с их бывшими.",
         "Акт II: этапы 9–12. Кидала Лизы, Алёна Жени, Арина Руслана и Пятилетняя — та, о которой не говорят.",
-        "После шестёрок выбираешь развилку: А, Б или В.",
-        "Босс этапа ждёт в конце."
+        "После первой шестёрки выбираешь развилку: А, Б или В.",
+        "Вторая шестёрка, затем босс этапа."
       ] },
       { title: "Награды", text: "За первое закрытие этапа 8 — +600 Тугриков. За остальные этапы — карты, XP и Тугрики." }
     ],
@@ -245,12 +245,12 @@ const TUT_HUB_MODULES = [
     icon: "shield",
     tag: "6 ГЕРОЕВ",
     title: "Напарники",
-    desc: "6 героев: уровни 1–10, скиллы на 2/3/4/5 и Ульта на 5-м.",
+    desc: "6 героев: уровни 1–10, скиллы на 2/3/4 и Ульта на 5-м.",
     intro: "В бою помогают напарницы. Базовые — Лиза и Рита, всего в ростере 6 героев.",
     sections: [
-      { title: "Уровни", text: "Уровни 1–10. Скиллы открываются на 2, 3, 4 и 5-м. XP получают только 2 выбранные напарницы." },
-      { title: "Ульта", text: "Каждое применение напарницы заряжает Ульту. На 5-м уровне она открывается." },
-      { title: "КД", text: "Пока напарница на КД, кнопка серая. Если Ульта ещё закрыта — тоже серая. Это не баг." }
+      { title: "Уровни", text: "Уровни 1–10. Скиллы открываются на 2, 3 и 4-м; на 5-м — Ульта. XP получают только 2 выбранные напарницы." },
+      { title: "Ульта", text: "Ульта открывается на 5-м уровне; для заряда нужно 3 применения напарницы в этом забеге." },
+      { title: "КД", text: "Пока напарница на КД, кнопка серая. Закрытая Ульта блокирует только кнопку Ульты в её окне. Это не баг." }
     ],
     tip: "Прокачивай напарниц: на 5-м уровне они становятся заметно сильнее.",
     actions: [{ label: "В ТРЕНИРОВОЧНЫЙ БОЙ", action: "training" }]
@@ -298,6 +298,8 @@ const TUT_HUB_BONUS_LABELS = {
 
 const TUT_HUB_ACTIONS = {
   training: () => {
+    const saved = typeof loadSavedRun === "function" ? loadSavedRun() : null;
+    if (saved && !window.confirm("Тренировка начнёт новый забег и удалит сохранённый прогресс. Продолжить?")) return;
     if (typeof applyHardmodeToConfig === "function") applyHardmodeToConfig(0);
     if (typeof startNewRun === "function") startNewRun(true);
   },
@@ -366,6 +368,7 @@ const TUT_HUB_ACTIONS = {
 };
 
 let tutHubFilter = "all";
+let tutHubOpenId = null;
 
 function getTutHubSeen() {
   try {
@@ -553,7 +556,7 @@ function openTutHubModule(id) {
   const mod = TUT_HUB_MODULES.find((item) => item.id === id);
   if (!mod) return;
   window.GameSFX.click();
-  markTutHubSeen(id);
+  tutHubOpenId = id;
   const title = $("tut-hub-modal-title");
   if (title) title.textContent = mod.title;
   const body = $("tut-hub-modal-body");
@@ -565,6 +568,10 @@ function openTutHubModule(id) {
 }
 
 function closeTutorialHubDetail() {
+  if (tutHubOpenId) {
+    markTutHubSeen(tutHubOpenId);
+    tutHubOpenId = null;
+  }
   const modal = $("modal-tut-hub");
   if (modal) modal.classList.add("hidden");
 }
@@ -632,6 +639,7 @@ if ($("btn-tut-hub-reset")) {
     if (!window.confirm("Сбросить прогресс обучения?")) return;
     try {
       localStorage.removeItem(TUT_HUB_KEY);
+      localStorage.removeItem("tanya_tut_seen_v2");
     } catch (_) {}
     renderTutorialHub();
   };

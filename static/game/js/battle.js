@@ -3011,7 +3011,11 @@ function checkBattleOutcome(victoryDelayMs = VIS(700)) {
       return true;
     }
     state.busy = true;
-    closeTutorial(true);
+    if (tutActive) {
+    const tutSteps = getActiveTutorialSteps();
+    // Do not mark the tutorial as seen just because the enemy died mid-step.
+    closeTutorial(tutStepIdx >= tutSteps.length - 1);
+  }
     $("boss-poop-stamp").classList.remove("hidden");
     playAnimeFX("ko", "boss-float-layer", { label: state.boss.isCreep ? "ВЫНЕСЕН!" : "ОПУЩЕН!" });
     const b = state.boss;

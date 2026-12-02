@@ -329,7 +329,7 @@ function positionTutorialUI() {
   const ptr = $("tut-pointer");
   if (!tutActive || !coach || coach.classList.contains("hidden")) return;
 
-  const steps = (CONFIG && CONFIG.tutorial) || [];
+  const steps = (typeof getActiveTutorialSteps === "function" ? getActiveTutorialSteps() : (CONFIG && CONFIG.tutorial)) || [];
   const st = steps[tutStepIdx];
   if (!st) return;
 

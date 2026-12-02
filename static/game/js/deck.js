@@ -102,6 +102,7 @@ function buildRunSavePayload() {
     itemRerollUsed: !!state._itemRerollUsed,
     synergiesTriggered: state.synergiesTriggered || 0,
     starterLv1: !!state.starterLv1,
+    tutorial: (typeof tutActive !== "undefined" && tutActive) ? { step: tutStepIdx } : null,
     fork: state.fork || null,
     endless: state.endless || null,
     raid: state.raid || null,
@@ -238,6 +239,9 @@ function applySavedRunState(saved) {
   }
   // renderBattle сбрасывает суммонов при смене ссылки на босса — после релоада сохраняем их.
   state._summonBossRef = state.boss;
+  if (saved.tutorial && typeof saved.tutorial.step === "number" && !hasSeenTutorial()) {
+    state._resumeTutorial = Math.max(0, Math.min(8, saved.tutorial.step));
+  }
   selectedHandIdx = null;
   previewingUlt = false;
   dealAnimationNeeded = false;
@@ -264,6 +268,11 @@ function showResumedBattle() {
   try { if (typeof renderSummons === "function") renderSummons(); } catch (_) {}
   renderBattle();
   logMsg("Прогресс забега восстановлен!");
+  if (state._resumeTutorial != null && !hasSeenTutorial()) {
+    const step = state._resumeTutorial;
+    delete state._resumeTutorial;
+    openTutorial(step);
+  }
 }
 
 async function resumeSavedRun() {
