@@ -67,6 +67,10 @@ describe("config.json integrity", () => {
     expect(Object.keys(story.chapters || {}).length).toBe(12);
     expect(Array.isArray(story.prologue.lines) && story.prologue.lines.length >= 7).toBe(true);
     expect(Array.isArray(story.epilogue.lines) && story.epilogue.lines.length >= 7).toBe(true);
+    for (const key of ["epilogue_hard", "epilogue_hardcore"]) {
+      expect(Array.isArray(story[key].lines) && story[key].lines.length >= 7, `${key} missing lines`).toBe(true);
+      expect(story[key].title).not.toBe(story.epilogue.title);
+    }
     expect(story.interludes && story.interludes.act2).toBeTruthy();
   });
 });

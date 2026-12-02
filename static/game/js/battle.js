@@ -3535,8 +3535,12 @@ async function finishRun(won) {
 
   showScreen("end");
   markEndResult(won);
-  if (won && CONFIG.story && CONFIG.story.epilogue) {
-    openStoryScene(CONFIG.story.epilogue, "К ИТОГАМ!");
+  if (won && CONFIG.story) {
+    const tier = Number(window.HARDMODE_TIER) || 0;
+    const ending = (tier >= 8 && CONFIG.story.epilogue_hardcore)
+      || (tier >= 1 && CONFIG.story.epilogue_hard)
+      || CONFIG.story.epilogue;
+    if (ending) openStoryScene(ending, "К ИТОГАМ!");
   }
 }
 

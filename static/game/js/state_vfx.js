@@ -19,7 +19,7 @@ function ensureStoryLoaded() {
   if (CONFIG && CONFIG.story) return Promise.resolve(CONFIG.story);
   if (_storyLoadPromise) return _storyLoadPromise;
   if (typeof fetch !== "function") return Promise.resolve(null);
-  _storyLoadPromise = fetch("/game/data/story.json?v=20261202_6")
+  _storyLoadPromise = fetch("/game/data/story.json?v=20261202_7")
     .then((r) => (r.ok ? r.json() : null))
     .then((st) => {
       if (st && CONFIG) CONFIG.story = st;
