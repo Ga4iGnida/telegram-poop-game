@@ -1,9 +1,9 @@
 # Таня vs Бывшие (90s Edition) — GDD v4.6
 
 > **Базовая точка аудита:** `32bd29c` (master до правок v4) → статический аудит AntiGravity v4.2 от `02.12.2026` → второй продуктовый аудит v4.6.
-> **Проверка после правок:** `npm run check` — **8 файлов / 123 тестов passed**, `tsc --noEmit` — 0 ошибок, `build:client` — 14 JS / **527.3 KB min**, `style.min.css` — **154.9 KB min**. Playwright 390×844 и 540×960 — меню, акты, туториал.
-> **Сборка сейчас:** `build:client` пишет 14 `*.min.js` и `style.min.css`; `index.html` грузит минифицированные JS под единым `?v=20261202_20`. Исходники остаются для правок.
-> **Production:** worker `641851ec-74c5-4b4e-b94d-88b3ad495cb7`, index `20261202_20`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003` и `0004` применены.
+> **Проверка после правок:** `npm run check` — **8 файлов / 124 теста passed**, `tsc --noEmit` — 0 ошибок, `build:client` — 14 JS / **528.4 KB min**, `style.min.css` — **156.2 KB min**. Playwright 390×844 и 390×700 — меню, бой, fatal error state.
+> **Сборка сейчас:** `build:client` пишет 14 `*.min.js` и `style.min.css`; `index.html` грузит минифицированные JS под единым `?v=20261202_22`. Исходники остаются для правок.
+> **Production:** worker `c9a7b660-1d09-47c3-b51b-520e7d00303c`, index `20261202_22`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003` и `0004` применены.
 > **Стори-референсы:** `STORY_REFERENCES.md` — локальная сводка по приватным чатам, в git не коммитится.
 
 ---
@@ -118,7 +118,7 @@
 - **Честная поправка:** лидерборд без Bearer сейчас отдаёт **200 с `rank: null`**, а не 401. Приватность не ломается, но старый тезис GDD v3 был неточен.
 - **V4.4:** гейт этапов расширен на все этапы > 1: свежий профиль не может прыгнуть на stage 2+, пока не дошёл до предыдущего; stage 1 открыт всегда. `impossibleSpeed` по-прежнему закрывает только финальный этап.
 - **V4.4:** DM «Вы авторизованы» при каждом входе убран; аватар больше не пытается писать `private`-ответ в `caches.default`.
-- **V4.2 (открыто):** `extractToken` всё ещё принимает `?token=`; клиент местами передаёт токен в теле.
+- **V4.7 (закрыто):** `extractToken` больше не принимает `?token=` — только `Authorization: Bearer` или тело POST; regression-тест 403 на query. TTL остаётся 7 дней.
 
 **Остаётся (P1/P2):**
 - Полностью серверно проверить форк/синергии нельзя без серверного лога боя; сейчас форк не платит, а синергии/суммоны капнуты.
@@ -130,16 +130,18 @@
 
 ## 6. Проверено
 
-- `npm run check`: **123 теста / 8 файлов**, typecheck чистый, build 14 JS (527.3 KB) + CSS 154.9 KB.
-- Build/UI: сгенерированы 14 `*.min.js`, `index.html` грузит их под `?v=20261202_20`; локальный Playwright открыл меню и бой (stage 9, boss 205 HP) без console errors; `CombatDotFormulas` доступны.
+- `npm run check`: **124 теста / 8 файлов**, typecheck чистый, build 14 JS (528.4 KB) + CSS 156.2 KB.
+- Build/UI: сгенерированы 14 `*.min.js`, `index.html` грузит их под `?v=20261202_22`; локальный Playwright открыл меню и бой (stage 9, boss 205 HP) без console errors; `CombatDotFormulas` доступны.
+- UI v4.7: `viewport-fit=cover`, нижний safe-area (menu/shop/battle footer), fatal-overlay с кодами `E-CONFIG-*`/`E-SCRIPT`/`E-BOOT` и кнопкой «ПОВТОРИТЬ»; проверены 390×844 и 390×700, подписи < 10px в key UI убраны.
+- Security v4.7: query-token теперь 403; токен только из `Authorization`/тела; auth-конфиг `private, no-store` + `Vary: Authorization`.
 - P0 второго аудита: stage-1 фарм закрыт (локально 11 → 2 → 45 → 7, `story_wins=0`), повторный reward cap 120/день UTC+7; `won` на stage 1–11 не даёт win-наград; `claimRunReward` fail closed; `story_cleared_tanya` top-level + вход в Act II только stage 9.
 - DoT: `CombatDotFormulas` (`burnTurnsFor`, `poisonTickDamage`, `poisonDecay`) живут в `combat_dots.js`, используются боем и проверяются тестом; локально в браузере `12 → 4`, `5×1.5 → 8`, `5 → 3`.
 - Config/static: guest `/api/game/config` — ETag + `public, max-age=60, s-maxage=60`, 304; auth — `private, no-store`; `Vary: Authorization` + клиентский `cache: no-store` для auth (поймано Playwright: иначе guest-кеш отдавал гостя авторизованному); 60 req/мин на uid/IP; `_headers` даёт `nosniff`/`no-referrer`/`Permissions-Policy` и 7-дневный кэш ассетов. CI workflow подготовлен локально, но не запушен: у OAuth-приложения нет scope `workflow`.
 - Server: миграции `0003` и `0004` применены remote; `claimRunReward` проверяет повтор payload; `submitGameRun` возвращает `created`/`winClaimed`; отдельный тест проверяет 12 этапов, 2 крипа, 12 глав и пролог/эпилог.
-- Server: `hardmode_act1_cleared`/`hardmode_act2_cleared` записываются для разблокировки актов; тест 123.
+- Server: `hardmode_act1_cleared`/`hardmode_act2_cleared` записываются для разблокировки актов; тест 124.
 - Server: новый тест гейта — stage 2 на свежем профиле не даёт score/wins/max_stage; stage 1 разрешён; stage 2 открывается после stage 1.
 - Server: новый тест лидерборда — Act I 1000×1.6 + Act II 600×2.2 = 2920; ранжирование по сумме, а не по legacy `best_score`; повтор не понижает счёт и сложность.
-- Production: worker `641851ec-74c5-4b4e-b94d-88b3ad495cb7`, index `20261202_20`; `RAID_FEED` DO-биндинг, `/api/game/raid/feed` 200; story fetch `20261202_6`; 15 иконок событий, `sum_gossip_1/2`, новый рейд-баннер и иконка ульты Артёма отдаются 200; в лидерборде видны акты и сложности.
+- Production: worker `c9a7b660-1d09-47c3-b51b-520e7d00303c`, index `20261202_22`; `RAID_FEED` DO-биндинг, `/api/game/raid/feed` 200; story fetch `20261202_6`; 15 иконок событий, `sum_gossip_1/2`, новый рейд-баннер и иконка ульты Артёма отдаются 200; в лидерборде видны акты и сложности.
 - Playwright 390×844 и 540×960, rich-аккаунт: меню, сюжет, бой, награда «карта в колоду», Фаза 2 (чип + аура), чип комбо, магазин/кейсы/герои, достижения, досье, профиль/дерево, лидерборд, интерлюдия на этапе 9, хардмод HP 94 на +10.
 - Playwright v4.2: «БЕСКОНЕЧНЫЙ РЕЖИМ» шириной с рейд-ивент (340/430 px), «ИВЕНТЫ · АРХИВ» — с «РЕЙТИНГ» (166/211 px); в одной строке с «ИНТРО · VHS».
 - Playwright v4.4: CRT-переключатель меняет `no-crt` и подпись «Отключены/Включены»; все 20 иконок событий и оба `sum_gossip` отдаются 200; story fetch `20261202_6` содержит «Турбо ехала» и «Минусы будут?», без повторов «табличка/бабушка».
@@ -198,7 +200,7 @@
 
 ### 8.2. Статус
 
-- **P0:** закрыт (см. §7.1), 123 теста, production `641851ec`.
+- **P0:** закрыт (см. §7.1), 124 теста, production `c9a7b660`.
 - **Лидерборд:** сумма Акт I + Акт II, per-act сложность и этап, legacy-строки сохранены; production-смоук пройден.
 - **Графика:** 15 событий + 2 суммона + рейд-баннер + ульта Артёма готовы; следующий шаг — Фаза 2, рамки, токены.
 - **Сюжет:** повторы вычищены, локальные мемы вшиты; следующий шаг — расширение сцен и боевые реплики.
@@ -210,7 +212,7 @@
 
 ### 9.1. Что уже неактуально в отчёте
 
-- «Worktree с Act I/II, тесты 116/117, live `cb401398`» — устарело: правки закоммичены, миграция `0004` применена remote, `npm run check` = **123/123**, live `641851ec…`, index `20261202_20`.
+- «Worktree с Act I/II, тесты 116/117, live `cb401398`» — устарело: правки закоммичены, миграция `0004` применена remote, `npm run check` = **124/124**, live `c9a7b660…`, index `20261202_22`.
 - «`raid_bonuses_banner` и `event_chat` — чужой жанр» — баннер уже перерисован; `event_chat` больше не используется 20 событиями (у каждого свой арт).
 - «табличка 18 / бабушка 7» — уже не так: `табличка` 0, `бабушка` 1; GDD обновлён.
 - «Все 20 развилок уникальны» — подтверждено.
@@ -224,7 +226,7 @@
 - **`story_cleared_tanya`** читается из `.stats`, хотя поле верхнеуровневое; bypass гейта мёртвый. **Исправлено:** top-level профиль; при этом гейт пускает только на вход Act II (stage 9), не на stage 10–12.
 - **`/api/game/config`** был публичным, тяжёлым и без rate limit/edge-кэша. **Исправлено:** 60 запросов/мин на uid/IP, guest ETag + `max-age=60, s-maxage=60`, auth `private, no-store`.
 - **Сборка:** JS теперь пишутся минифицированными (`*.min.js`), `index.html` грузит их; версии `?v=` пока ручные.
-- **`_headers`:** добавлены `nosniff`, `no-referrer`, `Permissions-Policy` и 7-дневный кэш для JS/ассетов. CSP/HSTS, аналитика, error state и нижний safe-area — ещё нет. CI workflow готов, но push отклонён GitHub: OAuth без scope `workflow`.
+- **`_headers`:** добавлены `nosniff`, `no-referrer`, `Permissions-Policy` и 7-дневный кэш для JS/ассетов. Error state и нижний safe-area закрыты в v4.7; CSP/HSTS и аналитика — ещё нет. CI workflow готов, но push отклонён GitHub: OAuth без scope `workflow`.
 - **Арт:** остаются разные стили, вшитые рамки, 26px-суммоны, `tanya_chair_hit` без альфы, ~74 неиспользуемых файла.
 - **Экономика:** сюжет ~2 037 тугриков, дейлики ~300/день, кейсы 120/240/360, герой 1 200.
 
@@ -234,16 +236,17 @@
 1. ✅ Фарм stage 1: first-seen/first-boss-full, повтор 15%, дневной кап 120 UTC+7; фейковый `won` на stage 1–11 больше не даёт win-наград и `story_wins`.
 2. ✅ `claimRunReward` — fail closed с тестом.
 3. ✅ `story_cleared_tanya` читается из top-level профиля; добавлен отдельный гейт входа в Act II (stage 9).
-4. ✅ `npm run check` — 123/123, typecheck и build зелёные.
+4. ✅ `npm run check` — 124/124, typecheck и build зелёные.
 5. ✅ Тест реальных DoT-функций (`combat_dots.js`) — `CombatDotFormulas` используются боем.
+6. ✅ Error state/retry, safe-area, viewport-fit, минимальный шрифт key UI; query-token отключён.
 
 **P1 (1–2 недели):**
 1. Серверный action-log/receipts для наград; не доверять клиентским синергиям/суммонам/урону.
-2. Токен только `Authorization: Bearer`, короткий TTL/refresh.
+2. Короткий TTL/refresh игрового токена (сейчас 7 дней).
 3. Автоматический cache-bust `?v=` (JS уже минифицируется на диск).
-4. Error state/retry, нижний safe-area, минимальный шрифт 10–11px, `window.onerror`.
-5. CI: включить подготовленный workflow после выдачи OAuth scope `workflow`; добавить `wrangler deploy --dry-run` и проверку миграций.
-6. CSP/HSTS и аналитика после проверки Telegram WebView.
+4. CI: включить подготовленный workflow после выдачи OAuth scope `workflow`; добавить `wrangler deploy --dry-run` и проверку миграций.
+5. CSP/HSTS и аналитика после проверки Telegram WebView.
+6. iPhone/390×700: рука карт частично уходит под футер — переработать раскладку боя.
 
 **P2 (месяц):**
 1. Арт-унификация: Таня, 4 портрета, рамки, 384×384 карты, альфа, чистка.
