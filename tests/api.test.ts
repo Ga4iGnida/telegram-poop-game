@@ -20,11 +20,37 @@ function authed(env: TestEnv, path: string, tok: string, init: RequestInit = {})
   return call(env, path, { ...init, headers: { ...(init.headers || {}), authorization: `Bearer ${tok}` } });
 }
 
+function testCombatLog(damage: number, turns: number): Array<Record<string, number>> {
+  const rows: Array<Record<string, number>> = [];
+  let left = Math.max(0, Math.trunc(damage));
+  let t = 1;
+  while (left > 0 && rows.length <= Math.max(1, turns)) {
+    const d = Math.min(50000, left);
+    rows.push({ t, d, hp: 1, e: 1 });
+    left -= d;
+    t += 1;
+  }
+  return rows;
+}
+
 async function post(env: TestEnv, path: string, body: unknown, tok?: string) {
+  let payload = body;
+  if (path === "/api/game/score" && body && typeof body === "object" && !Array.isArray(body)) {
+    const row = body as Record<string, unknown>;
+    const reported = Math.max(0, Math.trunc(Number(row.damage) || 0));
+    if (reported > 0 && row.battle_log === undefined) {
+      const battleDamage = Math.max(0, Math.trunc(Number(row.battle_damage) || reported));
+      payload = {
+        ...row,
+        battle_damage: battleDamage,
+        battle_log: testCombatLog(battleDamage, Math.max(1, Math.trunc(Number(row.turns) || 1))),
+      };
+    }
+  }
   return call(env, path, {
     method: "POST",
     headers: { "content-type": "application/json", ...(tok ? { authorization: `Bearer ${tok}` } : {}) },
-    body: JSON.stringify(body),
+    body: JSON.stringify(payload),
   });
 }
 
@@ -392,6 +418,40 @@ describe("http api", () => {
     expect(after.profile.stats.total_damage || 0).toBe(before.profile.stats.total_damage || 0);
   });
 
+  it("caps story damage by the stage enemy HP budget", async () => {
+    const e = createTestEnv();
+    const tok = await token(e, 87);
+    const res = await (await post(e, "/api/game/score", {
+      token: tok, mode: "story", score: 5000, stage: 1, won: false,
+      battle_won: true, enemy_kind: "boss", turns: 20, damage: 5000,
+      battle_damage: 1000, battle_log: [{ t: 1, d: 1000, hp: 1, e: 1 }], run_id: "hp-budget-1",
+    })).json() as any;
+    expect(res.meta_rewards).toBeTruthy();
+    expect(res.stats.total_damage).toBeGreaterThan(0);
+    expect(res.stats.total_damage).toBeLessThan(5000);
+  });
+
+  it("withholds meta rewards when a damage post omits the combat log", async () => {
+    const e = createTestEnv();
+    const tok = await token(e, 86);
+    const body = {
+      token: tok, mode: "story", score: 100, stage: 1, won: false,
+      battle_won: true, enemy_kind: "creep", turns: 10, damage: 100,
+    };
+    // Bypass the test helper: this is the legacy/forged shape without battle_log.
+    const noLog = await (await call(e, "/api/game/score", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...body, run_id: "no-log-1" }),
+    })).json() as any;
+    expect(noLog.meta_rewards).toBeFalsy();
+
+    const withLog = await (await post(e, "/api/game/score", {
+      ...body, run_id: "no-log-2",
+    })).json() as any;
+    expect(withLog.meta_rewards).toBeTruthy();
+  });
+
   it("stores a consistent battle log and rejects a forged one", async () => {
     const e = createTestEnv();
     const tok = await token(e, 85);
@@ -605,14 +665,21 @@ describe("http api", () => {
     expect(hpOnly.ally_rewards).toBeNull();
 
     const firstKent = await (await progress({
-      kents_killed: 1, phase_index: 0, boss_hp: 0, battle_won: true, enemy_kind: "creep",
+      kents_killed: 1, phase_index: 0, boss_hp: null, battle_won: true, enemy_kind: "creep",
     })).json() as any;
     expect(firstKent.ally_rewards?.xp || 0).toBeGreaterThan(0);
+    expect(firstKent.run.run_state.boss_hp).toBeNull();
 
     const replayKent = await (await progress({
-      kents_killed: 1, phase_index: 0, boss_hp: 0, battle_won: true, enemy_kind: "creep",
+      kents_killed: 1, phase_index: 0, boss_hp: null, battle_won: true, enemy_kind: "creep",
     })).json() as any;
     expect(replayKent.ally_rewards).toBeNull();
+
+    const stale = await (await progress({
+      kents_killed: 0, phase_index: 0, boss_hp: 300, battle_won: true, enemy_kind: "creep",
+    })).json() as any;
+    expect(stale.run.run_state.kents_killed).toBe(1);
+    expect(stale.ally_rewards).toBeNull();
 
     const bossHpChunk = await (await progress({
       kents_killed: 1, phase_index: 1, boss_hp: 300, battle_won: true, enemy_kind: "boss",
@@ -623,6 +690,15 @@ describe("http api", () => {
       kents_killed: 1, phase_index: 1, boss_hp: 200, battle_won: true, enemy_kind: "boss",
     })).json() as any;
     expect(nextChunk.ally_rewards).toBeNull();
+
+    const finalState = await (await progress({
+      kents_killed: 4, phase_index: 5, boss_hp: 0, battle_won: true, enemy_kind: "boss",
+    })).json() as any;
+    expect(finalState.run.run_state.phase_index).toBe(5);
+    const finish = await (await post(e, "/api/game/raid/solo/finish", {
+      token: tok, event_id: "sonya_syphilis", won: true, damage: 999999,
+    })).json() as any;
+    expect(finish.rewards?.xp || 0).toBeGreaterThan(0);
   });
 });
 

@@ -355,11 +355,19 @@ export async function handleSoloFinish(req: Request, env: Env): Promise<Response
   const prior = await getRaidSoloRun(env, r.uid, r.eventId);
   const state = prior?.run_state || {};
   const proven = Number(state.phase_index) === 5 && Number(state.boss_hp) === 0;
-  const maxDamage = Number(solo.hp || 0) + (eventCfg.kents || []).reduce((s: number, k: any) => s + Number(k.max_hp || 0), 0);
-  const damage = safeInt(r.data.damage, 0, Math.max(0, maxDamage), 0);
-  const kentCount = Number(solo.kent_count || (eventCfg.kents || []).length || 0);
+  const kents = Array.isArray(eventCfg.kents) ? eventCfg.kents : [];
+  const kentCount = Number(solo.kent_count || kents.length || 0);
+  const killed = Math.min(kents.length, Number(state.kents_killed) || 0);
+  const kentDamage = kents.slice(0, killed).reduce((sum: number, k: any) => sum + (Number(k.max_hp) || 0), 0);
+  // The finish payload is a claim, not evidence. Reconstruct the damage ceiling from
+  // the server-visible checkpoint: remaining boss HP plus the kents actually cleared.
+  const bossDamage = Math.max(0, Number(solo.hp || 0) - Math.max(0, Number(state.boss_hp) || 0));
+  const damage = Math.min(
+    Number(solo.hp || 0) + kents.reduce((sum: number, k: any) => sum + (Number(k.max_hp) || 0), 0),
+    bossDamage + kentDamage,
+  );
   // A finish is only credible if the run did the boss damage and cleared the required kents.
-  const won = Boolean(r.data.won) && proven && damage >= Number(solo.hp || 0) && Number(state.kents_killed || 0) >= kentCount;
+  const won = Boolean(r.data.won) && proven && bossDamage >= Number(solo.hp || 0) && killed >= kentCount;
   const clearBonus = Math.max(0, Number(solo.clear_tugriki || 0));
   const res = await finishRaidSoloRun(env, r.uid, r.eventId, won);
   let rewards: Record<string, any> | null = null;

@@ -94,10 +94,14 @@ export function clampSoloPayload(data: Record<string, any>, eventId: string): Re
   const validItems = new Set<string>((cfg.items || []).map((it: any) => String(it.id)));
   const rawItems = Array.isArray(data.items) ? data.items : [];
   const items = rawItems.map((x: unknown) => String(x)).filter((x: string) => validItems.has(x)).slice(0, 25);
+  const rawBossHp = data.boss_hp;
   return {
     kents_killed: safeInt(data.kents_killed, 0, kentCount, 0),
     phase_index: safeInt(data.phase_index, 0, 5, 0),
-    boss_hp: safeInt(data.boss_hp, 0, bossHpCap, 0),
+    // A kent checkpoint sends null: it must not overwrite the boss HP with 0.
+    boss_hp: rawBossHp === null || rawBossHp === undefined || rawBossHp === ""
+      ? null
+      : safeInt(rawBossHp, 0, bossHpCap, 0),
     hero_hp: safeInt(data.hero_hp, 0, 99999, 0),
     items,
   };

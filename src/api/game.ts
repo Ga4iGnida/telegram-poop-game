@@ -21,6 +21,19 @@ function applyHardmodeScore(score: number, tier: number): number {
   return Math.max(0, Math.round(Math.max(0, Math.trunc(score)) * Math.round((1 + 0.3 * t) * 10000) / 10000));
 }
 
+// A story run cannot deal more damage than the enemies it actually fights.
+// Generous slack (1.5x + 1000) keeps overkill/shields/hardmode safe while
+// stopping the old 999999 ceiling from feeding total_damage and achievements.
+function storyDamageBudget(stage: number, tier: number): number {
+  const bosses = (baseGameConfig().bosses || []) as Array<Record<string, any>>;
+  const idx = Math.max(0, Math.min(bosses.length - 1, (Math.max(1, stage) || 1) - 1));
+  const boss = bosses[idx] || {};
+  const enemyHp = Math.max(1, Number(boss.max_hp) || 0) +
+    (Array.isArray(boss.creeps) ? boss.creeps.reduce((sum: number, c: any) => sum + (Number(c?.max_hp) || 0), 0) : 0);
+  const hardmode = 1 + 0.3 * Math.max(0, Math.min(10, tier || 0));
+  return Math.max(1000, Math.round(enemyHp * hardmode * 1.5) + 1000);
+}
+
 export async function getGameConfigJson(_env: Env, overrides: Record<string, any>, eventId: string): Promise<string> {
   const key = `${eventId}|${JSON.stringify(overrides || {})}`;
   const cached = GAME_JSON_CACHE.get(key);
@@ -160,7 +173,7 @@ function sanitizeCombatLog(
     const hp = Number(row.hp);
     const e = Number(row.e);
     if (![t, d, hp, e].every((n) => Number.isFinite(n) && Number.isInteger(n))) return null;
-    if (t < 1 || t > 9999 || d < 0 || d > 50000 || hp < 0 || hp > 99999 || e < 0 || e > 99) return null;
+    if (t < 1 || t > Math.min(9999, Math.max(1, turns)) || d < 0 || d > 50000 || hp < 0 || hp > 99999 || e < 0 || e > 99) return null;
     sum += d;
     out.push({ t, d, hp, e });
   }
@@ -183,7 +196,8 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   const stage = safeInt(body.stage, 0, 12, 0);
   const won = Boolean(body.won);
   const turns = safeInt(body.turns, 1, 9999, 1);
-  const damage = safeInt(body.damage, 0, 999999, 0);
+  const rawDamage = safeInt(body.damage, 0, 999999, 0);
+  const damage = mode === "story" ? Math.min(rawDamage, storyDamageBudget(stage, difficulty)) : rawDamage;
   let endlessWave = safeInt(body.endless_wave, 0, 9999, 0);
   if (mode === "endless") {
     // The client owns the wave number, so cap it by reported damage; otherwise a single
@@ -195,7 +209,10 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   if (!runId) return apiError(400, "bad_run_id");
   const battleDamage = safeInt(body.battle_damage, 0, 999999, 0);
   const combatLog = body.battle_log === undefined ? null : sanitizeCombatLog(body.battle_log, turns, battleDamage);
-  const invalidCombatLog = body.battle_log !== undefined && (!combatLog || battleDamage > damage);
+  // Do not let a reward-bearing post bypass the audit by simply omitting battle_log.
+  // Old clients get no meta rewards until they reload the current cache-busted bundle.
+  const missingCombatLog = body.battle_log === undefined && (damage > 0 || Boolean(body.battle_won) || won);
+  const invalidCombatLog = missingCombatLog || (body.battle_log !== undefined && (!combatLog || battleDamage > damage));
 
   // Receipts are the anti-replay source of truth: they track every run, not just the last one.
   const prevProfile = await getOrCreateMetaProfile(env, user.uid);

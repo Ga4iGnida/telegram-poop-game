@@ -994,7 +994,12 @@ export async function saveRaidSoloProgress(
   const clean = clampSoloState(state && typeof state === "object" && !Array.isArray(state) ? state : {});
   // Run generation and last_reward_day are server-owned: never take them from the client.
   clean.run_started_at = Number(cur?.run_state.run_started_at) || 0;
-  if (cur) clean.last_reward_day = String(cur.run_state.last_reward_day || "");
+  if (cur) {
+    clean.last_reward_day = String(cur.run_state.last_reward_day || "");
+    // Checkpoints never roll back a kent/phase, even if a stale client sends an older state.
+    clean.kents_killed = Math.max(Number(clean.kents_killed) || 0, Number(cur.run_state.kents_killed) || 0);
+    clean.phase_index = Math.max(Number(clean.phase_index) || 0, Number(cur.run_state.phase_index) || 0);
+  }
   const completions = cur?.completions_count ?? 0;
   const next: RaidSoloRun = { run_state: clean, completions_count: completions };
   if (row) {
