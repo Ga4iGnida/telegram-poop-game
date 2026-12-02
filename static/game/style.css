@@ -6728,3 +6728,29 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
   min-height: 0;
   max-height: calc(38px + max(0px, 24px - max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px))));
 }
+
+/* --- 18. Поддержка автора: нижняя кнопка меню ------------------------------- */
+.btn-support {
+  align-self: center;
+  width: auto;
+  min-height: 38px;
+  margin: 14px auto 4px;
+  padding: 8px 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-color: #d8b870;
+  color: #ffe08a;
+  background: linear-gradient(180deg, #3a2a1a 0%, #21170f 100%);
+  box-shadow: 3px 3px 0 #000, 0 0 0 1px rgba(216, 184, 112, 0.25) inset;
+  font-family: var(--font-compact);
+  font-size: calc(13px * var(--fs));
+  letter-spacing: 0.4px;
+  text-decoration: none;
+}
+.btn-support:hover,
+.btn-support:active {
+  color: #161411;
+  background: #ffd24d;
+  border-color: #ffd24d;
+}

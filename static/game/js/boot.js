@@ -61,6 +61,16 @@ if ($("btn-intro-gate-skip")) $("btn-intro-gate-skip").onclick = () => {
   closeIntroVideo();
   showToast("ЦЕЛЬ: пройти 12 бывших, опустить Никиту 10/10 и закрыть Пятилетнюю.");
 };
+if ($("btn-boosty")) {
+  $("btn-boosty").onclick = (event) => {
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg && typeof tg.openLink === "function") {
+      event.preventDefault();
+      tg.openLink("https://boosty.to/ga4ignida");
+    }
+  };
+}
+
 $("btn-dossier").onclick = () => { window.GameSFX.click(); showScreen("dossier"); };
 if ($("btn-profile")) $("btn-profile").onclick = () => { sfx("click"); renderProfileScreen(); showScreen("profile"); };
 if ($("btn-shop")) $("btn-shop").onclick = () => { sfx("click"); renderShopScreen(); showScreen("shop"); };
