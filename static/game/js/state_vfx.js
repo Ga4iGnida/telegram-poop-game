@@ -1363,7 +1363,7 @@ const ULT_ART = {
   lizaShield: "/game/assets/skills/liza_shield.jpg",
   lizaCandle: "/game/assets/skills/liza_candle.jpg",
   artemZero: "/game/assets/skills/artem_zero.jpg",
-  artemUlt: "/game/assets/skills/artem_ally_ult.jpg",
+  artemUlt: "/game/assets/skills/artem_ally_ult.jpg?v=20261202_16",
   ruslanAudit: "/game/assets/skills/ruslan_audit.jpg",
   ruslanFine: "/game/assets/skills/ruslan_fine.jpg",
   tanyaUlt: "/game/assets/skills/tanya_ally_ult.jpg",
@@ -1732,7 +1732,7 @@ function collectPreloadUrls() {
   const urls = new Set([
     "/game/assets/bg_panelka.jpg",
     "/game/assets/card_back.jpg",
-    "/game/assets/raid_bonuses_banner.jpg",
+    "/game/assets/raid_bonuses_banner.jpg?v=20261202_16",
     "/game/assets/skills/tanya_chair_fly.png"
   ]);
   const activeHeroId = (typeof getActiveHeroId === "function" && getActiveHeroId("story")) || (META && META.profile && META.profile.active_hero) || "tanya";

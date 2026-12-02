@@ -710,7 +710,7 @@
         "id": "artem_ally_ult",
         "name": "АБСОЛЮТНЫЙ ПОХУИЗМ",
         "desc": "Следующий ход врага наносит команде −50% урона. Дебаффы проходят как обычно — это не иммунитет.",
-        "art": "/game/assets/skills/artem_ally_ult.jpg",
+        "art": "/game/assets/skills/artem_ally_ult.jpg?v=20261202_16",
         "required_uses": 3,
         "team_dmg_reduction": 0.5
       }
