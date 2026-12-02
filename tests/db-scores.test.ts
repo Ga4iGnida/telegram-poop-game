@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createTestEnv, queryTestDb, type TestEnv } from "./helpers/d1";
 import {
   adminDeleteGamePlayer,
@@ -169,6 +169,15 @@ describe("submitGameRun", () => {
     expect(await claimRunReward(env, 7, "run-claim", "100:1:0:boss")).toBe(true);
     expect(await claimRunReward(env, 7, "run-claim", "100:1:0:boss")).toBe(false);
     expect(await claimRunReward(env, 7, "run-claim", "200:0:1:creep")).toBe(true);
+  });
+
+  it("fails closed when the claim cannot be recorded", async () => {
+    const env = createTestEnv();
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    exec(env, "DROP TABLE game_run_reward_claims");
+    expect(await claimRunReward(env, 7, "run-fail", "100:1:0:boss")).toBe(false);
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
   });
 });
 

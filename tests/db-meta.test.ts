@@ -202,8 +202,9 @@ describe("award run rewards", () => {
     expect(rew.level).toBe(1);
 
     let prof = await getOrCreateMetaProfile(env, 510);
-    expect(prof.stats.story_wins).toBe(1);
+    expect(prof.stats.story_wins || 0).toBe(0);
     expect(prof.stats.total_damage).toBe(500);
+    expect(prof.stats.story_stage_seen["1"]).toBe(1);
 
     rew = await awardRunRewards(env, { user_id: 511, damage: 500, mode: "story", won: true, stage: 8 });
     expect(rew.gained_tugriki).toBe(135);
@@ -214,13 +215,18 @@ describe("award run rewards", () => {
     expect(prof.ascendancy_points_bonus).toBe(2);
 
     rew = await awardRunRewards(env, { user_id: 511, damage: 500, mode: "story", won: true, stage: 8 });
-    expect(rew.tugriki).toBe(870);
+    expect(rew.tugriki).toBe(755);
 
     // Creep (25%), elite (40%), boss (100%) split on stage 1 (base 45).
+    // Only the first battle in a stage pays the full split; repeats pay 15%.
     const creepRew = await awardRunRewards(env, { user_id: 512, damage: 100, mode: "story", won: false, battle_won: true, enemy_kind: "creep", stage: 1 });
     expect(creepRew.gained_tugriki).toBe(11);
     const eliteRew = await awardRunRewards(env, { user_id: 512, damage: 100, mode: "story", won: false, battle_won: true, enemy_kind: "elite", stage: 1 });
-    expect(eliteRew.gained_tugriki).toBe(18);
+    expect(eliteRew.gained_tugriki).toBe(3);
+    // The first boss kill of a seen stage still pays the full boss reward and clears it.
+    const bossRew = await awardRunRewards(env, { user_id: 512, damage: 100, mode: "story", won: false, battle_won: true, enemy_kind: "boss", stage: 1 });
+    expect(bossRew.gained_tugriki).toBe(45);
+    expect((await getOrCreateMetaProfile(env, 512)).stats.story_stage_clears["1"]).toBe(1);
 
     // event_active increments sonya_runs only once per run_id.
     await awardRunRewards(env, { user_id: 512, damage: 200, mode: "event_active", run_id: "raid-run-1" });
@@ -303,6 +309,20 @@ describe("award run rewards", () => {
     });
     const afterAct2 = await getOrCreateMetaProfile(env, 520);
     expect(afterAct2.stats.hardmode_act2_cleared).toBe(1);
+  });
+
+  it("caps repeat story rewards per UTC+7 day", async () => {
+    const env = createTestEnv();
+    await awardRunRewards(env, { user_id: 521, damage: 100, mode: "story", won: false, battle_won: true, enemy_kind: "boss", stage: 1 });
+    let repeats = 0;
+    for (let i = 0; i < 30; i += 1) {
+      const rew = await awardRunRewards(env, { user_id: 521, damage: 100, mode: "story", won: false, battle_won: true, enemy_kind: "boss", stage: 1 });
+      repeats += Number(rew.gained_tugriki);
+    }
+    expect(repeats).toBe(120);
+    const prof = await getOrCreateMetaProfile(env, 521);
+    expect(prof.stats.story_repeat_tug).toBe(120);
+    expect(prof.stats.story_repeat_day).toBe(new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10));
   });
 
   it("pays hardmode AP idempotently", async () => {

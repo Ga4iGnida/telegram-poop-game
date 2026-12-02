@@ -164,7 +164,8 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   if (!runId) return apiError(400, "bad_run_id");
 
   // Receipts are the anti-replay source of truth: they track every run, not just the last one.
-  const prevStats: Record<string, any> = (await getOrCreateMetaProfile(env, user.uid)).stats;
+  const prevProfile = await getOrCreateMetaProfile(env, user.uid);
+  const prevStats: Record<string, any> = prevProfile.stats;
   const receipt = await getRunReceipt(env, user.uid, runId);
   const sameRun = String(prevStats.score_run_id || "") === runId;
   let damageDelta = 0;
@@ -175,7 +176,10 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   const priorScore = mode === "story" ? await getPlayerGameStats(env, user.uid) : null;
   const priorMaxStage = Math.max(0, Number(priorScore?.max_stage || 0));
   // A fresh client may only enter the first stage; later stages need prior progression.
-  const invalidStage = mode === "story" && stage > 1 && !prevStats.story_cleared_tanya && priorMaxStage < stage - 1;
+  // story_cleared_tanya (top-level profile field) only opens the Act II entrance at stage 9,
+  // not a shortcut to later Act II stages or the final boss.
+  const act2Entry = stage === 9 && Boolean(prevProfile.story_cleared_tanya);
+  const invalidStage = mode === "story" && stage > 1 && !act2Entry && priorMaxStage < stage - 1;
   if (invalidStage) damageDelta = 0;
   if (mode === "story" && difficulty > 0) {
     const best = Number(prevStats?.hardmode_best_tier ?? -1);
@@ -197,9 +201,12 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
     : safeInt(body.act_score, 0, 999999, 0);
   let actScore = Math.min(rawActScore, rawScore);
   if (mode === "story" && difficulty > 0) actScore = applyHardmodeScore(actScore, difficulty);
-  const wonDuplicate = Boolean(won && receipt && Number(receipt.won) === 1);
-  // A duplicate/impossible win must not pay story_wins, AP or stage Tugriki again.
-  const rewardWon = won && !wonDuplicate && !impossibleSpeed && !invalidStage;
+  const storyFinalWin = mode === "story" && won && stage >= 12;
+  const wonDuplicate = Boolean(storyFinalWin && receipt && Number(receipt.won) === 1);
+  // Only the stage-12 final boss is a full story win. An earlier "won" is just a battle
+  // result: it keeps battle rewards but must not bump win counters or pay win rewards.
+  const rewardWon = storyFinalWin && !wonDuplicate && !impossibleSpeed && !invalidStage;
+  const battleWon = Boolean(body.battle_won) || (mode === "story" && won && !storyFinalWin);
 
   if (maint.frozen) {
     const lbMeta = await getGameLeaderboardMeta(env, user.uid);
@@ -265,8 +272,9 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   const forkPct = Math.max(0, Math.min(0.2, Number(body.fork_tug_pct) || 0));
 
   let metaRewards: Record<string, any> | null = null;
-  const shouldPayReward = !invalidStage && !lostReceiptRace && !lostWinClaim && (damageDelta > 0 || rewardWon);
-  const claimKey = `${Math.max(0, Math.round(damage))}:${rewardWon ? 1 : 0}:${body.battle_won ? 1 : 0}:${String(body.enemy_kind || "")}`;
+  const shouldPayReward = !invalidStage && !lostReceiptRace && !lostWinClaim
+    && (damageDelta > 0 || rewardWon || (mode === "story" && battleWon));
+  const claimKey = `${Math.max(0, Math.round(damage))}:${rewardWon ? 1 : 0}:${battleWon ? 1 : 0}:${String(body.enemy_kind || "")}`;
   const rewardClaimed = shouldPayReward
     ? (runId ? await claimRunReward(env, user.uid, runId, claimKey) : true)
     : false;
@@ -279,7 +287,7 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
       won: rewardWon,
       stage,
       endless_wave: endlessWave,
-      battle_won: won && !rewardWon ? false : Boolean(body.battle_won),
+      battle_won: battleWon,
       enemy_kind: String(body.enemy_kind || ""),
       synergies_triggered: Boolean(body.battle_won) ? safeInt(body.synergies_triggered, 0, 20, 0) : 0,
       summons_spawned: Boolean(body.battle_won) ? safeInt(body.summons_spawned, 0, 10, 0) : 0,

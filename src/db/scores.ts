@@ -253,9 +253,9 @@ export async function claimRunReward(
     );
     return inserted > 0;
   } catch (e) {
-    // Keep the legacy behaviour if an old deployment has not applied migration 0003 yet.
+    // Fail closed: if the claim cannot be recorded, paying out risks a duplicate reward.
     console.error("claimRunReward:", e);
-    return true;
+    return false;
   }
 }
 

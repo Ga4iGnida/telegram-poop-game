@@ -35,6 +35,19 @@ const STORY_TUGRIKI_BY_STAGE: Record<number, number> = {
   1: 45, 2: 52, 3: 60, 4: 72, 5: 85, 6: 98, 7: 115, 8: 135, 9: 155, 10: 180, 11: 205, 12: 235,
 };
 
+// Anti-farm: an already-seen stage pays a small repeat reward, capped per UTC+7 day.
+const STORY_REPEAT_PCT = 0.15;
+const STORY_REPEAT_DAY_CAP = 120;
+
+function utc7DayKey(now = Date.now()): string {
+  return new Date(now + 7 * 3600_000).toISOString().slice(0, 10);
+}
+
+function intMap(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return raw as Record<string, number>;
+}
+
 // game_data/heroes.py — not exported into config.json.
 const MAX_ALLY_LEVEL = 10;
 const ALLY_XP_REQ = [30, 50, 80, 120, 170, 230, 300, 390, 500];
@@ -590,11 +603,43 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   const gainedXp = Math.round(baseXp * (1.0 + Number(tStats.xp_pct ?? 0)));
 
   const coef = MODE_COEFFICIENTS[mode] ?? 1.0;
+  const stats: AnyObj = { ...prof.stats };
   let rawTug = 15;
+  let storyRepeat = false;
+  let repeatCapLeft = 0;
   if (mode === "story") {
-    const baseStageTug = won || battleWon ? (STORY_TUGRIKI_BY_STAGE[Math.max(1, stage)] ?? 80) : 0;
-    const kindMult = won ? 1 : enemyKind === "creep" ? 0.25 : enemyKind === "elite" ? 0.4 : 1;
-    rawTug = Math.round(baseStageTug * kindMult);
+    const battle = won || battleWon;
+    const fullWin = won && stage >= 12;
+    const stageKey = String(Math.max(1, stage));
+    const seen = intMap(stats.story_stage_seen);
+    const clears = intMap(stats.story_stage_clears);
+    const firstSeen = !int(seen[stageKey]);
+    const firstBossClear = battleWon && enemyKind === "boss" && !int(clears[stageKey]);
+    const baseStageTug = battle ? (STORY_TUGRIKI_BY_STAGE[Math.max(1, stage)] ?? 80) : 0;
+    const kindMult = fullWin || firstBossClear ? 1 : enemyKind === "creep" ? 0.25 : enemyKind === "elite" ? 0.4 : 1;
+    const fullTug = Math.round(baseStageTug * kindMult);
+    if (battle && (fullWin || firstSeen || firstBossClear)) {
+      rawTug = fullTug;
+    } else if (battle) {
+      rawTug = Math.max(1, Math.round(fullTug * STORY_REPEAT_PCT));
+      storyRepeat = true;
+      const day = utc7DayKey();
+      if (String(stats.story_repeat_day || "") !== day) {
+        stats.story_repeat_day = day;
+        stats.story_repeat_tug = 0;
+      }
+      repeatCapLeft = Math.max(0, STORY_REPEAT_DAY_CAP - int(stats.story_repeat_tug));
+    } else {
+      rawTug = 0;
+    }
+    if (battle) {
+      seen[stageKey] = 1;
+      stats.story_stage_seen = seen;
+    }
+    if (won || (battleWon && enemyKind === "boss")) {
+      clears[stageKey] = 1;
+      stats.story_stage_clears = clears;
+    }
   } else if (mode === "endless") {
     rawTug = Math.max(12, Math.min(400, (endlessWave || stage) * 15));
   } else if (mode === "event_active" || mode === "event_archive") {
@@ -604,6 +649,11 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
     0,
     Math.round(rawTug * coef * (1.0 + Number(tStats.tugriki_pct ?? 0)) * (1.0 + forkTugPct)),
   );
+  // Repeat story rewards are small and clamped to the remaining UTC+7 daily cap.
+  if (storyRepeat) {
+    gainedTugriki = Math.min(Math.max(1, gainedTugriki), repeatCapLeft);
+    stats.story_repeat_tug = int(stats.story_repeat_tug) + gainedTugriki;
+  }
   // Endless boss chest (every 5th wave node).
   if (mode === "endless" && battleWon && enemyKind === "boss") {
     gainedTugriki += Math.min(320, 12 * Math.max(1, endlessWave || 1));
@@ -620,7 +670,6 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
     leveledUp += 1;
   }
 
-  const stats: AnyObj = { ...prof.stats };
   stats.total_damage = int(stats.total_damage) + Math.max(0, damage);
   if (runId) {
     const sameRun = String(stats.score_run_id || "") === runId;
@@ -628,7 +677,7 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
     stats.score_run_damage = Math.max(sameRun ? Math.max(0, int(stats.score_run_damage)) : 0, Math.max(0, runTotal));
     if (won) stats.score_won_run_id = runId;
   }
-  if (mode === "story" && won) stats.story_wins = int(stats.story_wins) + 1;
+  if (mode === "story" && won && stage >= 12) stats.story_wins = int(stats.story_wins) + 1;
   if (mode === "endless") {
     stats.max_endless_wave = Math.max(int(stats.max_endless_wave), endlessWave || stage);
   }
@@ -699,7 +748,7 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   };
   if (synergiesTriggered) inc.synergies_triggered = synergiesTriggered;
   if (summonsSpawned) inc.summons_spawned = summonsSpawned;
-  if (mode === "story" && won) {
+  if (mode === "story" && won && stage >= 12) {
     inc.story_wins = 1;
     if (starterLv1) inc.starter_lv1_story_win = 1;
   }
