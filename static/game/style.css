@@ -6772,3 +6772,202 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
   background: #ffd24d;
   border-color: #ffd24d;
 }
+
+/* ============================================================================
+   03.12.2026 · UNIFIED CARD ART (hand, reward, deck builder, shop, summons)
+   Правило одно: 2px контур + жёсткая тень 4px 4px и цвет редкости в контуре.
+   Слой только добавляет недостающие звенья, старые правила не переписаны.
+   ============================================================================ */
+
+/* --- 1. Рука: одинаковая толщина рамки у всех стоимостей ------------------- */
+.play-card,
+.play-card.cost-0,
+.play-card.cost-1,
+.play-card.cost-2 {
+  border-width: 2px;
+}
+
+/* Карта больше не выплёвывает текст за свой контур: длинное имя обрезается
+   по двум строкам, описание — по двум, а арт держит общую высоту ряда. */
+#screen-battle .hand-cards .play-card { overflow: hidden; }
+
+@media (min-height: 781px) {
+  #screen-battle .hand-cards .card-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  #screen-battle .hand-cards .card-short {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  #screen-battle .hand-cards .card-art {
+    height: 46px;
+    flex: 0 0 46px;
+    min-height: 46px;
+    max-height: 46px;
+  }
+}
+
+/* --- 2. Награды: тот же контур + иконка без «рамки в рамке» ---------------- */
+.reward-choice,
+.ally-skill-choice {
+  border-width: 2px;
+  box-shadow: 4px 4px 0 #000;
+}
+
+/* Иконка предмета — одна тёмная плашка; раньше поверх неё ложилась золотая
+   рамка .reward-choice > img и получался двойной кант. */
+.reward-choice > img,
+.reward-choice > .item-reward-ico {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border: 1px solid #39423b;
+  background: #0f1411;
+}
+.reward-choice > .item-reward-ico {
+  object-fit: contain;
+  padding: 3px;
+}
+
+/* Текстовый тег занимает колонку иконки, чтобы строки наград не прыгали. */
+.reward-choice > .item-tag {
+  flex: 0 0 44px;
+  align-self: center;
+  margin: 0;
+  padding: 4px 2px;
+  text-align: center;
+  line-height: 1.25;
+}
+
+/* --- 3. Сборка колоды: тень как у руки + акцент редкости ------------------- */
+.db-card { box-shadow: 4px 4px 0 #000; }
+.db-card.rarity-rare { box-shadow: 4px 4px 0 #000, inset 0 0 0 1px rgba(77, 163, 255, 0.4); }
+.db-card.rarity-epic { box-shadow: 4px 4px 0 #000, inset 0 0 8px rgba(185, 103, 255, 0.4); }
+.db-card.rarity-legendary { box-shadow: 4px 4px 0 #000, 0 0 10px rgba(255, 210, 77, 0.4); }
+.db-card.lvl-max { box-shadow: 4px 4px 0 #000, 0 0 10px rgba(255, 210, 77, 0.55); }
+.db-card-head img { border: 1px solid #0b0f0d; }
+
+/* --- 4. Магазин, кейсы, достижения: один язык рамок ------------------------ */
+.daily-slot-card,
+.case-banner-card,
+.hero-shop-card,
+.case-flip-card,
+.ach-card {
+  border-width: 2px;
+  box-shadow: 4px 4px 0 #000;
+}
+.daily-slot-card.rarity-common,
+.case-flip-card.rarity-common { border-color: var(--rar-common); }
+.daily-slot-card.rarity-rare,
+.case-flip-card.rarity-rare { border-color: var(--rar-rare); box-shadow: 4px 4px 0 #000, 0 0 8px rgba(77, 163, 255, 0.4); }
+.daily-slot-card.rarity-epic,
+.case-flip-card.rarity-epic { border-color: var(--rar-epic); box-shadow: 4px 4px 0 #000, 0 0 10px rgba(185, 103, 255, 0.5); }
+.daily-slot-card.rarity-legendary,
+.case-flip-card.rarity-legendary { border-color: var(--rar-legendary); box-shadow: 4px 4px 0 #000, 0 0 12px rgba(255, 210, 77, 0.5); }
+.ach-card.is-ready { border-color: var(--rar-legendary); box-shadow: 4px 4px 0 #000, 0 0 10px rgba(255, 210, 77, 0.28); }
+
+/* Арт карт уже содержит свою рамку — внешний золотой кант делаем нейтральным. */
+.daily-slot-card img,
+.case-flip-front img,
+.hero-shop-card img { border: 1px solid #0b0f0d; background: #0b0f0d; }
+.daily-slot-card.is-bought { opacity: 0.72; }
+
+/* Скидка не тонет в светлой картинке: пиксельная плашка с чёрным кантом. */
+.discount-badge {
+  border: 1px solid #000;
+  box-shadow: 2px 2px 0 #000;
+}
+
+/* --- 5. Кейсы: заголовок не сжат в колонку 140px --------------------------- */
+.case-head { flex-wrap: wrap; align-items: flex-start; }
+.case-head-left { flex: 1 1 100%; min-width: 0; }
+.case-head-left > div { min-width: 0; }
+.case-head-left strong { display: block; font-size: calc(12px * var(--fs)); line-height: 1.3; }
+.case-open-actions { flex: 1 1 100%; width: 100%; }
+.case-open-actions .btn-open-case {
+  flex: 1 1 130px;
+  min-width: 0;
+  padding: 10px 4px;
+  font-size: min(calc(11px * var(--fs)), 3vw);
+  white-space: nowrap;
+}
+
+/* --- 6. Витрина/герои: ряды не рвут кнопки на две строки ------------------- */
+.shop-top-row { flex-wrap: wrap; row-gap: 6px; }
+.shop-top-row > .btn-small { flex-shrink: 0; white-space: nowrap; margin-left: auto; }
+/* Цена героя в одну строку; на 320px и при крупном шрифте кегль ужимается. */
+.btn-buy-hero { white-space: nowrap; font-size: min(calc(11px * var(--fs)), 3.1vw); }
+
+/* --- 7. Суммоны: читаемый жетон 32px+ вместо иконки 26px ------------------- */
+.summon-bar {
+  gap: 6px;
+  padding: 2px 2px 4px;
+  scrollbar-width: none;
+}
+.summon-bar::-webkit-scrollbar { display: none; }
+.summon-chip {
+  height: auto;
+  min-height: 48px;
+  flex: 1 1 0;
+  min-width: 156px;
+  max-width: 50%;
+  padding: 4px 6px;
+  gap: 5px;
+  overflow: hidden;
+}
+.summon-chip.is-taunt { box-shadow: 2px 2px 0 #000, inset 0 0 0 1px rgba(255, 210, 77, 0.35); }
+.summon-portrait,
+.summon-portrait-img {
+  width: 34px;
+  height: 34px;
+}
+.summon-portrait-img { border: 2px solid #161411; background: #0d1210; }
+.summon-portrait { font-size: calc(13px * var(--fs) * var(--pixel-adjust)); }
+.summon-name { font-size: calc(13px * var(--fs)); }
+.summon-stats {
+  font-size: calc(10px * var(--fs) * var(--pixel-adjust));
+  padding: 2px 4px;
+  min-width: 34px;
+  text-align: center;
+}
+.summon-tags {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: calc(10px * var(--fs));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- 8. Контраст полос: текст на заливке получает тёмную подложку ---------- */
+.pity-bar-wrap span,
+.menu-xp-wrap span {
+  padding: 0 5px;
+  line-height: 1.5;
+  background: rgba(8, 10, 9, 0.82);
+  border: 1px solid rgba(0, 0, 0, 0.6);
+  text-shadow: none;
+}
+
+/* --- 9. Короткий экран 700: суммоны больше не съедают руку ----------------- */
+/* На 390×700 саммари боя выше руки занимало всё место, и карты сжимались до
+   13px. Возвращаем высоту за счёт декоративного прогресса этапа, запаса под
+   два ряда статусов и хвоста лога. */
+@media (max-height: 740px) {
+  #screen-battle #stage-progress-bar { display: none; }
+  #screen-battle .battle-log { max-height: 34px; padding-top: 3px; padding-bottom: 3px; }
+  #screen-battle .status-row { min-height: calc(20px * var(--fs)); }
+  /* Освободившуюся высоту отдаём руке: карты не висят внизу пустым блоком. */
+  .hand-container > .hand-cards { flex: 1 1 auto; min-height: 0; }
+  #screen-battle .hand-cards .play-card .card-art {
+    height: auto;
+    flex: 1 1 20px;
+    min-height: 18px;
+    max-height: 62%;
+  }
+}
