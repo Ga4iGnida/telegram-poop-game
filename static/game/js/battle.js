@@ -3865,15 +3865,16 @@ function renderBattle() {
     div.onclick = () => {
       if (state.busy) return;
       previewingUlt = false;
-      if (selectedHandIdx === idx) {
-        playHandCard(idx);
-      } else {
-        sfx("cardSelect");
-        selectedHandIdx = idx;
-        renderCardPreview(card, cost, isLocked, cardCd);
-        renderBattle();
-        advanceTutorial("pick_card");
+      // A single tap only selects. Playing is always an explicit «СЫГРАТЬ» tap,
+      // so a layout shift after selection can never fire the previously selected card.
+      if (selectedHandIdx === idx && typeof showToast === "function") {
+        showToast("Карта выбрана. Нажми «СЫГРАТЬ» на панели.");
       }
+      sfx("cardSelect");
+      selectedHandIdx = idx;
+      renderCardPreview(card, cost, isLocked, cardCd);
+      renderBattle();
+      advanceTutorial("pick_card");
     };
     handEl.appendChild(div);
   });
@@ -4093,14 +4094,11 @@ if (typeof document !== "undefined") {
       const idx = Number(e.key) - 1;
       if (state.hand && idx < state.hand.length) {
         e.preventDefault();
-        if (selectedHandIdx === idx) playHandCard(idx);
-        else {
-          selectedHandIdx = idx;
-          const cid = state.hand[idx];
-          const card = getCardView(cid);
-          renderCardPreview(card, getCardCost(card), idx === state.lockedCardIdx, (state.cardCooldowns && state.cardCooldowns[cid]) || 0);
-          renderBattle();
-        }
+        selectedHandIdx = idx;
+        const cid = state.hand[idx];
+        const card = getCardView(cid);
+        renderCardPreview(card, getCardCost(card), idx === state.lockedCardIdx, (state.cardCooldowns && state.cardCooldowns[cid]) || 0);
+        renderBattle();
       }
     } else if (e.code === "Space" || e.key === "Enter") {
       const endBtn = $("btn-end-turn");
