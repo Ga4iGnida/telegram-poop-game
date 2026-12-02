@@ -10,6 +10,14 @@ import { extractToken, gameUser, hasMaintenanceAccess, maintenanceState, resolve
 const HIT_FEED: Array<Record<string, any>> = [];
 let HIT_SEQ = 0;
 
+function raidFeedStub(env: Env): any {
+  try {
+    return env.RAID_FEED ? env.RAID_FEED.get(env.RAID_FEED.idFromName("global")) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function allyBattleXp(env: Env, uid: number, battleWon: boolean, enemyKind: string): Promise<Record<string, any> | null> {
   if (!battleWon) return null;
   const xp = ({ creep: 5, boss: 20, event: 30 } as Record<string, number>)[String(enemyKind || "")] || 0;
@@ -180,9 +188,7 @@ export async function handleRaidHit(req: Request, env: Env): Promise<Response> {
   if (!prof.story_cleared_tanya) return apiError(403, "act1_locked");
   const dmg = safeInt(data.dmg, 0, 99999, 0);
   if (dmg <= 0) return json({ ok: true, seq: HIT_SEQ });
-  HIT_SEQ += 1;
   const entry = {
-    seq: HIT_SEQ,
     user_id: user.uid,
     display_name: user.displayName.slice(0, 32),
     username: user.username.slice(0, 32),
@@ -192,7 +198,24 @@ export async function handleRaidHit(req: Request, env: Env): Promise<Response> {
     card_name: String(data.card_name || "").slice(0, 32),
     ts: Date.now() / 1000,
   };
-  HIT_FEED.push(entry);
+  const stub = raidFeedStub(env);
+  if (stub) {
+    try {
+      const res = await stub.fetch("https://raid-feed/hit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(entry),
+      });
+      if (res.ok) {
+        const body = await res.json() as { seq?: number };
+        return json({ ok: true, seq: Number(body.seq) || 0 });
+      }
+    } catch {
+      // Fall back to the in-memory/Settings feed if the object is unavailable.
+    }
+  }
+  HIT_SEQ += 1;
+  HIT_FEED.push({ ...entry, seq: HIT_SEQ });
   while (HIT_FEED.length > 80) HIT_FEED.shift();
   try {
     await run(
@@ -213,24 +236,48 @@ export async function handleRaidFeed(req: Request, env: Env): Promise<Response> 
   const user = await gameUser(env, extractToken(req, url));
   let since = Number(url.searchParams.get("since") || 0);
   if (!Number.isFinite(since)) since = 0;
-  if (!HIT_FEED.length) {
+  let feed = HIT_FEED;
+  let latestSeq = HIT_SEQ;
+  let fromDo = false;
+  const stub = raidFeedStub(env);
+  if (stub) {
     try {
-      const row = await first<{ value: string }>(env, "SELECT value FROM settings WHERE key = 'raid_hit_feed'");
-      const saved = jparse<Array<Record<string, any>>>(row?.value, []);
-      if (Array.isArray(saved) && saved.length) {
-        HIT_FEED.push(...saved);
-        HIT_SEQ = Math.max(HIT_SEQ, ...saved.map((h) => Number(h.seq || 0)));
+      const res = await stub.fetch(`https://raid-feed/hits?since=${encodeURIComponent(String(since))}`);
+      if (res.ok) {
+        const body = await res.json() as { hits?: Array<Record<string, any>>; latest_seq?: number };
+        if (Array.isArray(body.hits)) {
+          feed = body.hits;
+          latestSeq = Number(body.latest_seq) || 0;
+          fromDo = true;
+        }
       }
     } catch {
-      // ignore cold-start hydration error
+      // Fall back to the local/global feed.
     }
   }
+  if (!fromDo) {
+    if (!HIT_FEED.length) {
+      try {
+        const row = await first<{ value: string }>(env, "SELECT value FROM settings WHERE key = 'raid_hit_feed'");
+        const saved = jparse<Array<Record<string, any>>>(row?.value, []);
+        if (Array.isArray(saved) && saved.length) {
+          HIT_FEED.push(...saved);
+          HIT_SEQ = Math.max(HIT_SEQ, ...saved.map((h) => Number(h.seq || 0)));
+          latestSeq = HIT_SEQ;
+        }
+      } catch {
+        // ignore cold-start hydration error
+      }
+    }
+    feed = HIT_FEED;
+    latestSeq = HIT_SEQ;
+  }
   const now = Date.now() / 1000;
-  const hits = HIT_FEED
+  const hits = feed
     .filter((h) => h.seq > since && h.user_id !== (user?.uid || 0) && now - h.ts <= 35)
     .slice(-10)
     .map(({ ts, ...rest }) => rest);
-  return json({ ok: true, raid: await getRaidEvent(env, eventId), hits, latest_seq: HIT_SEQ });
+  return json({ ok: true, raid: await getRaidEvent(env, eventId), hits, latest_seq: latestSeq });
 }
 
 export async function handleEventsHub(req: Request, env: Env): Promise<Response> {

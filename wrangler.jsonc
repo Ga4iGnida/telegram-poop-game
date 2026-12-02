@@ -26,5 +26,19 @@
       "database_id": "f26fef67-3ab0-439b-9e7e-1c5a0cca76bd",
       "migrations_dir": "migrations"
     }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "RAID_FEED",
+        "class_name": "RaidFeed"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["RaidFeed"]
+    }
   ]
 }

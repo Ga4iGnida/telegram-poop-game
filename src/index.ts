@@ -3,6 +3,7 @@ import { apiError, json, redirect, text } from "./lib/http";
 import { handleGameApi } from "./api/game";
 import { handleRaidApi } from "./api/raid";
 import { handleMetaApi } from "./api/meta";
+export { RaidFeed } from "./objects/raid_feed";
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {

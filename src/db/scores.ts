@@ -168,6 +168,32 @@ export async function getRunReceipt(
   );
 }
 
+// Returns true only for the request that won the INSERT. A concurrent duplicate
+// with the same cumulative run total / win flags gets false and pays nothing.
+export async function claimRunReward(
+  env: Env,
+  userId: number,
+  runId: string,
+  claimKey: string,
+): Promise<boolean> {
+  const uid = toInt(userId);
+  const rid = String(runId || "").slice(0, 64);
+  const key = String(claimKey || "").slice(0, 120);
+  if (!uid || !rid || !key) return false;
+  try {
+    const inserted = await run(
+      env,
+      "INSERT OR IGNORE INTO game_run_reward_claims (user_id, run_id, claim_key) VALUES (?, ?, ?)",
+      uid, rid, key,
+    );
+    return inserted > 0;
+  } catch (e) {
+    // Keep the legacy behaviour if an old deployment has not applied migration 0003 yet.
+    console.error("claimRunReward:", e);
+    return true;
+  }
+}
+
 export async function getPlayerGameStats(env: Env, userId: number): Promise<GameStats | null> {
   const row = await first<Record<string, unknown>>(
     env,
@@ -330,6 +356,7 @@ export async function resetAllPlayerProgressKeepNames(env: Env): Promise<void> {
     ...PLAYER_META_WIPE_TABLES.map((tbl) => stmt(env, `DELETE FROM ${tbl}`)),
     // Old run receipts must go with the progress: otherwise a replay stays silent forever.
     stmt(env, "DELETE FROM game_run_receipts"),
+    stmt(env, "DELETE FROM game_run_reward_claims"),
   ]);
 }
 
@@ -347,6 +374,7 @@ export async function adminResetSinglePlayerKeepName(env: Env, userId: number): 
       uid,
     ),
     stmt(env, "DELETE FROM game_run_receipts WHERE user_id = ?", uid),
+    stmt(env, "DELETE FROM game_run_reward_claims WHERE user_id = ?", uid),
   ]);
   return getPlayerGameStats(env, uid);
 }
@@ -358,6 +386,7 @@ export async function adminDeleteGamePlayer(env: Env, userId: number): Promise<b
   await batch(env, [
     stmt(env, "DELETE FROM game_scores WHERE user_id = ?", uid),
     stmt(env, "DELETE FROM game_run_receipts WHERE user_id = ?", uid),
+    stmt(env, "DELETE FROM game_run_reward_claims WHERE user_id = ?", uid),
     ...PLAYER_META_WIPE_TABLES.map((tbl) => stmt(env, `DELETE FROM ${tbl} WHERE user_id = ?`, uid)),
     stmt(env, "DELETE FROM raid_solo_runs WHERE user_id = ?", uid),
   ]);

@@ -1,7 +1,7 @@
 ﻿import type { Env } from "../env";
 import { all, jparse } from "../db/client";
 import { getGameOverrides, isAdmin } from "../db/settings";
-import { getGameDeck, getGameLeaderboard, getGameLeaderboardMeta, getEndlessLeaderboard, getPlayerGameStats, getGameRun, saveGameDeck, saveGameRun, clearGameRun, submitGameRun, getRunReceipt } from "../db/scores";
+import { getGameDeck, getGameLeaderboard, getGameLeaderboardMeta, getEndlessLeaderboard, getPlayerGameStats, getGameRun, saveGameDeck, saveGameRun, clearGameRun, submitGameRun, getRunReceipt, claimRunReward } from "../db/scores";
 import { getRaidEvent, getRaidLeaderboard, getRaidParticipant } from "../db/raid";
 import { getDmBlockedUids } from "../db/targets";
 import { getOrCreateMetaProfile, getTalentsState, awardRunRewards, getPlayerAllies, getPlayerAchievements, getPublicPlayerProfile, enrichLeaderboardDifficulty, ensureDailyQuests } from "../db/meta";
@@ -252,7 +252,12 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   const forkPct = Math.max(0, Math.min(0.2, Number(body.fork_tug_pct) || 0));
 
   let metaRewards: Record<string, any> | null = null;
-  if (!invalidStage && !lostReceiptRace && !lostWinClaim && (damageDelta > 0 || rewardWon)) {
+  const shouldPayReward = !invalidStage && !lostReceiptRace && !lostWinClaim && (damageDelta > 0 || rewardWon);
+  const claimKey = `${Math.max(0, Math.round(damage))}:${rewardWon ? 1 : 0}:${body.battle_won ? 1 : 0}:${String(body.enemy_kind || "")}`;
+  const rewardClaimed = shouldPayReward
+    ? (runId ? await claimRunReward(env, user.uid, runId, claimKey) : true)
+    : false;
+  if (shouldPayReward && rewardClaimed) {
     metaRewards = await awardRunRewards(env, {
       user_id: user.uid,
       damage: rewardDamage,
@@ -263,8 +268,8 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
       endless_wave: endlessWave,
       battle_won: won && !rewardWon ? false : Boolean(body.battle_won),
       enemy_kind: String(body.enemy_kind || ""),
-      synergies_triggered: safeInt(body.synergies_triggered, 0, 10000, 0),
-      summons_spawned: safeInt(body.summons_spawned, 0, 10000, 0),
+      synergies_triggered: Boolean(body.battle_won) ? safeInt(body.synergies_triggered, 0, 20, 0) : 0,
+      summons_spawned: Boolean(body.battle_won) ? safeInt(body.summons_spawned, 0, 10, 0) : 0,
       starter_lv1: Boolean(body.starter_lv1),
       fork_tug_pct: forkPct,
       run_id: runId,

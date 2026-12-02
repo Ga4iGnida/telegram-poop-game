@@ -17,6 +17,7 @@ import {
   saveGameDeck,
   saveGameRun,
   submitGameRun,
+  claimRunReward,
   type SubmitGameRunArgs,
 } from "../src/db/scores";
 
@@ -161,6 +162,13 @@ describe("submitGameRun", () => {
     expect(duplicateState.existed).toBe(true);
     expect(duplicateState.created).toBe(false);
     expect(duplicateState.winClaimed).toBe(false);
+  });
+
+  it("claims each reward payload once per run", async () => {
+    const env = createTestEnv();
+    expect(await claimRunReward(env, 7, "run-claim", "100:1:0:boss")).toBe(true);
+    expect(await claimRunReward(env, 7, "run-claim", "100:1:0:boss")).toBe(false);
+    expect(await claimRunReward(env, 7, "run-claim", "200:0:1:creep")).toBe(true);
   });
 });
 

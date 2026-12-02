@@ -73,6 +73,16 @@ async function metaApiPost(url, body = {}) {
 }
 
 function renderProfileScreen() {
+  // Bind tabs before the auth guard so guest taps still switch the visible tab
+  // and show the login hint instead of doing nothing.
+  document.querySelectorAll("#profile-tabs .db-filter-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.ptab === profileTab);
+    b.onclick = () => {
+      sfx("click");
+      profileTab = b.dataset.ptab || "stats";
+      renderProfileScreen();
+    };
+  });
   if (!META || !META.profile) {
     const body = $("profile-tab-body");
     if (body) body.innerHTML = `<div class="muted">Авторизуйся через Telegram, чтобы сохранять профиль и дерево навыков.</div>`;
@@ -140,15 +150,6 @@ function renderProfileScreen() {
       };
     }
   }
-
-  document.querySelectorAll("#profile-tabs .db-filter-btn").forEach((b) => {
-    b.classList.toggle("active", b.dataset.ptab === profileTab);
-    b.onclick = () => {
-      sfx("click");
-      profileTab = b.dataset.ptab || "stats";
-      renderProfileScreen();
-    };
-  });
 
   const body = $("profile-tab-body");
   if (!body) return;

@@ -1,6 +1,7 @@
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
+  RAID_FEED?: DurableObjectNamespace;
 
   BOT_TOKEN: string;
   CF_VERSION_METADATA?: { id?: string; tag?: string; timestamp?: string };

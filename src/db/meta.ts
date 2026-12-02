@@ -578,7 +578,8 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   const runId = String(args.run_id || "").slice(0, 64);
   const runTotal = int(args.run_total);
   const difficulty = int(args.difficulty);
-  const forkTugPct = clamp(Number(args.fork_tug_pct) || 0, 0, 0.2);
+  // A fork choice is client-side only; do not trust its self-reported reward.
+  const forkTugPct = 0;
   const bonusTugriki = Math.max(0, int(args.bonus_tugriki));
 
   const prof = await getOrCreateMetaProfile(env, uid);
