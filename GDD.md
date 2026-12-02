@@ -146,7 +146,7 @@
 - Config/static: guest `/api/game/config` — ETag + `public, max-age=60, s-maxage=60`, 304; auth — `private, no-store`; `Vary: Authorization` + клиентский `cache: no-store` для auth (поймано Playwright: иначе guest-кеш отдавал гостя авторизованному); 60 req/мин на uid/IP; `_headers` даёт `nosniff`/`no-referrer`/`Permissions-Policy`/HSTS, 7-дневный кэш ассетов и report-only CSP.
 - Action-log v1: клиент отправляет компактный per-turn `battle_log` + `battle_damage`; сервер проверяет форму/сумму и пишет `game_battle_logs` (migration `0005`). Несоответствие лога и заявленного урона блокирует выплату.
 - Analytics v1: `POST /api/game/analytics` принимает allowlist событий (`app_open`, `run_start`, `run_end`, `battle_start`, `battle_end`, `tutorial_*`, `shop_open`, `case_open`) и пишет в Workers Logs без D1; CSP-репорты идут в `/api/game/csp-report`.
-- CI: предыдущий `.github/workflows/ci.yml` прошёл `success` на GitHub Actions; новый шаг `db:migrate:check` проверен локально и добавлен в workflow (результат нового run — после push).
+- CI: `.github/workflows/ci.yml` прошёл `success` на GitHub Actions с новым шагом `db:migrate:check` (run `46935814035`): чистая D1 → 5 миграций → `npm run check`.
 - Server: миграции `0003` и `0004` применены remote; `claimRunReward` проверяет повтор payload; `submitGameRun` возвращает `created`/`winClaimed`; отдельный тест проверяет 12 этапов, 2 крипа, 12 глав и пролог/эпилог.
 - Server: `hardmode_act1_cleared`/`hardmode_act2_cleared` записываются для разблокировки актов; тест 128.
 - Server: новый тест гейта — stage 2 на свежем профиле не даёт score/wins/max_stage; stage 1 разрешён; stage 2 открывается после stage 1.
