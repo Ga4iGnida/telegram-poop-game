@@ -27,9 +27,16 @@ function applyHardmodeScore(score: number, tier: number): number {
 function storyDamageBudget(stage: number, tier: number): number {
   const bosses = (baseGameConfig().bosses || []) as Array<Record<string, any>>;
   const idx = Math.max(0, Math.min(bosses.length - 1, (Math.max(1, stage) || 1) - 1));
-  const boss = bosses[idx] || {};
-  const enemyHp = Math.max(1, Number(boss.max_hp) || 0) +
-    (Array.isArray(boss.creeps) ? boss.creeps.reduce((sum: number, c: any) => sum + (Number(c?.max_hp) || 0), 0) : 0);
+  // `damage` is cumulative for the whole run. Act II starts at stage 9, so its
+  // budget covers 9..N; Act I covers 1..N. Per-stage HP would reject a legitimate
+  // 12-stage run that accumulated more damage than the final boss alone.
+  const start = idx >= 8 ? 8 : 0;
+  const enemyHp = bosses.slice(start, idx + 1).reduce((sum: number, boss: Record<string, any>) => {
+    const creeps = Array.isArray(boss.creeps)
+      ? boss.creeps.reduce((total: number, c: any) => total + (Number(c?.max_hp) || 0), 0)
+      : 0;
+    return sum + (Number(boss.max_hp) || 0) + creeps;
+  }, 0);
   const hardmode = 1 + 0.3 * Math.max(0, Math.min(10, tier || 0));
   return Math.max(1000, Math.round(enemyHp * hardmode * 1.5) + 1000);
 }

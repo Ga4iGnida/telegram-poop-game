@@ -3,7 +3,7 @@
 > **Базовая точка аудита:** `32bd29c` (master до правок v4) → статический аудит AntiGravity v4.2 от `02.12.2026` → второй продуктовый аудит v4.6 → P1-полировка v4.8.
 > **Проверка после правок:** `npm run check` — **8 файлов / 131 тестов passed**, `tsc --noEmit` — 0 ошибок, `build:client` — 14 JS / **530.6 KB min**, `style.min.css` — **157.7 KB min**. Playwright 390×844 и 390×700 — меню, бой, fatal error state.
 > **Сборка сейчас:** `build:client` пишет 14 `*.min.js` и `style.min.css`; cache-bust считается из SHA-256 содержимого (сейчас `ad57466dbe`). Исходники остаются для правок.
-> **Production:** worker `116ea874-7625-4a37-9f16-70479938044b`, client `ad57466dbe`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003`–`0005` применены.
+> **Production:** worker `07505d9f-21c8-4dd4-949b-4988263fb5c3`, client `ad57466dbe`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003`–`0005` применены.
 > **Стори-референсы:** `STORY_REFERENCES.md` — локальная сводка по приватным чатам, в git не коммитится.
 
 ---
@@ -146,7 +146,7 @@
 - DoT: `CombatDotFormulas` (`burnTurnsFor`, `poisonTickDamage`, `poisonDecay`) живут в `combat_dots.js`, используются боем и проверяются тестом; локально в браузере `12 → 4`, `5×1.5 → 8`, `5 → 3`.
 - Config/static: guest `/api/game/config` — ETag + `public, max-age=60, s-maxage=60`, 304; auth — `private, no-store`; `Vary: Authorization` + клиентский `cache: no-store` для auth (поймано Playwright: иначе guest-кеш отдавал гостя авторизованному); 60 req/мин на uid/IP; `_headers` даёт `nosniff`/`no-referrer`/`Permissions-Policy`/HSTS, 7-дневный кэш ассетов и report-only CSP.
 - Action-log v1 (enforced): клиент отправляет компактный per-turn `battle_log` + `battle_damage`; сервер проверяет форму, границы `t <= turns` и сумму, пишет `game_battle_logs` (migration `0005`). Пост с уроном/победой без `battle_log` не получает meta-награды — обойти аудит простым удалением поля нельзя.
-- HP-бюджет: story-урон клампится по `max_hp` босса + крипов этапа с запасом ×1.5 и `+1000` (хардмод учитывается), а не по старому потолку 999999; regression-тест stage 1 `5000 → <5000`.
+- HP-бюджет: story-урон клампится по сумме HP врагов акта до текущего этапа (Act II — с 9-го) с запасом ×1.5 и `+1000`, а не по старому потолку 999999; regression-тест stage 1 `5000 → <5000`. Это не ломает честный 12-этапный забег: бюджет кумулятивный.
 - Analytics v1: `POST /api/game/analytics` принимает allowlist событий (`app_open`, `run_start`, `run_end`, `battle_start`, `battle_end`, `tutorial_*`, `shop_open`, `case_open`) и пишет в Workers Logs без D1; CSP-репорты идут в `/api/game/csp-report`.
 - CI: `.github/workflows/ci.yml` прошёл `success` на GitHub Actions с новым шагом `db:migrate:check` (run `46935814035`): чистая D1 → 5 миграций → `npm run check`.
 - Server: миграции `0003` и `0004` применены remote; `claimRunReward` проверяет повтор payload; `submitGameRun` возвращает `created`/`winClaimed`; отдельный тест проверяет 12 этапов, 2 крипа, 12 глав и пролог/эпилог.
