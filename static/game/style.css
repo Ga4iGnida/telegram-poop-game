@@ -6215,7 +6215,8 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
 .live-raider-meta strong, .tut-pointer, .tut-skip-btn, .tut-hub-hero-stamp,
 .tut-hub-detail-section h4, .tut-hub-synergy-name, .tut-hub-synergy-bonus,
 .loadout-unit-meta span, .ult-tag, .ally-ult-tag, .reward-upgrade-tag,
-.card-lvl-pill, .inspect-badge, .bonus-section-title, .ult-btn {
+.card-lvl-pill, .inspect-badge, .bonus-section-title, .ult-btn,
+.story-act-card .story-act-lock, .wp-card-back-preview {
   font-size: var(--t-meta);
 }
 .tut-ico-chip, .dossier-creep-btn, .db-preset-input { font-size: calc(12px * var(--fs)); }
@@ -6407,11 +6408,9 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
 }
 
 /* --- 6. Safe area боя ------------------------------------------------------ */
+/* Отступ снизу держит только .battle-footer: второй такой же на #screen-battle давал двойной паддинг. */
 .battle-footer {
   gap: 6px;
-  padding-bottom: calc(4px + max(0px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)));
-}
-#screen-battle {
   padding-bottom: calc(4px + max(0px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)));
 }
 #btn-hand-sort {
@@ -6622,3 +6621,65 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
   text-overflow: clip;
 }
 .db-loadout-box .loadout-collapse-bar > .btn-small { margin-left: auto; }
+
+/* --- 15. Фатальный сбой загрузки: только «Повторить» ------------------------ */
+/* z-index 1300: выше интро/прелоадера (950) и секретной ульты (1200). */
+.fatal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    max(16px, env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px))
+    14px
+    max(16px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px), var(--tg-content-safe-area-inset-bottom, 0px));
+  background:
+    repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 0, rgba(255, 255, 255, 0.03) 1px, transparent 1px, transparent 3px),
+    radial-gradient(circle at 50% 35%, #241410 0%, #080908 80%);
+}
+
+.fatal-box {
+  width: 100%;
+  max-width: 340px;
+  padding: 18px 16px;
+  text-align: center;
+  background: #171b19;
+  border: 3px solid var(--blood);
+  box-shadow: 6px 6px 0 #000, 0 0 0 2px #2a1410 inset;
+  animation: preview-pop 0.28s steps(3);
+}
+
+.fatal-box h2 {
+  margin: 6px 0 10px;
+  font-family: var(--font-pixel);
+  font-size: calc(13px * var(--fs) * var(--pixel-adjust));
+  line-height: 1.5;
+  color: #ff8c7a;
+  text-shadow: 2px 2px 0 #000;
+}
+
+.fatal-box p {
+  margin: 0 0 10px;
+  font-size: calc(12px * var(--fs));
+  line-height: 1.45;
+  color: var(--text-main);
+}
+
+.fatal-code {
+  min-height: 14px;
+  font-family: var(--font-pixel);
+  font-size: calc(10px * var(--fs));
+  letter-spacing: 0.5px;
+  color: var(--nicotine);
+  opacity: 0.85;
+}
+
+.fatal-retry { margin-top: 14px; }
+
+/* --- 16. Нижний safe area всех экранов ------------------------------------- */
+/* #screen-menu и #screen-battle переопределяют это своими ID-правилами. */
+.screen {
+  padding-bottom: calc(10px + max(0px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)));
+}

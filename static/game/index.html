@@ -2,13 +2,78 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <link rel="icon" href="/game/assets/icons/icon_poop.png" />
   <title>Таня vs Бывшие · 90s Edition</title>
+  <script>
+    // Загрузочный предохранитель: любой сбой старта должен дать «Повторить», а не мёртвый прелоадер.
+    (function () {
+      var shown = false;
+      var pending = null;
+      var BENIGN_NAMES = { AbortError: 1, NotAllowedError: 1, NotSupportedError: 1 };
+      var BENIGN_TEXT = /play\(\)|was aborted|aborted without reason|ResizeObserver loop|Script error\.?$|NotSupportedError|NotAllowedError|AbortError/i;
+
+      function isBenign(err, message) {
+        var name = (err && err.name) || "";
+        var text = String(message || (err && err.message) || err || "");
+        return !!BENIGN_NAMES[name] || BENIGN_TEXT.test(name + " " + text);
+      }
+
+      function paint(code, text) {
+        var box = document.getElementById("fatal-overlay");
+        if (!box) return false;
+        var textEl = document.getElementById("fatal-text");
+        var codeEl = document.getElementById("fatal-code");
+        var btn = document.getElementById("btn-fatal-retry");
+        if (textEl && text) textEl.textContent = text;
+        if (codeEl) codeEl.textContent = code ? "КОД: " + code : "";
+        box.classList.remove("hidden");
+        if (btn && btn.focus) { try { btn.focus(); } catch (_) {} }
+        return true;
+      }
+
+      window.showFatalError = function (code, text) {
+        if (shown) return;
+        shown = true;
+        window.__fatalShown = true;
+        var msg = text || "Игра не смогла загрузиться. Проверь соединение и нажми «Повторить».";
+        if (!paint(code, msg)) pending = [code, msg];
+      };
+
+      window.addEventListener("error", function (event) {
+        if (window.__appReady || shown) return;
+        var target = event && event.target;
+        if (target && target !== window && target.tagName) {
+          // Битая картинка или видео игру не роняют; локальный скрипт — роняет.
+          if (target.tagName !== "SCRIPT") return;
+          if (String(target.src || "").indexOf("/game/") === -1) return;
+          window.showFatalError("E-SCRIPT", "Не удалось загрузить часть игры. Проверь соединение и нажми «Повторить».");
+          return;
+        }
+        if (isBenign(event && event.error, event && event.message)) return;
+        console.error("Boot error:", event && (event.error || event.message));
+        window.showFatalError("E-BOOT", "Игра не смогла запуститься. Нажми «Повторить».");
+      }, true);
+
+      window.addEventListener("unhandledrejection", function (event) {
+        if (window.__appReady || shown) return;
+        var reason = event && event.reason;
+        if (isBenign(reason, reason && reason.message)) return;
+        console.error("Boot rejection:", reason);
+        window.showFatalError("E-BOOT", "Запуск прервался. Нажми «Повторить».");
+      });
+
+      document.addEventListener("DOMContentLoaded", function () {
+        var btn = document.getElementById("btn-fatal-retry");
+        if (btn) btn.onclick = function () { window.location.reload(); };
+        if (pending) { var p = pending; pending = null; paint(p[0], p[1]); }
+      });
+    })();
+  </script>
   <script src="https://telegram.org/js/games.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="/game/fonts/fonts.css?v=20261128_13" />
-  <link rel="stylesheet" href="/game/style.min.css?v=20261202_18" />
+  <link rel="stylesheet" href="/game/style.min.css?v=20261202_22" />
 </head>
 <body>
   <div id="crt-overlay" aria-hidden="true"></div>
@@ -29,6 +94,17 @@
         <span id="loading-status">Подключение к серверу…</span>
         <span id="loading-pct">0%</span>
       </div>
+    </div>
+  </div>
+
+  <!-- Fatal load error: только «Повторить», без закрытия -->
+  <div id="fatal-overlay" class="fatal-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="fatal-title" aria-describedby="fatal-text">
+    <div class="fatal-box">
+      <div class="poster-tag">СБОЙ КАССЕТЫ · VHS·94</div>
+      <h2 id="fatal-title">НЕ УДАЛОСЬ<br/>ЗАГРУЗИТЬ ИГРУ</h2>
+      <p id="fatal-text">Сервер не отдал данные. Проверь связь и нажми «Повторить».</p>
+      <div id="fatal-code" class="fatal-code"></div>
+      <button id="btn-fatal-retry" class="btn-primary fatal-retry" type="button">ПОВТОРИТЬ</button>
     </div>
   </div>
 
@@ -975,19 +1051,19 @@
     </div>
   </div>
 
-  <script src="/game/sfx.min.js?v=20261202_20"></script>
-  <script src="/game/js/state_vfx.min.js?v=20261202_20"></script>
-  <script src="/game/js/story_dossier.min.js?v=20261202_20"></script>
-  <script src="/game/js/deck.min.js?v=20261202_20"></script>
-  <script src="/game/js/raid.min.js?v=20261202_20"></script>
-  <script src="/game/js/combat_dots.min.js?v=20261202_20"></script>
-  <script src="/game/js/combat_ults.min.js?v=20261202_20"></script>
-  <script src="/game/js/battle.min.js?v=20261202_20"></script>
-  <script src="/game/js/live_update.min.js?v=20261202_20"></script>
-  <script src="/game/js/events_hub.min.js?v=20261202_20"></script>
-  <script src="/game/js/profile_tree.min.js?v=20261202_20"></script>
-  <script src="/game/js/shop_cases.min.js?v=20261202_20"></script>
-  <script src="/game/js/tutorial_hub.min.js?v=20261202_20"></script>
-  <script src="/game/js/boot.min.js?v=20261202_20"></script>
+  <script src="/game/sfx.min.js?v=20261202_22"></script>
+  <script src="/game/js/state_vfx.min.js?v=20261202_22"></script>
+  <script src="/game/js/story_dossier.min.js?v=20261202_22"></script>
+  <script src="/game/js/deck.min.js?v=20261202_22"></script>
+  <script src="/game/js/raid.min.js?v=20261202_22"></script>
+  <script src="/game/js/combat_dots.min.js?v=20261202_22"></script>
+  <script src="/game/js/combat_ults.min.js?v=20261202_22"></script>
+  <script src="/game/js/battle.min.js?v=20261202_22"></script>
+  <script src="/game/js/live_update.min.js?v=20261202_22"></script>
+  <script src="/game/js/events_hub.min.js?v=20261202_22"></script>
+  <script src="/game/js/profile_tree.min.js?v=20261202_22"></script>
+  <script src="/game/js/shop_cases.min.js?v=20261202_22"></script>
+  <script src="/game/js/tutorial_hub.min.js?v=20261202_22"></script>
+  <script src="/game/js/boot.min.js?v=20261202_22"></script>
 </body>
 </html>

@@ -1876,6 +1876,35 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
   }
 }
 
+// Config is the one payload the game cannot boot without: any failure is fatal and retryable.
+async function fetchGameConfig() {
+  const resp = await fetchWithTimeout("/api/game/config", { headers: authHeaders(), cache: TOKEN ? "no-store" : "default" }, 8000);
+  if (!resp.ok) {
+    const err = new Error(`Config HTTP ${resp.status}`);
+    err.code = `E-CONFIG-${resp.status}`;
+    throw err;
+  }
+  let data;
+  try {
+    data = await resp.json();
+  } catch (_) {
+    const err = new Error("Config is not valid JSON");
+    err.code = "E-CONFIG-JSON";
+    throw err;
+  }
+  if (!data || data.ok !== true || !data.game) {
+    const err = new Error("Config payload is empty");
+    err.code = "E-CONFIG-EMPTY";
+    throw err;
+  }
+  return data;
+}
+
+function failBoot(code, text) {
+  if (typeof window.showFatalError === "function") window.showFatalError(code, text);
+  else console.error("Boot failed:", code, text);
+}
+
 async function init() {
   applyUiSettings();
   syncSoundButtonIcon();
@@ -1893,8 +1922,12 @@ async function init() {
       try {
         const top = (tg.safeAreaInset && tg.safeAreaInset.top) || 0;
         const cTop = (tg.contentSafeAreaInset && tg.contentSafeAreaInset.top) || 0;
+        const bottom = (tg.safeAreaInset && tg.safeAreaInset.bottom) || 0;
+        const cBottom = (tg.contentSafeAreaInset && tg.contentSafeAreaInset.bottom) || 0;
         document.documentElement.style.setProperty("--tg-safe-area-inset-top", `${top}px`);
         document.documentElement.style.setProperty("--tg-content-safe-area-inset-top", `${cTop}px`);
+        document.documentElement.style.setProperty("--tg-safe-area-inset-bottom", `${bottom}px`);
+        document.documentElement.style.setProperty("--tg-content-safe-area-inset-bottom", `${cBottom}px`);
       } catch (_) {}
     };
     applyGeometry();
@@ -1924,54 +1957,53 @@ async function init() {
     }
   }
 
+  let data;
   try {
-    // Auth config is user-specific; bypass the browser cache even if a guest copy exists.
-    const resp = await fetchWithTimeout("/api/game/config", { headers: authHeaders(), cache: TOKEN ? "no-store" : "default" }, 8000);
-    const data = await resp.json();
-    if (data.ok) {
-      CONFIG = data.game;
-      ensureStoryLoaded().then(() => { if (typeof renderStoryChronicle === "function") renderStoryChronicle(); });
-      META = data.meta || null;
-      PLAYER = data.player;
-      SERVER_SAVED_RUN = data.saved_run || null;
-      if (data.custom_deck) {
-        window.SERVER_CUSTOM_DECK = data.custom_deck;
-        try {
-          localStorage.setItem(getDeckSaveKey(), JSON.stringify(data.custom_deck));
-        } catch (_) {}
-      }
-      if (PLAYER && PLAYER.authorized && PLAYER.user_id) {
-        try {
-          const guestRun = localStorage.getItem("tanya_saved_run_guest");
-          if (guestRun && !SERVER_SAVED_RUN && !localStorage.getItem(getRunSaveKey())) {
-            localStorage.setItem(getRunSaveKey(), guestRun);
-            localStorage.removeItem("tanya_saved_run_guest");
-          }
-          const guestDeck = localStorage.getItem("tanya_custom_deck_guest");
-          if (guestDeck && !data.custom_deck && !localStorage.getItem(getDeckSaveKey())) {
-            localStorage.setItem(getDeckSaveKey(), guestDeck);
-            localStorage.removeItem("tanya_custom_deck_guest");
-            const parsedDeck = normalizeCustomDeck(JSON.parse(guestDeck));
-            window.SERVER_CUSTOM_DECK = parsedDeck;
-            fetch("/api/game/deck", {
-              method: "POST",
-              headers: authHeaders({ "Content-Type": "application/json" }),
-              body: JSON.stringify({ token: TOKEN, deck: parsedDeck }),
-            }).catch(() => {});
-          }
-        } catch (_) {}
-      }
-      LEADERBOARD = data.leaderboard || [];
-      ENDLESS_LEADERBOARD = data.endless_leaderboard || [];
-      TOTAL_PLAYERS = data.total_players || 0;
-      PLAYER_RANK = data.player_rank || null;
-      if (data.raid) RAID_STATE = data.raid;
-      RAID_PARTICIPANT = data.raid_participant || null;
-      RAID_LEADERBOARD = data.raid_leaderboard || [];
-    }
+    data = await fetchGameConfig();
   } catch (e) {
     console.error("Config load error:", e);
+    failBoot((e && e.code) || "E-CONFIG", "Сервер не отдал данные игры. Проверь связь и нажми «Повторить».");
+    return;
   }
+  CONFIG = data.game;
+  ensureStoryLoaded().then(() => { if (typeof renderStoryChronicle === "function") renderStoryChronicle(); });
+  META = data.meta || null;
+  PLAYER = data.player;
+  SERVER_SAVED_RUN = data.saved_run || null;
+  if (data.custom_deck) {
+    window.SERVER_CUSTOM_DECK = data.custom_deck;
+    try {
+      localStorage.setItem(getDeckSaveKey(), JSON.stringify(data.custom_deck));
+    } catch (_) {}
+  }
+  if (PLAYER && PLAYER.authorized && PLAYER.user_id) {
+    try {
+      const guestRun = localStorage.getItem("tanya_saved_run_guest");
+      if (guestRun && !SERVER_SAVED_RUN && !localStorage.getItem(getRunSaveKey())) {
+        localStorage.setItem(getRunSaveKey(), guestRun);
+        localStorage.removeItem("tanya_saved_run_guest");
+      }
+      const guestDeck = localStorage.getItem("tanya_custom_deck_guest");
+      if (guestDeck && !data.custom_deck && !localStorage.getItem(getDeckSaveKey())) {
+        localStorage.setItem(getDeckSaveKey(), guestDeck);
+        localStorage.removeItem("tanya_custom_deck_guest");
+        const parsedDeck = normalizeCustomDeck(JSON.parse(guestDeck));
+        window.SERVER_CUSTOM_DECK = parsedDeck;
+        fetch("/api/game/deck", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ token: TOKEN, deck: parsedDeck }),
+        }).catch(() => {});
+      }
+    } catch (_) {}
+  }
+  LEADERBOARD = data.leaderboard || [];
+  ENDLESS_LEADERBOARD = data.endless_leaderboard || [];
+  TOTAL_PLAYERS = data.total_players || 0;
+  PLAYER_RANK = data.player_rank || null;
+  if (data.raid) RAID_STATE = data.raid;
+  RAID_PARTICIPANT = data.raid_participant || null;
+  RAID_LEADERBOARD = data.raid_leaderboard || [];
 
   setLoadingProgress(30, "Загрузка шрифтов и звука...");
   await waitFontsAndVideo();
@@ -1990,6 +2022,8 @@ async function init() {
 
   const loader = $("loading-screen");
   if (loader) loader.classList.add("hidden");
+  // After this point runtime errors must not raise the blocking boot overlay.
+  window.__appReady = true;
 
   if (!TOKEN || !(PLAYER && PLAYER.authorized)) {
     // Прямая ссылка без токена: молча играем гостем, без блокирующего модала входа.
