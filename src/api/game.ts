@@ -55,6 +55,9 @@ export async function handleGameConfig(req: Request, env: Env, _ctx: ExecutionCo
   const uid = payload ? Number(payload.uid || 0) || 0 : 0;
   const username = payload ? String(payload.un || "") : "";
   const displayName = payload ? String(payload.fn || "Гость") : "Гость";
+  // The config payload is large; keep the anonymous copy cacheable and both paths rate-limited.
+  const rateKey = uid ? `config:u:${uid}` : `config:ip:${req.headers.get("cf-connecting-ip") || "local"}`;
+  if (!allowRate(rateKey, 60, 60_000)) return apiError(429, "rate_limited");
 
   const [stats, lbMeta, savedRunRaw, deckRaw, raid, participant, raidLb, leaderboard, endless, dmBlocked] = await Promise.all([
     uid ? getPlayerGameStats(env, uid) : Promise.resolve(null),
@@ -77,11 +80,13 @@ export async function handleGameConfig(req: Request, env: Env, _ctx: ExecutionCo
   ]);
 
   const gameJson = await getGameConfigJson(env, overrides, eventId);
-  if (!uid) {
-    const etag = `"cfg-${eventId}-${gameJson.length}"`;
-    if (req.headers.get("if-none-match") === etag) {
-      return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": "public, max-age=60" } });
-    }
+  const etag = `"cfg-${eventId}-${gameJson.length}"`;
+  const cacheHeaders = {
+    ETag: etag,
+    "Cache-Control": uid ? "private, no-store" : "public, max-age=60, s-maxage=60",
+  };
+  if (!uid && req.headers.get("if-none-match") === etag) {
+    return new Response(null, { status: 304, headers: cacheHeaders });
   }
   return jsonWithSerializedField(
     {
@@ -110,6 +115,7 @@ export async function handleGameConfig(req: Request, env: Env, _ctx: ExecutionCo
     },
     "game",
     gameJson,
+    { headers: cacheHeaders },
   );
 }
 

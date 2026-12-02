@@ -44,19 +44,36 @@ describe("CombatFormulas (JS client pure formulas)", () => {
     expect(lightning).toEqual({ single: 10, total: 29 });
   });
 
-  it("calculates burn turns and poison tick decay", () => {
-    expect(F.calcBurnTurns(0)).toBe(0);
-    expect(F.calcBurnTurns(4)).toBe(1);
-    expect(F.calcBurnTurns(12, 1)).toBe(4);
-    expect(F.calcBurnTurns(25)).toBe(4);
-
-    expect(F.calcPoisonTick(0)).toEqual({ dmg: 0, nextPoison: 0 });
-    expect(F.calcPoisonTick(5, 2)).toEqual({ dmg: 7, nextPoison: 4 });
-  });
-
   it("tracks synergy progress and resets on threshold", () => {
     expect(F.calcSynergyNext(0)).toEqual({ triggered: false, nextCount: 1 });
     expect(F.calcSynergyNext(1)).toEqual({ triggered: false, nextCount: 2 });
     expect(F.calcSynergyNext(2)).toEqual({ triggered: true, nextCount: 0 });
+  });
+});
+
+function loadCombatDotFormulas() {
+  const src = fs.readFileSync(path.resolve("static/game/js/combat_dots.js"), "utf8");
+  const ctx: Record<string, any> = { window: {} };
+  vm.runInNewContext(src, ctx);
+  return ctx.window.CombatDotFormulas;
+}
+
+describe("CombatDotFormulas (real combat_dots.js)", () => {
+  const F = loadCombatDotFormulas();
+
+  it("calculates burn duration from the same helper used by applyBurn", () => {
+    expect(F.burnTurnsFor(0)).toBe(0);
+    expect(F.burnTurnsFor(4)).toBe(2);
+    expect(F.burnTurnsFor(12)).toBe(4);
+    expect(F.burnTurnsFor(25)).toBe(7);
+  });
+
+  it("calculates poison tick and decay used by dotPoisonTick", () => {
+    expect(F.poisonTickDamage(0)).toBe(0);
+    expect(F.poisonTickDamage(5)).toBe(5);
+    expect(F.poisonTickDamage(5, 1.5)).toBe(8);
+    expect(F.poisonDecay(0)).toBe(0);
+    expect(F.poisonDecay(5)).toBe(3);
+    expect(F.poisonDecay(2)).toBe(0);
   });
 });

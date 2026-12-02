@@ -4,7 +4,17 @@ const DOT_FROST_HEAL_MULT = 0.5; // мороз: лечение цели -50%
 const DOT_FROST_WEAK = 0.25;     // мороз: Слабость, цель наносит -25% урона
 
 // Ожог не стакается: держим большее значение, длительность — от него.
-function burnTurnsFor(val) { return 2 + Math.floor(Math.max(0, Number(val) || 0) / 5); }
+function burnTurnsFor(val) {
+  const amount = Math.max(0, Number(val) || 0);
+  return amount > 0 ? 2 + Math.floor(amount / 5) : 0;
+}
+function poisonTickDamage(poison, mult = 1) {
+  return poison > 0 ? Math.max(1, Math.round(poison * mult)) : 0;
+}
+function poisonDecay(poison) {
+  const next = Math.ceil(Math.max(0, Number(poison) || 0) / 2);
+  return next > 1 ? next : 0;
+}
 function applyBurn(target, val) {
   if (!target || !(Number(val) > 0)) return;
   const bonus = (state && target === state.boss) ? getItemEffect("burn_bonus") : 0;
@@ -50,15 +60,12 @@ function applyBossPoison(stacks) {
 function dotPoisonTick(target = state.boss, { decay = true } = {}) {
   if (!target || !(target.poison > 0)) return 0;
   const mult = target === state.boss ? (1 + T("poison_pct")) : 1;
-  let dmg = Math.max(1, Math.round(target.poison * mult));
+  let dmg = poisonTickDamage(target.poison, mult);
   // хардмод: ДоТы по врагу −25%, округление вверх (мод ступени 8)
   if (target === state.boss && getBossMechVal(target, "hm_dot_shrug")) dmg = Math.max(1, Math.ceil(dmg * 0.75));
   if (target === state.boss) applyBossDamageAndSync(target, dmg, { cardName: "Яд" });
   else target.hp = Math.max(0, target.hp - dmg);
-  if (decay) {
-    const next = Math.ceil(target.poison / 2);
-    target.poison = next > 1 ? next : 0;
-  }
+  if (decay) target.poison = poisonDecay(target.poison);
   return dmg;
 }
 
@@ -116,4 +123,8 @@ function applyLightningToHero(dmg) {
   renderSummons();
   window.GameStateVFX?.onDotFlash?.("lightning", dealt);
   return dealt;
+}
+
+if (typeof window !== "undefined") {
+  window.CombatDotFormulas = { burnTurnsFor, poisonTickDamage, poisonDecay };
 }

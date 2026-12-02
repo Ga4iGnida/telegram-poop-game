@@ -1,0 +1,13 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+/game/assets/*
+  Cache-Control: public, max-age=604800
+
+/game/js/*
+  Cache-Control: public, max-age=604800
+
+/game/style.min.css
+  Cache-Control: public, max-age=604800

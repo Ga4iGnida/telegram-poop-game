@@ -55,6 +55,12 @@ describe("http api", () => {
     expect(data.game.hero.id).toBe("tanya");
     expect(Object.keys(data.game.cards).length).toBeGreaterThan(50);
     expect(data.raid.event_id).toBe("sonya_syphilis");
+    const etag = r.headers.get("etag");
+    expect(etag).toBeTruthy();
+    expect(r.headers.get("cache-control")).toContain("public");
+    const cached = await call(env, "/api/game/config", { headers: { "if-none-match": etag! } });
+    expect(cached.status).toBe(304);
+    expect(cached.headers.get("cache-control")).toContain("public");
   });
 
   it("serves an authorized config with meta and participant", async () => {
@@ -66,6 +72,7 @@ describe("http api", () => {
     expect(data.meta.profile.user_id).toBe(42);
     expect(data.meta.cards.chair_pgvgv).toBeGreaterThanOrEqual(1);
     expect(data.raid_participant.user_id).toBe(42);
+    expect(r.headers.get("cache-control")).toContain("private");
   });
 
   it("serves leaderboards", async () => {

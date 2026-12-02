@@ -16,16 +16,6 @@ const CombatFormulas = {
     return { single, total };
   },
 
-  calcBurnTurns(amount, bonusTurns = 0) {
-    return (amount > 0 ? Math.max(1, Math.min(4, Math.ceil(amount / 4))) : 0) + bonusTurns;
-  },
-
-  calcPoisonTick(poison, bonus = 0) {
-    if (!(poison > 0)) return { dmg: 0, nextPoison: 0 };
-    const dmg = Math.max(1, Math.round(poison + bonus));
-    return { dmg, nextPoison: Math.max(0, poison - 1) };
-  },
-
   calcSynergyNext(currentCount, threshold = 3) {
     const next = (currentCount || 0) + 1;
     if (next >= threshold) return { triggered: true, nextCount: 0 };
