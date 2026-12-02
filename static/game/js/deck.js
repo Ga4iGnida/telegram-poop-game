@@ -1024,7 +1024,7 @@ function applyHardmodeToConfig(tier) {
   });
 }
 
-function startStoryRunAtTier(tier) {
+function startStoryRunAtTier(tier, act = 1) {
   applyHardmodeToConfig(tier);
-  if (typeof startNewRun === "function") startNewRun(false, "story");
+  if (typeof startNewRun === "function") startNewRun(false, "story", act === 2 ? 8 : 0);
 }

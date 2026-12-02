@@ -6451,6 +6451,56 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
 #shop-tugriki-pill { order: 5; flex-shrink: 0; }
 
 /* --- 8. Рейл глав сюжета: горизонт + маска, тапы 44px ---------------------- */
+.story-act-picker {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.story-act-card {
+  text-align: left;
+  background: #17121f;
+  color: var(--paper);
+  border: 2px solid #443963;
+  padding: 8px 10px;
+  cursor: pointer;
+  min-height: 58px;
+}
+
+.story-act-card strong {
+  display: block;
+  font-family: var(--font-pixel);
+  font-size: calc(11px * var(--fs) * var(--pixel-adjust));
+  color: #ffd24d;
+  margin-bottom: 2px;
+}
+
+.story-act-card small {
+  display: block;
+  color: #a9a08f;
+  font-size: calc(10px * var(--fs));
+  line-height: 1.35;
+}
+
+.story-act-card.is-active {
+  border-color: #ffd24d;
+  box-shadow: 0 0 0 1px #ffd24d inset;
+}
+
+.story-act-card:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.7);
+}
+
+.story-act-card .story-act-lock {
+  display: block;
+  margin-top: 3px;
+  color: #ff8c7a;
+  font-size: calc(9px * var(--fs));
+}
+
 .story-rail {
   flex-wrap: nowrap;
   overflow-x: auto;

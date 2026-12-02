@@ -1,5 +1,5 @@
 // Module: raid.js
-function startNewRun(forceTut = false, mode = "story") {
+function startNewRun(forceTut = false, mode = "story", startStage = 0) {
   if (!CONFIG) return;
   if (CONFIG.admin_settings && CONFIG.admin_settings.maintenance && !PLAYER.is_admin && !PLAYER.is_tester) return;
   clearSavedRun();
@@ -88,7 +88,7 @@ function startNewRun(forceTut = false, mode = "story") {
   state.starterLv1 = typeof isStarterLv1Run === "function" ? isStarterLv1Run() : false;
 
   if (mode === "endless") startEndlessRun();
-  else startEncounter(0, 0);
+  else startEncounter(Math.max(0, Math.min(11, Number(startStage) || 0)), 0);
 }
 
 function getRaidBracket(curHp, maxHp) {

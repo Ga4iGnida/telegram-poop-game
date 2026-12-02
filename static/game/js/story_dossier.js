@@ -38,6 +38,7 @@ function renderStoryLinesHtml(lines) {
 }
 
 let storyTab = "main";
+let storyAct = 1;
 let storyRailButtons = [];
 
 // Главы = те же карточки хроники, что рендерит renderStoryChronicle: якорная перемотка + подсветка.
@@ -65,11 +66,14 @@ function renderStoryChapterRail() {
   if (storyTab !== "main" || !CONFIG || !CONFIG.story) return;
   const story = CONFIG.story;
   const entries = [];
-  if (story.prologue && story.prologue.lines) {
+  const actStart = storyAct === 2 ? 8 : 0;
+  const actEnd = storyAct === 2 ? 12 : 8;
+  if (storyAct === 1 && story.prologue && story.prologue.lines) {
     entries.push({ key: "prologue", label: "Пролог", title: story.prologue.title });
   }
   const newbie = !(META && META.profile && META.profile.story_cleared_tanya) && (!PLAYER.stats || (PLAYER.stats.wins_count || 0) === 0);
   (CONFIG.bosses || []).forEach((b, i) => {
+    if (i < actStart || i >= actEnd) return;
     if (newbie && i > 0) return;
     const ch = story.chapters && story.chapters[b.id];
     if (ch) entries.push({ key: `ch:${i}`, label: `Глава ${i + 1}`, title: ch.title });
@@ -88,6 +92,57 @@ function renderStoryChapterRail() {
   });
 }
 
+function storyActUnlocked(act) {
+  if (act === 1) return true;
+  const st = (META && META.profile && META.profile.stats) || {};
+  const tier = Number(hardmodePick || 0);
+  if (tier > 0) {
+    // Hard Act II requires a hard Act I clear. Existing players who already
+    // cleared a hard tier keep access via the best-tier fallback.
+    return Boolean(st.hardmode_act1_cleared) || hardmodeBestTier() >= 1;
+  }
+  return Boolean(META && META.profile && META.profile.story_cleared_tanya) || Boolean(st.act2_cleared);
+}
+
+function renderStoryActPicker() {
+  const box = $("story-act-picker");
+  if (!box) return;
+  if (storyTab !== "main") {
+    box.classList.add("hidden");
+    return;
+  }
+  const tier = Number(hardmodePick || 0);
+  const hard = tier > 0;
+  const act1Open = true;
+  const act2Open = storyActUnlocked(2);
+  if (!act2Open && storyAct === 2) storyAct = 1;
+  const tierLabel = hard ? hardmodeTierLabel(tier) : "Обычный";
+  box.classList.remove("hidden");
+  box.innerHTML = `
+    <button class="story-act-card ${storyAct === 1 ? "is-active" : ""}" data-story-act="1" type="button">
+      <strong>АКТ I</strong>
+      <small>Бывшие Тани · этапы 1–8</small>
+      <small>${hard ? `Сложность: ${escHtml(tierLabel)}` : "Обычный режим"}</small>
+    </button>
+    <button class="story-act-card ${storyAct === 2 ? "is-active" : ""}" data-story-act="2" type="button" ${act2Open ? "" : "disabled aria-disabled=\"true\""}>
+      <strong>АКТ II</strong>
+      <small>Бывшие подруг · этапы 9–12</small>
+      <small>${act2Open ? (hard ? `Сложность: ${escHtml(tierLabel)}` : "Обычный режим") : "Сначала пройди Акт I"}</small>
+      ${act2Open ? "" : `<span class="story-act-lock">ЗАКРЫТО</span>`}
+    </button>
+  `;
+  box.querySelectorAll("[data-story-act]").forEach((btn) => {
+    btn.onclick = () => {
+      if (btn.disabled) return;
+      const next = Number(btn.dataset.storyAct) === 2 ? 2 : 1;
+      if (!storyActUnlocked(next)) return;
+      if (typeof sfx === "function") sfx("click");
+      storyAct = next;
+      renderStoryChronicle();
+    };
+  });
+}
+
 function renderStoryChronicle() {
   if (!CONFIG) return;
   if (!CONFIG.story) {
@@ -99,12 +154,15 @@ function renderStoryChronicle() {
   const list = $("story-chronicle-list");
   if (!list) return;
   renderHardmodePicker();
+  renderStoryActPicker();
   document.querySelectorAll("#story-tabs .db-filter-btn").forEach((tb) => {
     tb.classList.toggle("active", tb.dataset.storyTab === storyTab);
   });
   list.innerHTML = "";
   const story = CONFIG.story;
   const newbie = !(META && META.profile && META.profile.story_cleared_tanya) && (!PLAYER.stats || (PLAYER.stats.wins_count || 0) === 0);
+  const actStart = storyAct === 2 ? 8 : 0;
+  const actEnd = storyAct === 2 ? 12 : 8;
 
   const addSimpleCard = (sec, jumpKey = null) => {
     if (!sec) return;
@@ -141,9 +199,13 @@ function renderStoryChronicle() {
     return;
   }
 
-  addSimpleCard(story.prologue, "prologue");
+  if (storyAct === 1) addSimpleCard(story.prologue, "prologue");
+  if (storyAct === 2 && story.interludes && story.interludes.act2) {
+    addSimpleCard(story.interludes.act2);
+  }
 
   CONFIG.bosses.forEach((b, i) => {
+    if (i < actStart || i >= actEnd) return;
     if (newbie && i > 0) return;
     const ch = story.chapters && story.chapters[b.id];
     const creepsHtml = (b.creeps || []).map((c, idx) => {
@@ -172,17 +234,14 @@ function renderStoryChronicle() {
       ${bossHtml}
     `;
     list.appendChild(card);
-    if (b.id === "nikita" && story.interludes && story.interludes.act2) {
-      addSimpleCard(story.interludes.act2);
-    }
   });
 
-  if (!newbie) addSimpleCard(story.epilogue);
-  if (newbie) {
+  if (storyAct === 2) addSimpleCard(story.epilogue);
+  if (newbie && storyAct === 1) {
     const hint = document.createElement("div");
     hint.className = "muted";
     hint.style.marginTop = "8px";
-    hint.textContent = "Остальные главы откроются после закрытия Акта I (этап 8).";
+    hint.textContent = "Акт II откроется после закрытия Акта I (этап 8).";
     list.appendChild(hint);
   }
   renderStoryChapterRail();
@@ -229,7 +288,7 @@ function renderHardmodePicker() {
       <div class="hm-tier-row" style="display:flex;flex-wrap:wrap;">${visibleTiers.map((t) => chip(t.tier)).join("")}</div>
       ${newbie && (hm.tiers || []).length > 1 ? `<div class="muted" style="margin:6px 0;">Остальные ступени AP откроются после первой победы.</div>` : ""}
       <div class="muted" style="margin:6px 0;">Моды ступени: ${mods.length ? escHtml(mods.map((m) => m.label).join(" · ")) : "нет (базовая сложность)"}</div>
-      <button id="btn-hardmode-start" class="btn-primary" type="button">В БОЙ · ${escHtml(hardmodeTierLabel(pick))}</button>
+      <button id="btn-hardmode-start" class="btn-primary" type="button">В БОЙ · ${escHtml(hardmodeTierLabel(pick))} · ${storyAct === 2 ? "АКТ II" : "АКТ I"}</button>
     </div>
   `;
   visibleTiers.forEach((t) => {
@@ -246,9 +305,10 @@ function renderHardmodePicker() {
   if (startBtn) {
     startBtn.onclick = () => {
       window.GameSFX.click();
-      startStoryRunAtTier(pick);
+      startStoryRunAtTier(pick, storyAct);
     };
   }
+  if (typeof renderStoryActPicker === "function") renderStoryActPicker();
 }
 
 function renderStoryLine() {

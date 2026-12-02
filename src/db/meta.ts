@@ -642,6 +642,8 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
 
   // Act I (stages 1-8) opens Act II; boss kill of stage 8 counts too.
   const act1Clear = mode === "story" && stage >= 8 && (won || (battleWon && enemyKind === "boss"));
+  if (act1Clear && difficulty > 0) stats.hardmode_act1_cleared = 1;
+  if (mode === "story" && won && stage >= 12 && difficulty > 0) stats.hardmode_act2_cleared = 1;
   const clearedTanya = prof.story_cleared_tanya || act1Clear;
   let apBonus = prof.ascendancy_points_bonus;
   if (clearedTanya && apBonus < 2) apBonus = 2;

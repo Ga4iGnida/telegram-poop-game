@@ -280,6 +280,31 @@ describe("award run rewards", () => {
     expect((await getOrCreateMetaProfile(env, 513)).stats.total_damage).toBe(0);
   });
 
+  it("tracks hardmode Act I/II clears for act unlocking", async () => {
+    const env = createTestEnv();
+    await awardRunRewards(env, {
+      user_id: 520,
+      damage: 500,
+      mode: "story",
+      won: true,
+      stage: 8,
+      difficulty: 1,
+    });
+    const afterAct1 = await getOrCreateMetaProfile(env, 520);
+    expect(afterAct1.stats.hardmode_act1_cleared).toBe(1);
+
+    await awardRunRewards(env, {
+      user_id: 520,
+      damage: 500,
+      mode: "story",
+      won: true,
+      stage: 12,
+      difficulty: 1,
+    });
+    const afterAct2 = await getOrCreateMetaProfile(env, 520);
+    expect(afterAct2.stats.hardmode_act2_cleared).toBe(1);
+  });
+
   it("pays hardmode AP idempotently", async () => {
     const env = createTestEnv();
     const rew = await awardRunRewards(env, {
