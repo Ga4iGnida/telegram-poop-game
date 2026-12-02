@@ -273,7 +273,7 @@ function renderHardmodePicker() {
     const canPick = t <= unlocked;
     const color = isPick ? "#d8b870" : t <= best ? "#7ce38b" : canPick ? "#c49bff" : "#555";
     return `<button id="hm-tier-${t}" class="btn-small hm-tier-chip" type="button" ${canPick ? "" : "disabled"} style="margin:2px;border:1px solid ${color};color:${color};${canPick ? "" : "opacity:.45;cursor:default;"}">
-      ${escHtml(hardmodeTierLabel(t))}<br /><span style="font-size:9px;opacity:.8;">${isPick ? "ВЫБРАНО" : state}</span>
+      ${escHtml(hardmodeTierLabel(t))}<br /><span style="font-size:10px;opacity:.8;">${isPick ? "ВЫБРАНО" : state}</span>
     </button>`;
   };
   const mods = (hm.modifiers || []).filter((m) => Number(m.tier) <= pick);

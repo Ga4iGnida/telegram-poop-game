@@ -4523,12 +4523,16 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
   left: 0;
   z-index: 6;
   font-family: var(--font-pixel);
-  font-size: calc(7px * var(--fs) * var(--pixel-adjust));
+  font-size: calc(9px * var(--fs) * var(--pixel-adjust));
   line-height: 1.4;
   color: #161411;
   background: #ffd24d;
   border: 1px solid #161411;
   padding: 1px 4px;
+  max-width: calc(100% - 4px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   transform: rotate(-3deg);
   transform-origin: top left;
   pointer-events: none;
