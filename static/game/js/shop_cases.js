@@ -300,7 +300,7 @@ function renderHeroesShopTab(body, mc) {
   const roster = mc.hero_roster || [];
   const unlocked = new Set(META.profile.unlocked_heroes || ["tanya"]);
   const activeHero = META.profile.active_hero || "tanya";
-  let html = `<div class="muted" style="margin-bottom:6px;">В сюжете играет Таня — история написана от её лица. Остальные герои доступны в Бесконечном режиме (и как напарники).</div><div class="heroes-shop-grid">`;
+  let html = `<div class="muted" style="margin-bottom:6px;">Выбранный герой играет и в сюжете, и в Бесконечности. История рассказана от лица Тани; остальные герои также доступны как напарники.</div><div class="heroes-shop-grid">`;
   roster.forEach((h) => {
     const isUnl = unlocked.has(h.id);
     const isAct = h.id === activeHero;

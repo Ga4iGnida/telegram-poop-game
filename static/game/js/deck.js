@@ -27,9 +27,8 @@ function getCardView(cardId, explicitLvl = null) {
 }
 
 function getActiveHeroId(mode = "story") {
-  let hid = (META && META.profile && META.profile.active_hero) || "tanya";
-  // Сюжет всегда ведёт Таня: история написана от её лица (Акт I — её бывшие, Акт II — дворовая разборка).
-  if (mode === "story") hid = "tanya";
+  const hid = (META && META.profile && META.profile.active_hero) || "tanya";
+  // Выбранный герой используется во всех режимах; сюжетный текст по-прежнему от лица Тани.
   return (CONFIG && CONFIG.heroes && CONFIG.heroes[hid]) ? hid : "tanya";
 }
 
@@ -541,7 +540,7 @@ function renderDeckLoadoutBox() {
         ${deckLoadoutOpen ? "Свернуть ▲" : "Сменить ГГ / Напарников ▼"}
       </button>
     </div>
-    <div class="muted loadout-uniques">Ульта ГГ — <b>${escHtml(heroUlt.name || "—")}</b>: ${escHtml(heroUlt.desc || "")} · Готова при 100% Ярости. В сюжете играет Таня — история написана от её лица; в Бесконечности можно выбрать любого героя.</div>
+    <div class="muted loadout-uniques">Ульта ГГ — <b>${escHtml(heroUlt.name || "—")}</b>: ${escHtml(heroUlt.desc || "")} · Готова при 100% Ярости. Выбранный герой играет и в сюжете, и в Бесконечности; история рассказана от лица Тани.</div>
   `;
   if (deckLoadoutOpen) {
     html += `<div class="loadout-row"><span class="loadout-lbl">Главный герой:</span><div class="loadout-hero-grid">`;
