@@ -1,4 +1,5 @@
 ﻿import type { Env } from "../env";
+import { ANALYTICS_EVENTS, analyticsDay, getAnalyticsReport, getTodayAnalytics, recordAnalyticsEvent } from "../db/analytics";
 import { all, jparse } from "../db/client";
 import { getGameOverrides, isAdmin } from "../db/settings";
 import { getGameDeck, getGameLeaderboard, getGameLeaderboardMeta, getEndlessLeaderboard, getPlayerGameStats, getGameRun, saveGameDeck, saveGameRun, clearGameRun, submitGameRun, getRunReceipt, claimRunReward, saveBattleLog } from "../db/scores";
@@ -163,14 +164,22 @@ export async function handleLeaderboard(req: Request, env: Env): Promise<Respons
   });
 }
 
+interface CombatLogCounters {
+  s: number;
+  u: number;
+  k: number;
+}
+
 function sanitizeCombatLog(
   raw: unknown,
   turns: number,
   battleDamage: number,
-): Array<Record<string, number>> | null {
+): { log: Array<Record<string, number>>; counters: CombatLogCounters | null } | null {
   if (!Array.isArray(raw) || raw.length === 0) return null;
   if (raw.length > Math.min(320, Math.max(1, turns) + 1)) return null;
   const out: Array<Record<string, number>> = [];
+  const total = { s: 0, u: 0, k: 0 };
+  let hasCounters = false;
   let sum = 0;
   for (const item of raw) {
     if (!item || typeof item !== "object" || Array.isArray(item)) return null;
@@ -182,9 +191,22 @@ function sanitizeCombatLog(
     if (![t, d, hp, e].every((n) => Number.isFinite(n) && Number.isInteger(n))) return null;
     if (t < 1 || t > Math.min(9999, Math.max(1, turns)) || d < 0 || d > 50000 || hp < 0 || hp > 99999 || e < 0 || e > 99) return null;
     sum += d;
-    out.push({ t, d, hp, e });
+    const clean: Record<string, number> = { t, d, hp, e };
+    // Optional per-turn counters: synergy triggers (s), summons (u), kent kills (k).
+    for (const [key, max] of [["s", 20], ["u", 20], ["k", 5]] as const) {
+      if (row[key] === undefined || row[key] === null) continue;
+      const n = Number(row[key]);
+      if (!Number.isInteger(n) || n < 0 || n > max) return null;
+      clean[key] = n;
+      total[key] += n;
+      hasCounters = true;
+    }
+    out.push(clean);
   }
-  return sum === battleDamage ? out : null;
+  if (sum !== battleDamage) return null;
+  // Summons are cards, so a turn can legitimately spawn more than one.
+  if (total.s > turns * 2 || total.u > turns * 2 || total.k > turns) return null;
+  return { log: out, counters: hasCounters ? total : null };
 }
 
 export async function handleScore(req: Request, env: Env): Promise<Response> {
@@ -215,11 +237,13 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   const runId = String(body.run_id || "").trim().slice(0, 64);
   if (!runId) return apiError(400, "bad_run_id");
   const battleDamage = safeInt(body.battle_damage, 0, 999999, 0);
-  const combatLog = body.battle_log === undefined ? null : sanitizeCombatLog(body.battle_log, turns, battleDamage);
+  const combatLogResult = body.battle_log === undefined ? null : sanitizeCombatLog(body.battle_log, turns, battleDamage);
+  const combatLog = combatLogResult ? combatLogResult.log : null;
+  const logCounters = combatLogResult ? combatLogResult.counters : null;
   // Do not let a reward-bearing post bypass the audit by simply omitting battle_log.
   // Old clients get no meta rewards until they reload the current cache-busted bundle.
   const missingCombatLog = body.battle_log === undefined && (damage > 0 || Boolean(body.battle_won) || won);
-  const invalidCombatLog = missingCombatLog || (body.battle_log !== undefined && (!combatLog || battleDamage > damage));
+  const invalidCombatLog = missingCombatLog || (body.battle_log !== undefined && (!combatLogResult || battleDamage > damage));
 
   // Receipts are the anti-replay source of truth: they track every run, not just the last one.
   const prevProfile = await getOrCreateMetaProfile(env, user.uid);
@@ -330,6 +354,13 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   const forkPct = Math.max(0, Math.min(0.2, Number(body.fork_tug_pct) || 0));
   // Combat metrics are client-reported. Zero-damage battle posts cannot progress achievements/quests.
   const battleMetrics = battleWon && rewardDamage > 0 && !invalidStage && !impossibleSpeed;
+  // New logs carry per-turn counters; old logs fall back to the capped body values.
+  const logSynergies = logCounters ? logCounters.s : null;
+  const logSummons = logCounters ? logCounters.u : null;
+  const bodySynergies = Math.min(turns * 2, safeInt(body.synergies_triggered, 0, 20, 0));
+  const bodySummons = Math.min(turns, safeInt(body.summons_spawned, 0, 10, 0));
+  const synergiesTriggered = battleMetrics ? (logSynergies ?? bodySynergies) : 0;
+  const summonsSpawned = battleMetrics ? (logSummons ?? bodySummons) : 0;
 
   let metaRewards: Record<string, any> | null = null;
   const shouldPayReward = !invalidStage && !invalidCombatLog && !lostReceiptRace && !lostWinClaim
@@ -349,8 +380,10 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
       endless_wave: endlessWave,
       battle_won: battleWon,
       enemy_kind: String(body.enemy_kind || ""),
-      synergies_triggered: battleMetrics ? Math.min(turns * 2, safeInt(body.synergies_triggered, 0, 20, 0)) : 0,
-      summons_spawned: battleMetrics ? Math.min(turns, safeInt(body.summons_spawned, 0, 10, 0)) : 0,
+      synergies_triggered: synergiesTriggered,
+      summons_spawned: summonsSpawned,
+      // Achievement progress only trusts counters that came from the battle log.
+      combat_metrics_from_log: Boolean(logCounters),
       starter_lv1: Boolean(body.starter_lv1),
       fork_tug_pct: forkPct,
       run_id: runId,
@@ -460,6 +493,26 @@ export async function handleAuthTelegram(req: Request, env: Env): Promise<Respon
   return json({ ok: true, token });
 }
 
+/** Handles Telegram Login Widget authentication: accepts raw widget payload and returns a game token. */
+export async function handleAuthLoginWidget(req: Request, env: Env): Promise<Response> {
+  const parsed = await readJson<Record<string, any>>(req, 65536);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  // Rate-limit per IP: widget logins are unauthenticated until verified.
+  const ip = req.headers.get("cf-connecting-ip") || "unknown";
+  if (!allowRate(`auth:w:${ip}`, 10, 60_000)) return apiError(429, "rate_limited");
+  // Widget sends either `user` (JSON object) or `initData` (query-string).
+  let tgUser = null;
+  if (body.initData) tgUser = await verifyWebAppInitData(String(body.initData), env.BOT_TOKEN);
+  else if (body.user) tgUser = await verifyLoginWidget(body.user, env.BOT_TOKEN);
+  if (!tgUser || !tgUser.id) return apiError(403, "unauthorized");
+  const uid = Number(tgUser.id);
+  const un = String(tgUser.username || "");
+  const fn = String(tgUser.first_name || un || `Игрок #${uid}`);
+  const token = await signGameToken({ uid, un, fn }, env.BOT_TOKEN);
+  return json({ ok: true, token });
+}
+
 export async function handlePublicProfile(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   if (!(await verifyGameToken(extractToken(req, url), env.BOT_TOKEN))) return apiError(403, "unauthorized");
@@ -530,25 +583,48 @@ export async function handleCspReport(req: Request, env: Env): Promise<Response>
   return new Response(null, { status: 204 });
 }
 
-const ANALYTICS_EVENTS = new Set([
-  "app_open", "run_start", "run_end", "battle_start", "battle_end",
-  "tutorial_start", "tutorial_finish", "shop_open", "case_open",
-]);
+const ANALYTICS_PROPS_MAX_BYTES = 2048;
 
 export async function handleAnalytics(req: Request, env: Env): Promise<Response> {
-  const ip = req.headers.get("cf-connecting-ip") || "local";
-  if (!allowRate(`analytics:${ip}`, 60, 60_000)) return new Response(null, { status: 204 });
-  const parsed = await readJson<Record<string, unknown>>(req, 2048);
-  if (parsed.ok) {
-    const event = String(parsed.data.event || "");
-    if (ANALYTICS_EVENTS.has(event)) {
-      const props = parsed.data.props && typeof parsed.data.props === "object"
-        ? JSON.stringify(parsed.data.props).slice(0, 500)
-        : "";
-      console.log("analytics", event, props);
-    }
+  // uid comes from the signed game token only: never trust a body uid.
+  const user = await gameUser(env, extractToken(req, new URL(req.url)));
+  const rateKey = user ? `analytics:u:${user.uid}` : `analytics:ip:${req.headers.get("cf-connecting-ip") || "local"}`;
+  if (!allowRate(rateKey, 60, 60_000)) return new Response(null, { status: 204 });
+  const parsed = await readJson<Record<string, unknown>>(req, 4096);
+  if (!parsed.ok) return new Response(null, { status: 204 });
+  const event = String(parsed.data.event || "");
+  if (!ANALYTICS_EVENTS.has(event)) return new Response(null, { status: 204 });
+  let propsJson = "";
+  const props = parsed.data.props;
+  if (props !== undefined && props !== null) {
+    if (typeof props !== "object" || Array.isArray(props)) return new Response(null, { status: 204 });
+    propsJson = JSON.stringify(props);
+    if (new TextEncoder().encode(propsJson).length > ANALYTICS_PROPS_MAX_BYTES) return apiError(413, "props_too_large");
   }
+  await recordAnalyticsEvent(env, event, user ? user.uid : null, propsJson);
   return new Response(null, { status: 204 });
+}
+
+export async function handleAnalyticsToday(req: Request, env: Env): Promise<Response> {
+  const user = await gameUser(env, extractToken(req, new URL(req.url)));
+  if (!user) return apiError(403, "unauthorized");
+  if (!allowRate(`analytics:today:${user.uid}`, 30, 60_000)) return apiError(429, "rate_limited");
+  return json({
+    ok: true,
+    day: analyticsDay(),
+    timezone: "UTC+7",
+    events: await getTodayAnalytics(env, user.uid),
+  });
+}
+
+export async function handleAdminAnalytics(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url);
+  const user = await gameUser(env, extractToken(req, url));
+  if (!user) return apiError(403, "unauthorized");
+  // Owner check is ID-based (ADMIN_ID / saved admin_data), same as the rest of the game.
+  if (!(await isAdmin(env, user.uid))) return apiError(403, "forbidden");
+  if (!allowRate(`analytics:admin:${user.uid}`, 30, 60_000)) return apiError(429, "rate_limited");
+  return json({ ok: true, ...(await getAnalyticsReport(env, url.searchParams.get("days"))) });
 }
 
 export async function handleGameApi(req: Request, env: Env, ctx: ExecutionContext): Promise<Response | null> {
@@ -557,12 +633,15 @@ export async function handleGameApi(req: Request, env: Env, ctx: ExecutionContex
   const m = req.method;
   if (m === "POST" && p === "/api/game/csp-report") return handleCspReport(req, env);
   if (m === "POST" && p === "/api/game/analytics") return handleAnalytics(req, env);
+  if (m === "GET" && p === "/api/game/analytics/today") return handleAnalyticsToday(req, env);
+  if (m === "GET" && p === "/api/game/admin/analytics") return handleAdminAnalytics(req, env);
   if (m === "GET" && p === "/api/game/config") return handleGameConfig(req, env, ctx);
   if (m === "GET" && p === "/api/game/leaderboard") return handleLeaderboard(req, env);
   if (m === "POST" && p === "/api/game/score") return handleScore(req, env);
   if (m === "POST" && p === "/api/game/save") return handleSave(req, env);
   if (m === "POST" && p === "/api/game/deck") return handleDeck(req, env);
   if (m === "POST" && p === "/api/game/auth/telegram") return handleAuthTelegram(req, env);
+  if (m === "POST" && p === "/api/game/auth/login-widget") return handleAuthLoginWidget(req, env);
   if (m === "GET" && p.startsWith("/api/game/profile/")) return handlePublicProfile(req, env);
   if (m === "GET" && p.startsWith("/api/game/avatar/")) return handleAvatar(req, env);
   return null;

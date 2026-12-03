@@ -234,6 +234,12 @@ function applySavedRunState(saved) {
   state.costMods = state.costMods || {};
   state._itemRerollUsed = !!saved.itemRerollUsed;
   state.synergiesTriggered = state.synergiesTriggered || 0;
+  // A resumed battle starts a fresh log: skip counters already earned before the reload.
+  state.battleLogCounters = {
+    s: state.synergiesTriggered,
+    u: Math.max(0, Math.round(Number(state.summonsSpawned) || 0)),
+    k: Math.max(0, Math.round(Number(state.raid && state.raid.kentsKilled) || 0)),
+  };
   if (!Number.isFinite(Number(state.actScore))) {
     state.actScore = (Number(state.stageIndex) || 0) < 8 ? Number(state.score) || 0 : 0;
   }

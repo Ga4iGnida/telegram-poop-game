@@ -586,6 +586,9 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   const enemyKind = String(args.enemy_kind || "");
   const synergiesTriggered = int(args.synergies_triggered);
   const summonsSpawned = int(args.summons_spawned);
+  // Daily quests may still use legacy capped body values, but achievement progress
+  // only grows from counters verified against the battle log.
+  const combatMetricsFromLog = Boolean(args.combat_metrics_from_log);
   const starterLv1 = Boolean(args.starter_lv1 || args.is_starter_lv1);
   const winMetric = String(args.win_metric || "");
   const runId = String(args.run_id || "").slice(0, 64);
@@ -746,8 +749,8 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
     hardmode_best_tier: Math.max(0, int(stats.hardmode_best_tier)),
     hardmode_ap: Math.max(0, int(stats.hardmode_ap)),
   };
-  if (synergiesTriggered) inc.synergies_triggered = synergiesTriggered;
-  if (summonsSpawned) inc.summons_spawned = summonsSpawned;
+  if (synergiesTriggered && combatMetricsFromLog) inc.synergies_triggered = synergiesTriggered;
+  if (summonsSpawned && combatMetricsFromLog) inc.summons_spawned = summonsSpawned;
   if (mode === "story" && won && stage >= 12) {
     inc.story_wins = 1;
     if (starterLv1) inc.starter_lv1_story_win = 1;

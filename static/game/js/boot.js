@@ -75,6 +75,11 @@ $("btn-dossier").onclick = () => { window.GameSFX.click(); showScreen("dossier")
 if ($("btn-profile")) $("btn-profile").onclick = () => { sfx("click"); renderProfileScreen(); showScreen("profile"); };
 if ($("btn-shop")) $("btn-shop").onclick = () => { sfx("click"); renderShopScreen(); showScreen("shop"); };
 if ($("btn-achievements")) $("btn-achievements").onclick = () => { sfx("click"); renderAchievementsScreen(); showScreen("achievements"); };
+if ($("btn-daily-tape")) $("btn-daily-tape").onclick = () => { sfx("click"); openDailyTape(); };
+if ($("btn-close-daily-tape")) $("btn-close-daily-tape").onclick = () => { sfx("click"); $("modal-daily-tape").classList.add("hidden"); };
+if ($("modal-daily-tape")) $("modal-daily-tape").onclick = (event) => {
+  if (event.target === $("modal-daily-tape")) $("modal-daily-tape").classList.add("hidden");
+};
 
 $("btn-story-next").onclick = () => {
   sfx("storyNext");
@@ -244,6 +249,7 @@ $("btn-end-to-top").onclick = () => {
   showScreen("leaderboard");
 };
 $("btn-share-score").onclick = () => {
+  trackEvent("result_share", { mode: (state && state.mode) || "story" });
   const heroObj = (CONFIG && CONFIG.heroes && state && CONFIG.heroes[state.heroId || "tanya"]) || (CONFIG && CONFIG.hero) || { name: "Таня" };
   const hmTier = (window.HARDMODE_TIER || 0);
   const hmTxt = hmTier > 0 ? ` · Хардмод +${hmTier}` : "";
@@ -277,4 +283,37 @@ window.addEventListener("resize", () => {
   syncSettingsUI();
   if (tutActive) positionTutorialUI();
 });
+
+// Telegram Login Widget callback (called after redirect from Telegram).
+// The widget sends back a user object that already contains a signed `hash`.
+// We forward it verbatim to the server — no client-side HMAC recomputation.
+window.onTelegramLoginWidgetAuth = async function(user) {
+  window.GameSFX.click();
+  if (!user || !user.id) {
+    showToast("Не удалось авторизоваться через Telegram. Попробуй ещё раз.");
+    document.getElementById("modal-auth-guest").classList.add("hidden");
+    return;
+  }
+  // Send the original widget payload (already containing Telegram-signed hash).
+  document.getElementById("modal-auth-guest").classList.add("hidden");
+  try {
+    const r = await fetch("/api/game/auth/login-widget", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ user }),
+    });
+    const d = await r.json();
+    if (d.ok && d.token) {
+      sessionStorage.setItem("tanya_game_token_v1", d.token);
+      location.reload();
+      return;
+    }
+    throw new Error(d.error || "Server error");
+  } catch (err) {
+    // Modal was already closed above; re-open only on failure so user can retry.
+    document.getElementById("modal-auth-guest").classList.remove("hidden");
+    showToast("Ошибка авторизации: " + (err.message || err));
+  }
+};
+
 window.addEventListener("DOMContentLoaded", init);

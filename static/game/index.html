@@ -72,8 +72,8 @@
   </script>
   <script src="https://telegram.org/js/games.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="/game/fonts/fonts.css?v=164d5c8409" />
-  <link rel="stylesheet" href="/game/style.min.css?v=164d5c8409" />
+  <link rel="stylesheet" href="/game/fonts/fonts.css?v=11e4d9233c" />
+  <link rel="stylesheet" href="/game/style.min.css?v=11e4d9233c" />
 </head>
 <body>
   <div id="crt-overlay" aria-hidden="true"></div>
@@ -270,6 +270,9 @@
           <div class="menu-row-2">
             <button id="btn-achievements" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span id="btn-ach-label">ДОСТИЖЕНИЯ</span></button>
             <button id="btn-menu-settings" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_settings.png" class="px-ico-md" alt="" /></span><span>НАСТРОЙКИ</span></button>
+          </div>
+          <div class="menu-row-2">
+            <button id="btn-daily-tape" class="btn-secondary" style="grid-column:1/-1;"><span class="btn-ico"><img src="/game/assets/icons/icon_music.png" class="px-ico-md" alt="" /></span><span>ДНЕВНАЯ КАССЕТА</span></button>
           </div>
           <a id="btn-boosty" class="btn-secondary btn-support" href="https://boosty.to/ga4ignida" target="_blank" rel="noopener noreferrer">Подогнать на чай</a>
         </div>
@@ -915,7 +918,8 @@
           <button id="btn-guest-link-close" class="guest-link-close" type="button" aria-label="Скрыть">×</button>
         </div>
         <div class="end-actions">
-          <button id="btn-share-score" class="btn-primary"><span class="btn-ico"><img src="/game/assets/icons/icon_next.png" class="px-ico-md" alt="" /></span><span>ПОДЕЛИТЬСЯ В ЧАТ</span></button>
+          <button id="btn-share-result" class="btn-primary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span>ПОДЕЛИТЬСЯ РЕЗУЛЬТАТОМ</span></button>
+          <button id="btn-share-score" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_next.png" class="px-ico-md" alt="" /></span><span>ПОДЕЛИТЬСЯ В ЧАТ</span></button>
           <button id="btn-play-again" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_sword.png" class="px-ico-md" alt="" /></span><span>СЫГРАТЬ ЕЩЁ РАЗ</span></button>
           <button id="btn-end-menu" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_next.png" class="px-ico-md" alt="" /></span><span>В МЕНЮ</span></button>
           <button id="btn-end-to-top" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span>ТАБЛИЦА РЕЙТИНГА</span></button>
@@ -995,9 +999,12 @@
     <div class="modal-box" style="max-width:360px;">
       <div class="poster-tag">ВХОД В ИГРУ</div>
       <h3>ВЫБЕРИ РЕЖИМ ВХОДА</h3>
-      <p class="muted">Ты открыл игру по прямой ссылке без авторизации. Войди через Telegram, чтобы сохранять прогресс в профиле, или играй как гость локально. Жми «Войти через Telegram» — откроется бот, там жми кнопку «Играть».</p>
+      <p class="muted">Ты открыл игру по прямой ссылке без авторизации. Войди через Telegram, чтобы сохранять прогресс в профиле, или играй как гость локально.</p>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
-        <a id="btn-auth-tg-link" class="btn-primary" href="https://t.me/Ga4iGnida_bot?start=game" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;">ВОЙТИ ЧЕРЕЗ TELEGRAM</a>
+        <span id="tg-widget-login-wrap" style="text-align:center;">
+          <script async src="https://telegram.org/js/telegram-widget.js?22" data-telegram-login="Ga4iGnida_bot" data-size="large" data-onauth="onTelegramLoginWidgetAuth(user)" data-request-access="write"></script>
+        </span>
+        <a id="btn-auth-tg-link" class="btn-secondary" href="https://t.me/Ga4iGnida_bot?start=game" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;">ОТКРЫТЬ БОТА</a>
         <button id="btn-auth-guest-play" class="btn-secondary" type="button">ИГРАТЬ КАК ГОСТЬ (ЛОКАЛЬНО)</button>
       </div>
     </div>
@@ -1052,19 +1059,32 @@
     </div>
   </div>
 
-  <script src="/game/sfx.min.js?v=164d5c8409"></script>
-  <script src="/game/js/state_vfx.min.js?v=164d5c8409"></script>
-  <script src="/game/js/story_dossier.min.js?v=164d5c8409"></script>
-  <script src="/game/js/deck.min.js?v=164d5c8409"></script>
-  <script src="/game/js/raid.min.js?v=164d5c8409"></script>
-  <script src="/game/js/combat_dots.min.js?v=164d5c8409"></script>
-  <script src="/game/js/combat_ults.min.js?v=164d5c8409"></script>
-  <script src="/game/js/battle.min.js?v=164d5c8409"></script>
-  <script src="/game/js/live_update.min.js?v=164d5c8409"></script>
-  <script src="/game/js/events_hub.min.js?v=164d5c8409"></script>
-  <script src="/game/js/profile_tree.min.js?v=164d5c8409"></script>
-  <script src="/game/js/shop_cases.min.js?v=164d5c8409"></script>
-  <script src="/game/js/tutorial_hub.min.js?v=164d5c8409"></script>
-  <script src="/game/js/boot.min.js?v=164d5c8409"></script>
+  <div id="modal-daily-tape" class="modal hidden">
+    <div class="modal-box daily-tape-box">
+      <div class="modal-head">
+        <h3>ДНЕВНАЯ КАССЕТА</h3>
+        <button id="btn-close-daily-tape" class="btn-small" type="button" aria-label="Закрыть">X</button>
+      </div>
+      <p id="daily-tape-sub" class="muted">Локальная запись за сегодня.</p>
+      <div id="daily-tape-list" class="patch-notes-body"></div>
+    </div>
+  </div>
+
+  <script src="/game/sfx.min.js?v=11e4d9233c"></script>
+  <script src="/game/js/state_vfx.min.js?v=11e4d9233c"></script>
+  <script src="/game/js/story_dossier.min.js?v=11e4d9233c"></script>
+  <script src="/game/js/deck.min.js?v=11e4d9233c"></script>
+  <script src="/game/js/raid.min.js?v=11e4d9233c"></script>
+  <script src="/game/js/combat/combat-core.min.js?v=11e4d9233c"></script>
+  <script src="/game/js/combat_dots.min.js?v=11e4d9233c"></script>
+  <script src="/game/js/combat_ults.min.js?v=11e4d9233c"></script>
+  <script src="/game/js/battle.min.js?v=11e4d9233c"></script>
+  <script src="/game/js/live_update.min.js?v=11e4d9233c"></script>
+  <script src="/game/js/events_hub.min.js?v=11e4d9233c"></script>
+  <script src="/game/js/profile_tree.min.js?v=11e4d9233c"></script>
+  <script src="/game/js/shop_cases.min.js?v=11e4d9233c"></script>
+  <script src="/game/js/tutorial_hub.min.js?v=11e4d9233c"></script>
+  <script src="/game/js/result_card.min.js?v=11e4d9233c"></script>
+  <script src="/game/js/boot.min.js?v=11e4d9233c"></script>
 </body>
 </html>

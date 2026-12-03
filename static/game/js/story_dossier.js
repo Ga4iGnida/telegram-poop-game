@@ -531,6 +531,7 @@ function openTutorial(startIdx = 0) {
   }
   tutActive = true;
   tutStepIdx = startIdx;
+  trackEvent("tutorial_start", { mode: (state && state.mode) || "story" });
   renderTutorialStep();
 }
 
@@ -548,8 +549,12 @@ function advanceTutorial(expectedId) {
 }
 
 function closeTutorial(markSeen = true) {
+  const wasActive = tutActive;
   tutActive = false;
-  if (markSeen) markTutorialSeen();
+  if (markSeen) {
+    if (wasActive) trackEvent("tutorial_finish", { mode: (state && state.mode) || "story" });
+    markTutorialSeen();
+  }
   clearTutSpotlight();
   const coach = $("tut-coach");
   if (coach) coach.classList.add("hidden");

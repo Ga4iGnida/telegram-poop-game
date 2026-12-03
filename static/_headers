@@ -3,7 +3,7 @@
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Strict-Transport-Security: max-age=31536000
-  Content-Security-Policy-Report-Only: default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https://telegram.org; media-src 'self' blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://telegram.org; connect-src 'self' https://telegram.org; report-uri /api/game/csp-report
+  Content-Security-Policy-Report-Only: default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' data: blob: https://telegram.org https://*.telegram.org; media-src 'self' blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://telegram.org https://*.telegram.org; connect-src 'self' https://telegram.org https://*.telegram.org; frame-src 'self' https://telegram.org https://*.telegram.org; report-uri /api/game/csp-report
 
 /game/assets/*
   Cache-Control: public, max-age=604800

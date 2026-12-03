@@ -1,22 +1,6 @@
-// Module: battle.js
+// Module: battle.js (battle-ui)
 // Этап «FINAL VISUAL POLISH» Фаза 2: множитель визуальных таймингов (×2).
-// Объявлен и здесь (идентичная функция в state_vfx.js), чтобы файл работал в одиночку в Node-VM тестах.
-function T(key) {
-  return Number(((META && META.talents && META.talents.computed_stats) || {})[key] || 0);
-}
-
-function maxDebuffTurns(n) {
-  const cap = T("max_debuff_turns");
-  return cap > 0 ? Math.min(n, cap) : n;
-}
-
-function debuffDur(n) {
-  return n > 0 ? n + Math.round(T("debuff_duration")) : n;
-}
-
-function cardStunChance(base) {
-  return Math.min(0.95, (Number(base) || 0) + T("stun_bonus"));
-}
+// Pure helpers extracted to static/game/js/combat/combat-core.js — loaded first in index.html.
 
 function cycleHandSort() {
   const order = ["none", "cost_desc", "cost_asc", "type"];
@@ -62,18 +46,7 @@ function pickNextBossMove() {
   }
 }
 
-function applyCritBuff(h, turns, pct = 0.2) {
-  h.critBuffTurns = Math.max(h.critBuffTurns || 0, turns || 0);
-  h.critBuffPct = Math.max(h.critBuffPct || 0, pct || 0.2);
-}
 
-// Временный бафф урона ГГ (+% на N ходов). +1 ход: текущий ход сгорает в endTurn.
-function grantHeroDmgBuff(pct, turns) {
-  const h = state && state.hero;
-  if (!h || !(pct > 0)) return;
-  h.heroDmgBuffPct = Math.max(h.heroDmgBuffPct || 0, pct);
-  h.heroDmgBuffTurns = Math.max(h.heroDmgBuffTurns || 0, (Number(turns) || 0) + 1);
-}
 
 function getHeroCritChance(extraCrit = 0, isPreview = false) {
   const h = state && state.hero;
@@ -124,27 +97,7 @@ function getHeroDmgMultiplier(isPreview = true) {
   return mult;
 }
 
-// Card category ("type") -> category synergy bucket.
-const SYNERGY_CAT_MAP = {
-  toxic: "toxic",
-  control: "toxic",
-  debuff: "toxic",
-  attack: "attack",
-  defense: "guard",
-  guard: "guard",
-  support: "guard",
-  heal: "guard",
-  tactic: "combo",
-  skill: "combo",
-  summon: "combo"
-};
 
-function getCardSynergyCategory(cardId) {
-  const def = (typeof findCardDef === "function") ? findCardDef(cardId) : ((CONFIG && CONFIG.cards && CONFIG.cards[cardId]) || null);
-  const type = def && def.type;
-  if (!type) return null;
-  return SYNERGY_CAT_MAP[type] || type;
-}
 
 function triggerSynergyCategory(cat) {
   if (!cat || !state || !state.hero || !state.boss) return;
@@ -198,64 +151,11 @@ function triggerSynergyCategory(cat) {
   }
 }
 
-// --- Pair synergies (spec 5.4) ---
 
-function getSynergyPair(cardA, cardB) {
-  if (!cardA || !cardB || cardA === cardB) return null;
-  const list = (CONFIG && Array.isArray(CONFIG.synergies)) ? CONFIG.synergies : [];
-  return list.find((s) => (s.a === cardA && s.b === cardB) || (s.a === cardB && s.b === cardA)) || null;
-}
 
-// --- Items / relics (run-scoped passives, spec 6.1) ---
 
-function getItemEffect(key) {
-  const items = (CONFIG && Array.isArray(CONFIG.items)) ? CONFIG.items : [];
-  const owned = (state && Array.isArray(state.items)) ? state.items : [];
-  let total = 0;
-  let obj = null;
-  owned.forEach((entry) => {
-    if (!entry) return;
-    // старые сейвы хранят id с кириллической «с»
-    const rawId = (typeof entry === "string") ? entry : entry.id;
-    const entryId = (rawId === "proсроченный_limonad") ? "prosrochennyy_limonad" : rawId;
-    const def = (typeof entry === "string") ? items.find((it) => it && it.id === entryId) : entry;
-    if (!def) return;
-    const eff = def.effects || def.bonus || def.stats || def;
-    const val = eff ? eff[key] : undefined;
-    if (typeof val === "number") total += val;
-    else if (val === true) total += 1;
-    else if (val && typeof val === "object") obj = obj || val;
-  });
-  if (obj) return obj;
-  const itemPower = T("item_power_pct");
-  if (!itemPower || !total) return total;
-  const scaled = total * (1 + itemPower);
-  return Math.abs(total) >= 1 ? Math.round(scaled) : scaled;
-}
 
-function reduceCooldownMap(ids, n) {
-  if (!n || !state || !state.cardCooldowns) return;
-  (ids || []).forEach((cid) => {
-    const cur = state.cardCooldowns[cid];
-    if (!cur || cur <= 0) return;
-    const next = cur - n;
-    if (next <= 0) delete state.cardCooldowns[cid];
-    else state.cardCooldowns[cid] = next;
-  });
-}
 
-function reduceHandCooldowns(n) { reduceCooldownMap(state && state.hand, n); }
-
-function reduceAllCardCooldowns(n) {
-  reduceCooldownMap(state && state.cardCooldowns ? Object.keys(state.cardCooldowns) : [], n);
-}
-
-function reduceAllyCooldowns(n) {
-  if (!n || !state || !state.allies) return;
-  Object.values(state.allies).forEach((al) => {
-    if (al.cd > 0) al.cd = Math.max(0, al.cd - n);
-  });
-}
 
 // --- Summons (spec 5.5) ---
 
@@ -3327,6 +3227,22 @@ function isStarterLv1Run() {
   return ids.every((id) => (((META && META.allies && META.allies[id]) || {}).level || 1) === 1);
 }
 
+// Per-turn combat counters (s/u/k) are deltas of real in-game events, not UI state.
+function battleLogCountersDelta() {
+  const prev = state.battleLogCounters || { s: 0, u: 0, k: 0 };
+  const cur = {
+    s: Math.max(0, Math.round(Number(state.synergiesTriggered) || 0)),
+    u: Math.max(0, Math.round(Number(state.summonsSpawned) || 0)),
+    k: Math.max(0, Math.round(Number(state.raid && state.raid.kentsKilled) || 0)),
+  };
+  state.battleLogCounters = cur;
+  return {
+    s: Math.max(0, Math.min(20, cur.s - prev.s)),
+    u: Math.max(0, Math.min(20, cur.u - prev.u)),
+    k: Math.max(0, Math.min(5, cur.k - prev.k)),
+  };
+}
+
 function recordBattleTurn() {
   if (!state) return;
   state.battleLog = Array.isArray(state.battleLog) ? state.battleLog : [];
@@ -3337,6 +3253,7 @@ function recordBattleTurn() {
     d: Math.max(0, total - prev),
     hp: Math.max(0, Math.round(Number(state.hero && state.hero.hp) || 0)),
     e: Math.max(0, Math.round(Number(state.hero && state.hero.energy) || 0)),
+    ...battleLogCountersDelta(),
   });
   state.battleLogTotal = total;
 }
@@ -3346,12 +3263,14 @@ function battleLogSnapshot() {
   const log = Array.isArray(state.battleLog) ? state.battleLog.slice(-320) : [];
   const total = Math.max(0, Math.round(Number(state.totalDamage) || 0));
   const prev = Math.max(0, Math.round(Number(state.battleLogTotal) || 0));
-  if (total > prev) {
+  const counters = battleLogCountersDelta();
+  if (total > prev || counters.s || counters.u || counters.k) {
     log.push({
       t: Math.max(1, Math.round(Number(state.battleTurn) || 1)),
-      d: total - prev,
+      d: Math.max(0, total - prev),
       hp: Math.max(0, Math.round(Number(state.hero && state.hero.hp) || 0)),
       e: Math.max(0, Math.round(Number(state.hero && state.hero.energy) || 0)),
+      ...counters,
     });
   }
   return { log, damage: log.reduce((sum, row) => sum + Math.max(0, Math.round(Number(row.d) || 0)), 0) };

@@ -1195,6 +1195,7 @@ function openRaidRoulette({ catchupLeft = 0, catchupTotal = 0, onDone = null } =
 }
 
 function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
+  const prevStageIdx = Number(state.stageIndex) || 0;
   const isEndless = state.mode === "endless";
   let stageTpl = CONFIG.bosses[stageIdx];
   let isCreep = false;
@@ -1459,6 +1460,21 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
     scene = (story.creeps && story.creeps[tpl.id]) || null;
   } else {
     scene = (story.chapters && story.chapters[stageTpl.id]) || null;
+  }
+
+  // P2: короткая реакция напарницы на победу над боссом прошлого этапа — первая строка
+  // заставки следующего этапа, чтобы не открывать отдельный экран.
+  if (state.mode === "story" && waveIndex === 0 && stageIdx === prevStageIdx + 1 && state.totalTurns > 0) {
+    const prevBoss = CONFIG.bosses[prevStageIdx];
+    const after = prevBoss && story.boss_aftermath && story.boss_aftermath[prevBoss.id];
+    if (after && Array.isArray(after.lines) && after.lines.length) {
+      const base = scene || {};
+      scene = {
+        tag: base.tag || after.tag || "ПОСЛЕ БОЯ",
+        title: base.title || after.title || "Разбор полёта",
+        lines: [...after.lines, ...(base.lines || [])]
+      };
+    }
   }
 
   if (scene && scene.lines && scene.lines.length) {

@@ -19,7 +19,7 @@ function ensureStoryLoaded() {
   if (CONFIG && CONFIG.story) return Promise.resolve(CONFIG.story);
   if (_storyLoadPromise) return _storyLoadPromise;
   if (typeof fetch !== "function") return Promise.resolve(null);
-  _storyLoadPromise = fetch("/game/data/story.json?v=20261202_7")
+  _storyLoadPromise = fetch("/game/data/story.json?v=20261203_1")
     .then((r) => (r.ok ? r.json() : null))
     .then((st) => {
       if (st && CONFIG) CONFIG.story = st;
@@ -33,20 +33,76 @@ function authHeaders(extra = {}) {
   return TOKEN ? { ...extra, Authorization: `Bearer ${TOKEN}` } : { ...extra };
 }
 
+const _analyticsFeed = [];
+const ANALYTICS_EVENT_LABELS = {
+  app_open: "Открытие игры",
+  run_start: "Старт забега",
+  run_end: "Финиш забега",
+  battle_start: "Начало боя",
+  battle_end: "Бой завершён",
+  tutorial_start: "Обучение начато",
+  tutorial_finish: "Обучение пройдено",
+  shop_open: "Магазин",
+  case_open: "Кейс открыт",
+  result_share: "Поделился результатом",
+  daily_tape_open: "Дневная кассета",
+};
+
 function trackEvent(event, props = {}) {
   try {
-    if (!event || typeof fetch !== "function") return;
+    if (!event) return;
+    _analyticsFeed.unshift({ event, props, ts: Date.now() });
+    if (_analyticsFeed.length > 50) _analyticsFeed.length = 50;
     const body = JSON.stringify({ event, props });
-    if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
-      navigator.sendBeacon("/api/game/analytics", new Blob([body], { type: "application/json" }));
+    // Auth header lets the server attach the real uid (beacon cannot send headers).
+    if (typeof fetch === "function") {
+      fetch("/api/game/analytics", {
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
+        body,
+        keepalive: true,
+      }).catch(() => {});
       return;
     }
-    fetch("/api/game/analytics", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body,
-      keepalive: true,
-    }).catch(() => {});
+    if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+      navigator.sendBeacon("/api/game/analytics", new Blob([body], { type: "application/json" }));
+    }
+  } catch (_) {}
+}
+
+function analyticsDayUtc7(ts = Date.now()) {
+  return new Date(ts + 7 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+function dailyTapeRow(item) {
+  const label = ANALYTICS_EVENT_LABELS[item.event] || item.event;
+  const when = item.created_at ? new Date(item.created_at) : new Date(item.ts || Date.now());
+  const time = Number.isNaN(when.getTime()) ? "" : when.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  const props = item.props && Object.keys(item.props).length ? ` · ${escHtml(JSON.stringify(item.props))}` : "";
+  return `<div>${time} · ${escHtml(label)}${props}</div>`;
+}
+
+function renderDailyTape(events, source) {
+  const list = $("daily-tape-list");
+  const sub = $("daily-tape-sub");
+  if (!list) return;
+  if (sub) sub.textContent = source === "server" ? "Запись с сервера за сегодня (UTC+7)." : "Локальная запись за сегодня.";
+  list.innerHTML = events.length
+    ? events.map(dailyTapeRow).join("")
+    : `<p class="muted">Пока пусто. Сыграй забег или открой обучение — кассета всё запишет.</p>`;
+}
+
+async function openDailyTape() {
+  trackEvent("daily_tape_open");
+  const day = analyticsDayUtc7();
+  renderDailyTape(_analyticsFeed.filter((e) => analyticsDayUtc7(e.ts) === day), "local");
+  const modal = $("modal-daily-tape");
+  if (modal) modal.classList.remove("hidden");
+  if (!TOKEN) return;
+  try {
+    const r = await fetch("/api/game/analytics/today", { headers: authHeaders(), cache: "no-store" });
+    const d = await r.json();
+    if (d && d.ok && Array.isArray(d.events) && d.events.length) renderDailyTape(d.events, "server");
   } catch (_) {}
 }
 

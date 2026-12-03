@@ -4,11 +4,20 @@ import { createHash } from "node:crypto";
 import { transform } from "esbuild";
 
 const root = process.cwd();
+
+function collectJsFiles(dir, base) {
+  const results = [];
+  for (const entry of fs.readdirSync(path.join(root, dir), { recursive: true })) {
+    if (typeof entry === "string" && entry.endsWith(".js") && !entry.endsWith(".min.js")) {
+      results.push(`${dir}/${entry}`);
+    }
+  }
+  return results;
+}
+
 const jsFiles = [
   "static/game/sfx.js",
-  ...fs.readdirSync(path.join(root, "static/game/js"))
-    .filter((f) => f.endsWith(".js") && !f.endsWith(".min.js"))
-    .map((f) => `static/game/js/${f}`),
+  ...collectJsFiles("static/game/js", root),
 ];
 
 let totalJs = 0;

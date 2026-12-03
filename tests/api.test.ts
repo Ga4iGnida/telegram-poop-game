@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import worker from "../src/index";
 import { createTestEnv, queryTestDb, type TestEnv } from "./helpers/d1";
 import { signGameToken } from "../src/lib/token";
+import { createHash, createHmac } from "node:crypto";
 
 const ctx = {
   waitUntil: (_p: Promise<unknown>) => undefined,
@@ -186,6 +187,39 @@ describe("http api", () => {
     })).json() as any;
     expect(retry.stats.wins_count).toBe(0);
     expect(retry.stats.total_damage).toBe(900);
+  });
+
+  it("accepts login-widget authentication and returns game token", async () => {
+    const authDate = Math.floor(Date.now() / 1000);
+    const checkString = `auth_date=${authDate}\nfirst_name=Widget\nid=42\nusername=widgetuser`;
+    // Test env BOT_TOKEN is "123456:TEST_TOKEN" (same as lib.test.ts)
+    const secret = createHash("sha256").update("123456:TEST_TOKEN").digest();
+    const hash = createHmac("sha256", secret).update(checkString).digest("hex");
+    const widgetPayload = { id: "42", first_name: "Widget", username: "widgetuser", auth_date: String(authDate), hash };
+    const r = await call(env, "/api/game/auth/login-widget", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ user: widgetPayload }),
+    });
+    expect(r.status).toBe(200);
+    const data = await r.json() as any;
+    expect(data.ok).toBe(true);
+    expect(data.token).toBeTruthy();
+    expect(data.token).toMatch(/^\w+\.\w{32}$/);
+  });
+
+  it("rejects login-widget with invalid HMAC", async () => {
+    const authDate = Math.floor(Date.now() / 1000);
+    // Wrong hash — should be rejected regardless of token used
+    const widgetPayload = { id: "42", first_name: "Faker", auth_date: String(authDate), hash: "deadbeef".repeat(8) };
+    const r = await call(env, "/api/game/auth/login-widget", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ user: widgetPayload }),
+    });
+    expect(r.status).toBe(403);
+    const data = await r.json() as any;
+    expect(data.error).toBe("unauthorized");
   });
 
   it("reports the deployed game version", async () => {
@@ -470,6 +504,90 @@ describe("http api", () => {
     })).json() as any;
     expect(bad.meta_rewards).toBeFalsy();
     expect(Number(queryTestDb<{ n: number }>(e, "SELECT COUNT(*) AS n FROM game_battle_logs")[0].n)).toBe(1);
+  });
+
+  it("counts synergies and summons from battle-log counters and ignores body values", async () => {
+    const e = createTestEnv();
+    const tok = await token(e, 88);
+    const res = await (await post(e, "/api/game/score", {
+      token: tok, mode: "story", score: 100, stage: 1, won: false, battle_won: true,
+      enemy_kind: "creep", turns: 10, damage: 100, battle_damage: 100,
+      battle_log: [
+        { t: 1, d: 60, hp: 80, e: 3, s: 2, u: 1, k: 0 },
+        { t: 2, d: 40, hp: 70, e: 3, s: 1, u: 1, k: 0 },
+      ],
+      synergies_triggered: 20, summons_spawned: 10, run_id: "log-counters",
+    })).json() as any;
+    expect(res.meta_rewards).toBeTruthy();
+    const meta = await (await authed(e, "/api/game/meta/state", tok)).json() as any;
+    const ach = (id: string) => meta.achievements.find((a: any) => a.id === id);
+    expect(ach("ach_synergy_100").progress).toBe(3);
+    expect(ach("ach_summons_150").progress).toBe(2);
+    const stored = JSON.parse(String(queryTestDb<{ log_json: string }>(
+      e, "SELECT log_json FROM game_battle_logs WHERE user_id=?", 88,
+    )[0].log_json));
+    expect(stored[0].s).toBe(2);
+    expect(stored[0].u).toBe(1);
+    expect(stored[1].s).toBe(1);
+  });
+
+  it("keeps legacy logs working but does not grow combat achievements from body counters", async () => {
+    const e = createTestEnv();
+    const uid = 89;
+    const day = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+    e.__db
+      .prepare("INSERT INTO player_meta (user_id, stats) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET stats = excluded.stats")
+      .run(uid, JSON.stringify({ daily_quests: { date: day, quests: [
+        { id: "dq_synergy", metric: "synergies", title: "syn", goal: 25, reward: 90, progress: 0, claimed: false },
+        { id: "dq_summon", metric: "summons", title: "sum", goal: 25, reward: 90, progress: 0, claimed: false },
+        { id: "dq_dmg", metric: "damage", title: "dmg", goal: 1500, reward: 110, progress: 0, claimed: false },
+      ] } }));
+    const tok = await token(e, uid);
+    const res = await (await post(e, "/api/game/score", {
+      token: tok, mode: "story", score: 100, stage: 1, won: false, battle_won: true,
+      enemy_kind: "creep", turns: 10, damage: 100, battle_damage: 100,
+      battle_log: [{ t: 1, d: 100, hp: 80, e: 3 }],
+      synergies_triggered: 999, summons_spawned: 999, run_id: "legacy-log",
+    })).json() as any;
+    // The legacy post still pays run rewards and advances daily quests (capped body path).
+    expect(res.meta_rewards).toBeTruthy();
+    const meta = await (await authed(e, "/api/game/meta/state", tok)).json() as any;
+    const dq = meta.daily_quests.quests;
+    expect(dq.find((q: any) => q.id === "dq_synergy").progress).toBe(20);
+    expect(dq.find((q: any) => q.id === "dq_summon").progress).toBe(10);
+    const ach = (id: string) => meta.achievements.find((a: any) => a.id === id);
+    expect(ach("ach_synergy_100").progress).toBe(0);
+    expect(ach("ach_summons_150").progress).toBe(0);
+  });
+
+  it("rejects battle logs with out-of-range or over-budget combat counters", async () => {
+    const e = createTestEnv();
+    const score = (body: Record<string, unknown>) =>
+      post(e, "/api/game/score", {
+        mode: "story", score: 100, stage: 1, won: false, battle_won: true,
+        enemy_kind: "creep", damage: 100, battle_damage: 100, ...body,
+      });
+    const perRow = await (await score({
+      token: await token(e, 90), turns: 10,
+      battle_log: [{ t: 1, d: 100, hp: 80, e: 3, s: 21, u: 1, k: 0 }], run_id: "log-s21",
+    })).json() as any;
+    expect(perRow.meta_rewards).toBeFalsy();
+
+    const overBudget = await (await score({
+      token: await token(e, 91), turns: 2,
+      battle_log: [{ t: 1, d: 100, hp: 80, e: 3, s: 20, u: 5, k: 0 }], run_id: "log-over",
+    })).json() as any;
+    expect(overBudget.meta_rewards).toBeFalsy();
+
+    expect(Number(queryTestDb<{ n: number }>(
+      e, "SELECT COUNT(*) AS n FROM game_battle_logs WHERE user_id IN (90, 91)",
+    )[0].n)).toBe(0);
+    for (const uid of [90, 91]) {
+      const meta = await (await authed(e, "/api/game/meta/state", await token(e, uid))).json() as any;
+      const ach = (id: string) => meta.achievements.find((a: any) => a.id === id);
+      expect(ach("ach_synergy_100").progress).toBe(0);
+      expect(ach("ach_summons_150").progress).toBe(0);
+    }
   });
 
   it("pays nothing for impossible-speed story clears", async () => {
