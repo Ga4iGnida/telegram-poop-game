@@ -1,9 +1,9 @@
-# Таня vs Бывшие (90s Edition) — GDD v4.11
+# Таня vs Бывшие (90s Edition) — GDD v4.11.1
 
-> **Базовая точка аудита:** `32bd29c` (master до правок v4) → статический аудит AntiGravity v4.2 от `02.12.2026` → второй продуктовый аудит v4.6 → P1-полировка v4.8 → swipe v4.9 → art CSS v4.10 → P2-волна v4.11.
-> **Проверка после правок v4.11:** `npm run check` — **10 файлов / 145 тестов passed**, `tsc --noEmit` — 0 ошибок, `build:client` — 16 JS / **546.5 KB min**, `style.min.css` — **162.3 KB min**, client `v11e4d9233c`. Playwright 390×844 и 390×700 — меню, бой, туториал, развилка, награда, end-screen, дневная кассета, aftermath, result card; console/pageerror 0.
+> **Базовая точка аудита:** `32bd29c` (master до правок v4) → статический аудит AntiGravity v4.2 от `02.12.2026` → второй продуктовый аудит v4.6 → P1-полировка v4.8 → swipe v4.9 → art CSS v4.10 → P2-волна v4.11 → фикс выбора героя v4.11.1.
+> **Проверка после правок v4.11.1:** `npm run check` — **11 файлов / 147 тестов passed**, `tsc --noEmit` — 0 ошибок, `build:client` — 16 JS / **546.6 KB min**, `style.min.css` — **162.3 KB min**, client `vdc27fa74bb`. Playwright 390×844 и 390×700 — меню, бой, туториал, развилка, награда, end-screen, дневная кассета, aftermath, result card; console/pageerror 0.
 > **Сборка сейчас:** `build:client` рекурсивно собирает JS (включая `js/combat/combat-core.js`) и пишет `style.min.css`; cache-bust считается из SHA-256 содержимого.
-> **Production v4.11:** worker `0d481092-4822-4c84-bd5d-5b7a73d2e387`, client `11e4d9233c`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003`–`0006` применены (0006 — analytics).
+> **Production v4.11.1:** worker `c54d0125-81c6-48b2-b106-f29aee6edf7b`, client `dc27fa74bb`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003`–`0006` применены (0006 — analytics).
 > **P2-статус:** Login Widget, аналитика FTUE/D1/D7, result card, реакции напарниц, achievements-from-log и split combat-core готовы; полный deterministic replay и монетизация — не сделаны (§11).
 > **Стори-референсы:** `STORY_REFERENCES.md` — локальная сводка по приватным чатам, в git не коммитится.
 
@@ -82,7 +82,7 @@
 - **Сюжетные развилки (v4.4):** `tug`-награды заменены на реальный `atk` (+4…15% урона до конца этапа); сервер по-прежнему не доверяет клиентскому форку, но игрок больше не теряет HP ради нулевой награды.
 
 ### 4.2. FTUE и туториал
-- Сюжет всегда за Таню; главы скрыты до прохождения.
+- В сюжете играет выбранный герой (с v4.11.1); текст истории по-прежнему от лица Тани. Главы скрыты до прохождения.
 - Обучение — 6 шагов: выбрать карту → «Сыграть» → намерение врага → конец хода → напарник → «ДОБИВАЙ!».
 - **Исправлено в v4:** кнопки обучения больше не обходят новичковые блокировки; locked-режимы показывают «ОТКРОЕТСЯ ПОСЛЕ АКТА I» и не запускают бой. Ветка Бесконечности из меню/хаба больше не открывает невидимый экран: модалка выбора волны всегда показывается поверх боя. Действие «Восхождение» ведёт в профиль → вкладка «Восхождение», а не в статистику.
 - **Исправлено в v4.1:** туториал сохраняется в сейв забега и после релоада продолжается с того же шага (проверено: шаг 2/6 после reload → «Продолжить»). Победа в бою больше не помечает обучение пройденным, если коуч не дошёл до финала. «Тренировочный бой» при незакрытом забеге спрашивает подтверждение, а не молча удаляет сейв. Рейдовый коуч использует свой список шагов; модалки хаба/напарницы закрываются при смене экрана.
@@ -160,7 +160,7 @@
 - Server: `hardmode_act1_cleared`/`hardmode_act2_cleared` записываются для разблокировки актов; тест 128.
 - Server: новый тест гейта — stage 2 на свежем профиле не даёт score/wins/max_stage; stage 1 разрешён; stage 2 открывается после stage 1.
 - Server: новый тест лидерборда — Act I 1000×1.6 + Act II 600×2.2 = 2920; ранжирование по сумме, а не по legacy `best_score`; повтор не понижает счёт и сложность.
-- Production v4.11: worker `0d481092-4822-4c84-bd5d-5b7a73d2e387`, client `11e4d9233c`; `RAID_FEED` DO-биндинг, `/api/game/raid/feed` 200; story fetch `20261203_1` с `boss_aftermath`; `/game/` отдаёт 11e4d9233c, Login Widget, daily tape, result card и `combat-core`; CSP report-only/HSTS на месте; `/api/game/analytics` guest 204, `/analytics/today` без токена 403, login-widget с плохим hash 403.
+- Production v4.11.1: worker `c54d0125-81c6-48b2-b106-f29aee6edf7b`, client `dc27fa74bb`; `RAID_FEED` DO-биндинг, `/api/game/raid/feed` 200; story fetch `20261203_1` с `boss_aftermath`; `/game/` отдаёт dc27fa74bb, Login Widget, daily tape, result card и `combat-core`; CSP report-only/HSTS на месте; `/api/game/analytics` guest 204, `/analytics/today` без токена 403, login-widget с плохим hash 403.
 - Playwright 390×844 и 540×960, rich-аккаунт: меню, сюжет, бой, награда «карта в колоду», Фаза 2 (чип + аура), чип комбо, магазин/кейсы/герои, достижения, досье, профиль/дерево, лидерборд, интерлюдия на этапе 9, хардмод HP 94 на +10.
 - Playwright v4.2: «БЕСКОНЕЧНЫЙ РЕЖИМ» шириной с рейд-ивент (340/430 px), «ИВЕНТЫ · АРХИВ» — с «РЕЙТИНГ» (166/211 px); в одной строке с «ИНТРО · VHS».
 - Playwright v4.4: CRT-переключатель меняет `no-crt` и подпись «Отключены/Включены»; все 20 иконок событий и оба `sum_gossip` отдаются 200; story fetch `20261202_6` содержит «Турбо ехала» и «Минусы будут?», без повторов «табличка/бабушка».
@@ -219,7 +219,7 @@
 
 ### 8.2. Статус
 
-- **P0/P1:** закрыты (см. §7.1 и §9), 145 тестов, production `0d481092` (v4.11).
+- **P0/P1:** закрыты (см. §7.1 и §9), 147 тестов, production `c54d0125` (v4.11.1).
 - **Лидерборд:** сумма Акт I + Акт II, per-act сложность и этап, legacy-строки сохранены; production-смоук пройден.
 - **Графика:** 15 событий, 2 суммона, рейд-баннер, ульта Артёма, CSS-унификация рамок и summon-токены v4.10; остаётся только WebView/iOS-проверка и запечённые рамки арта.
 - **Сюжет:** 24 крип-сцены, 12 глав, интерлюдия, 3 финала по сложности, 2-шаговые развилки и 11 реакций напарниц после боссов (v4.11).
@@ -306,7 +306,7 @@ npm run deploy       # wrangler deploy
 ### 11.3. Achievements из battle-log
 - Лог расширен опциональными `s/u/k` (синергии/призывы/кенты) с дельтами за ход; сервер проверяет целые, диапазоны, суммы и `d`-сумму.
 - `handleScore` при наличии счётчиков берёт `synergies_triggered`/`summons_spawned` из лога; `awardRunRewards` двигает достижения только при `combat_metrics_from_log`. Legacy-лог без счётчиков не даёт достижений, но сохраняет совместимость daily-квестов.
-- Caps: `s ≤ turns×2`, `u ≤ turns×2` (призывы — карты, за ход их может быть несколько), `k ≤ turns`; per-row 20/20/5. Regression: `tests/battle-log.test.ts` + 3 теста API, всего 145.
+- Caps: `s ≤ turns×2`, `u ≤ turns×2` (призывы — карты, за ход их может быть несколько), `k ≤ turns`; per-row 20/20/5. Regression: `tests/battle-log.test.ts` + 3 теста API + 2 теста выбора героя, всего 147.
 - **Ограничение:** лог по-прежнему client-authoritative; согласованный лог в пределах капов всё ещё может накрутить метрики. Полный replay — отдельный проект.
 
 ### 11.4. Split и арт
@@ -315,10 +315,11 @@ npm run deploy       # wrangler deploy
 - Art-аудит дал неверные размеры (утверждал огромные карты/аватары; фактически карты в основном 384×384, персонажи 256×256) и 71 «неиспользуемый» файл с динамическими путями. Ничего не удаляли; upscale персонажей до 384 не выполнен из-за Windows EPERM. Новых изображений в v4.11 нет.
 
 ### 11.5. Проверки v4.11
-- `npm run check`: **145/145**, 10 файлов; `tsc --noEmit` чисто; `build:client` — 16 JS / 546.5 KB, CSS 162.3 KB, client `v11e4d9233c`.
+- `npm run check`: **147/147**, 11 файлов; `tsc --noEmit` чисто; `build:client` — 16 JS / 546.6 KB, CSS 162.3 KB, client `vdc27fa74bb`.
 - `npm run db:migrate:check`: 6 миграций применяются на чистой локальной D1.
 - Локальный `wrangler dev` 8788: rich-аккаунт, бой (карта, урон, комбо, крит), туториал 1→4 и skip, развилка Б→событие→выбор, награда, end-screen, result canvas, aftermath, дневная кассета; 390×844 и 390×700, горизонтального overflow нет, console/pageerror 0 (кроме ожидаемого CSP report на eval внутри telegram-widget).
-- Production smoke после деплоя: `/game/` 200 с hash 11e4d9233c, `telegram-widget`/daily tape/result card/combat-core в HTML; `/api/game/version` = `0d481092-4822-4c84-bd5d-5b7a73d2e387`; `/api/game/raid/feed` 200; `/api/game/analytics` guest 204; `/analytics/today` 403; login-widget с плохим hash 403; story `boss_aftermath` 200.
+- v4.11.1: выбор героя в «Колоде» применяется к сюжету. Playwright: выбрал Риту → `META.profile.active_hero=rita` → старт сюжета → `state.heroId=rita`, `state.hero.maxHp=86`, В бою Рита; тест `tests/hero-selection.test.ts` (2 кейса).
+- Production smoke после деплоя: `/game/` 200 с hash `dc27fa74bb`, `telegram-widget`/daily tape/result card/combat-core в HTML; `/api/game/version` = `c54d0125-81c6-48b2-b106-f29aee6edf7b`; `/api/game/raid/feed` 200; `/api/game/analytics` guest 204; `/analytics/today` 403; login-widget с плохим hash 403; story `boss_aftermath` 200.
 - **Не проверено:** реальный Telegram WebView/iOS, полный 12-этапный проход в Telegram, BotFather, нагрузка D1/аналитики.
 
 ### 11.6. Что осталось из P2
