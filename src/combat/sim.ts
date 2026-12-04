@@ -206,7 +206,15 @@ for (const [id, hero] of Object.entries((CONFIG.heroes || {}) as Record<string, 
   }
 }
 const SYNERGY_PAIRS = Array.isArray(CONFIG.synergies) ? CONFIG.synergies as Array<Record<string, any>> : [];
-const SUPPORTED_ITEMS = new Set(["kassovyy_shchit", "propusk_na_sklad", "zolotoy_kastet_94"]);
+const SUPPORTED_ITEM_KEYS = new Set([
+  "block_per_turn", "burn_bonus", "burn_persist", "cd_reduce_high", "crit_bonus",
+  "crit_dmg_bonus", "crit_heal", "energy_every_3", "heal_bonus", "poison_bonus",
+  "summon_death_energy", "summon_stats", "thorns_while_block",
+]);
+const ITEM_CACHE = new Map<string, Record<string, any>>();
+for (const item of (CONFIG.items || []) as Array<Record<string, any>>) {
+  if (item?.id) ITEM_CACHE.set(String(item.id), item);
+}
 
 function mulberry32(seed: number): () => number {
   let a = Math.trunc(seed) >>> 0;
@@ -226,6 +234,39 @@ function int(value: unknown, fallback = 0): number {
 
 function cardDef(id: string): Record<string, any> | null {
   return CARD_CACHE.get(id) || null;
+}
+
+export function combatItemSupport(id: string): { supported: boolean; reason?: string } {
+  const def = ITEM_CACHE.get(String(id || ""));
+  if (!def) return { supported: false, reason: "unknown_item" };
+  const effects = def.effects && typeof def.effects === "object" ? def.effects as Record<string, unknown> : {};
+  const unsupported = Object.keys(effects).filter((key) => !SUPPORTED_ITEM_KEYS.has(key));
+  return unsupported.length
+    ? { supported: false, reason: `effect_not_supported:${unsupported.sort().join(",")}` }
+    : { supported: true };
+}
+
+function itemNumber(items: string[], key: string): number {
+  let total = 0;
+  for (const id of items) {
+    const effects = ITEM_CACHE.get(id)?.effects as Record<string, unknown> | undefined;
+    const value = Number(effects?.[key]);
+    if (Number.isFinite(value)) total += value;
+  }
+  return total;
+}
+
+function itemSummonStats(items: string[]): { atk: number; hp: number } {
+  let atk = 0;
+  let hp = 0;
+  for (const id of items) {
+    const stats = (ITEM_CACHE.get(id)?.effects as Record<string, any> | undefined)?.summon_stats;
+    if (stats && typeof stats === "object") {
+      atk += Number(stats.atk) || 0;
+      hp += Number(stats.hp) || 0;
+    }
+  }
+  return { atk, hp };
 }
 
 function tagList(raw: unknown): string[] {
@@ -438,7 +479,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     log: state.log,
   });
 
-  if (state.items.some((id) => !SUPPORTED_ITEMS.has(id))) return unsupported("items_not_supported");
+  if (state.items.some((id) => !combatItemSupport(id).supported)) return unsupported("items_not_supported");
   if (!HERO_CACHE.has(heroId)) return unsupported("hero_not_supported");
   if (!combatBossSupport(boss.id).supported) return unsupported("boss_not_supported");
 
@@ -468,6 +509,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (value > 0 && boss.mechanic?.id === "anti_heal") {
       value = Math.max(1, Math.floor(value * (1 - Number(boss.mechanic.val || 0.3))));
     }
+    value = Math.round(value * (1 + itemNumber(state.items, "heal_bonus")));
     hero.heal_cut = false;
     const before = hero.hp;
     hero.hp = Math.min(hero.max_hp, hero.hp + value);
@@ -512,8 +554,9 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
         hero.rage = Math.max(0, hero.rage - Math.max(0, int(boss.mechanic.val, 8)));
       }
     }
-    if (dmg > 0 && hero.block > 0 && state.items.includes("kassovyy_shchit") && boss.hp > 0) {
-      dealBossDamage(4, true, false);
+    const itemThorns = itemNumber(state.items, "thorns_while_block");
+    if (dmg > 0 && hero.block > 0 && itemThorns > 0 && boss.hp > 0) {
+      dealBossDamage(itemThorns, true, false);
     }
 
     // Liza's low-HP passive fires once after damage, as in the client.
@@ -551,12 +594,15 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       + (hero.crit_buff_turns > 0 ? hero.crit_buff_pct : 0)
       + (hero.id === "jenya" ? 0.15 : 0)
       + (boss.vuln_turns > 0 ? 0.2 : 0)
+      + itemNumber(state.items, "crit_bonus")
       - (boss.mechanic?.id === "anti_crit" ? Number(boss.mechanic.val || 0.15) : 0)
       - (boss.phase2_done && boss.block > 0 ? Number(boss.phase2?.anti_crit || 0) : 0)));
     const crit = canCrit && (!currentTutorial || hero.crit_next >= 1) && (guaranteedCrit || roll() < critChance);
     if (crit) {
       dmg = Math.round(dmg * ((hero.id === "jenya" ? 1.75 : 1.55) + hero.crit_dmg_bonus
-        + (state.items.includes("zolotoy_kastet_94") ? 0.35 : 0)));
+        + itemNumber(state.items, "crit_dmg_bonus")));
+      const critHeal = itemNumber(state.items, "crit_heal");
+      if (critHeal > 0) healHero(critHeal);
     }
     if (direct && boss.mechanic?.id === "heavy_armor") {
       dmg = Math.max(1, dmg - Math.max(0, int(boss.mechanic.val, 4)));
@@ -603,11 +649,12 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
 
   const applyPoison = (stacks: number) => {
     const bonus = hero.id === "liza" ? 2 : 0;
-    boss.poison += Math.max(0, int(stacks)) + bonus;
+    boss.poison += Math.max(0, int(stacks)) + bonus + Math.max(0, itemNumber(state.items, "poison_bonus"));
   };
 
   const applyBurn = (stacks: number) => {
-    const value = Math.max(boss.burn, Math.max(0, int(stacks)));
+    const bonus = Math.max(0, itemNumber(state.items, "burn_bonus"));
+    const value = Math.max(boss.burn, Math.max(0, int(stacks)) + bonus);
     boss.burn = value;
     boss.burn_turns = value > 0 ? 2 + Math.floor(value / 5) : 0;
   };
@@ -633,7 +680,9 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     dmg -= absorbed;
     boss.hp = Math.max(0, boss.hp - dmg);
     state.damage += dmg;
-    if (tickDown) boss.burn_turns = Math.max(0, boss.burn_turns - 1);
+    if (tickDown && itemNumber(state.items, "burn_persist") <= 0) {
+      boss.burn_turns = Math.max(0, boss.burn_turns - 1);
+    }
     if (boss.burn_turns <= 0) boss.burn = 0;
     return dmg + absorbed;
   };
@@ -656,9 +705,9 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     const info = raw as Record<string, any>;
     const id = String(info.id || "summon").slice(0, 64);
     const existing = state.summons.find((summon) => summon.id === id);
-    const warehouse = state.items.includes("propusk_na_sklad");
-    const atk = Math.max(0, int(info.atk)) + (warehouse ? 1 : 0);
-    const hp = Math.max(1, int(info.hp, 1)) + (warehouse ? 6 : 0);
+    const summonBonus = itemSummonStats(state.items);
+    const atk = Math.max(0, int(info.atk)) + summonBonus.atk;
+    const hp = Math.max(1, int(info.hp, 1)) + summonBonus.hp;
     if (existing) {
       existing.atk += atk;
       existing.hp += hp;
@@ -703,6 +752,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (summon.deathrattle_dmg > 0 && boss.hp > 0) {
       dealBossDamage(summon.deathrattle_dmg, true, false);
     }
+    hero.energy += Math.max(0, itemNumber(state.items, "summon_death_energy"));
   };
 
   const healSummons = (amount: number) => {
@@ -1111,10 +1161,10 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     hero.energy = Math.max(1, hero.energy_per_turn + hero.bonus_energy_next - hero.energy_penalty_next);
     hero.bonus_energy_next = 0;
     hero.energy_penalty_next = 0;
+    if (state.turns % 3 === 0) hero.energy += Math.max(0, itemNumber(state.items, "energy_every_3"));
     hero.combo = 0;
     if (hero.block_retain_next > 0) hero.block_retain_next = 0;
-    else hero.block = 0;
-    if (state.items.includes("propusk_na_sklad")) hero.block += 3;
+    else hero.block = Math.max(0, itemNumber(state.items, "block_per_turn"));
     if (hero.evade_turns > 0) hero.evade_turns -= 1;
     if (hero.debuff_immune_turns > 0) hero.debuff_immune_turns -= 1;
     if (hero.weak_turns > 0) hero.weak_turns -= 1;
@@ -1168,7 +1218,8 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     state.discard_pile.push(card);
     hero.combo += 1;
     hero.rage = Math.min(100, hero.rage + 3);
-    const cd = Math.max(0, int(def.cooldown));
+    let cd = Math.max(0, int(def.cooldown));
+    if (cd >= 3) cd = Math.max(0, cd - Math.max(0, itemNumber(state.items, "cd_reduce_high")));
     if (cd > 0) state.cooldowns[card] = cd;
 
     const previousPlayed = state.last_played;

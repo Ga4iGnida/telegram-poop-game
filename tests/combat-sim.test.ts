@@ -623,6 +623,25 @@ describe("server combat simulator", () => {
     expect(result.damage).toBe(11);
   });
 
+  it("applies healing-bonus items", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "vanya",
+        hp: 1000,
+        max_hp: 1000,
+        block: 0,
+        atk: 0,
+        moves: [{ type: "attack", dmg: 0 }],
+      },
+      hero: { id: "tanya", hp: 50, max_hp: 100, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: ["support_tea"],
+      card_levels: { support_tea: 1 },
+      items: ["sharf_podrugi"],
+    }), [{ action: { type: "play", card: "support_tea" }, rolls: [] }]);
+    expect(result.supported).toBe(false);
+    expect(result.hero_hp).toBe(58);
+  });
+
   it("compares battle damage, turns and winner", () => {
     const result = simulateBattle(setup(), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [] }]);
     expect(compareBattleClaim(result, { battle_damage: 22, battle_turns: 1, won: true })).toEqual({ ok: true });

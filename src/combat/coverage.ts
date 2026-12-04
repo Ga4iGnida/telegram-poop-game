@@ -66,6 +66,35 @@ export const COMBAT_BOSS_COVERAGE: Record<string, CombatCoverage> = {
   elite_pyatiletnyaya: "simulated",
 };
 
+export const COMBAT_ITEM_COVERAGE: Record<string, CombatCoverage> = {
+  "prokisshiy_balzam": 'simulated',
+  "probityy_ballonchik": 'simulated',
+  "nozhka_stula_pgvgv": 'simulated',
+  "adrenalin_biyska": 'simulated',
+  "licenziya_stazhera": 'simulated',
+  "megafon_nachalnika": 'simulated',
+  "tolstyy_pled": 'simulated',
+  "kassovyy_shchit": 'simulated',
+  "zapasnoy_kabel_terminala": 'simulated',
+  "termos_s_kofe": 'simulated',
+  "britva_s_rynka": 'simulated',
+  "kassetnyy_pleer": 'simulated',
+  "zolotoy_kastet_94": 'simulated',
+  "chetkie_ochki": 'simulated',
+  "kozhanka_otca": 'simulated',
+  "bronezhilet_chopa": 'simulated',
+  "sharf_podrugi": 'simulated',
+  "klyuch_ot_podvala": 'simulated',
+  "svistok_brigadira": 'simulated',
+  "ratsiya_ohrany": 'simulated',
+  "propusk_na_sklad": 'simulated',
+  "chay_dlya_smeny": 'simulated',
+  "dymovaya_shashka": 'simulated',
+  "zazhigalka_zippo": 'simulated',
+  "kislotnyy_ballon": 'simulated',
+  "prosrochennyy_limonad": 'simulated',
+};
+
 export const COMBAT_CARD_COVERAGE: Record<string, CombatCoverage> = {
   "balans_kassy_soshelsya": 'simulated',
   "balms_6": 'simulated',
