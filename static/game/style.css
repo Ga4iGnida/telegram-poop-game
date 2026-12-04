@@ -7027,3 +7027,41 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
   .intro-ctrl-btn,
   .intro-skip-btn { padding: 8px 6px; font-size: 10px; }
 }
+
+
+/* Case files: a readable layer over server-backed story_stage_seen/clears. */
+.case-archive-card {
+  display: block;
+  border-color: #d8b870;
+  background: linear-gradient(135deg, rgba(52, 39, 21, 0.75), rgba(20, 25, 22, 0.92));
+}
+.case-archive-card .dossier-meta { width: 100%; }
+.case-file {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed #4b5048;
+  font-size: calc(12px * var(--fs));
+  line-height: 1.35;
+}
+.case-file-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.case-file-head strong { color: #e8dcc0; }
+.case-status {
+  flex: 0 0 auto;
+  padding: 2px 5px;
+  border: 1px solid #5a5142;
+  color: #b9b2a1;
+  font-family: var(--font-pixel);
+  font-size: calc(8px * var(--fs));
+  line-height: 1.2;
+}
+.case-file.is-open .case-status { color: #ffd24d; border-color: #8b733d; }
+.case-file.is-closed .case-status { color: #6ae08c; border-color: #3d7d55; }
+.case-clue { color: #bdb6a5; margin-top: 3px; }
+.case-clue b { color: #d8b870; }
+.case-file.is-closed .case-clue { color: #d8d2c2; }

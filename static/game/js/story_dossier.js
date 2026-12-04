@@ -657,6 +657,136 @@ function openEnemyModal(enemy, overrideStage = null, isCreepFlag = null) {
 
 let dossierTab = "main";
 
+// Case files are derived from server-side story_stage_seen / story_stage_clears.
+// No extra table: the dossier is a readable layer over already-earned progress.
+const CASE_FILES = {
+  1: {
+    title: "Дело №1 · Душнила у домофона",
+    clue_seen: "Ваня требовал объяснений даже от закрытой двери. Дверь объяснений не давала.",
+    clue_clear: "Стул вернулся в ПГВГВ, а печать «закрыт навсегда» высохла быстрее его извинений.",
+  },
+  2: {
+    title: "Дело №2 · Пятнадцать секунд",
+    clue_seen: "Вова утверждал, что отношения — это спринт. Секундомер подтвердил: дистанция короткая.",
+    clue_clear: "Секундомер сдох на втором толчке. Вова остался свободен. Очень пунктуально.",
+  },
+  3: {
+    title: "Дело №3 · Гаражный кредит",
+    clue_seen: "Егор вложил фотоаппарат в «творческую переработку активов». Отчётность не сохранилась.",
+    clue_clear: "Кредит не вернулся, механиком он не стал. Зато у Жени выпали три семёрки.",
+  },
+  4: {
+    title: "Дело №4 · Временный жилец",
+    clue_seen: "В запеканке нашли крошку. Крошка утверждала, что она — пицца. Денис подтвердил.",
+    clue_clear: "Вентилятор изъят, сохранения в архиве. Клавиатура всё ещё хрустит при наборе.",
+  },
+  5: {
+    title: "Дело №5 · Три километра",
+    clue_seen: "Влад называл расстояние чувством. Чувство жило в том же дворе и отвечало сердечками в три ночи.",
+    clue_clear: "Три километра, два сердечка, один закрытый реестр. Штраф списан вместе с понтами.",
+  },
+  6: {
+    title: "Дело №6 · Народный информатор",
+    clue_seen: "Толя сохранял переписку «для истории». История почему-то знала только его версию.",
+    clue_clear: "Протокол сдал сам информатор. Бабки у подъезда хлопали стоя. Бита отдыхала.",
+  },
+  7: {
+    title: "Дело №7 · Дверной вопрос",
+    clue_seen: "Влад №2 выбил дверь и назвал это силой. Петли назвали это сантехникой.",
+    clue_clear: "Дверь отправилась в коллекцию Жени. Вход — только по кассете.",
+  },
+  8: {
+    title: "Дело №8 · Турникет 10/10",
+    clue_seen: "Никита обещал вернуться. Турникет запомнил его лицо и заранее открыл кредитную линию.",
+    clue_clear: "Кредит не одобрен, 10/10 по шкале уёбка вычтено. Турникет выдохнул.",
+  },
+  9: {
+    title: "Дело №9 · Один билет, два рейса",
+    clue_seen: "Кидала взял кредит «на нас». В билете было два рейса и ни одного пассажира.",
+    clue_clear: "Счёт закрыт с процентами. Командировочные, Лизочка, не возвращаются.",
+  },
+  10: {
+    title: "Дело №10 · Плоскогубцы",
+    clue_seen: "Алёна не хотела отношений, но хотела плоскогубцы. Инструмент был единственным честным участником.",
+    clue_clear: "Плоскогубцы вернулись и теперь крутят барабан у Жени. Джекпот без эмоциональной аренды.",
+  },
+  11: {
+    title: "Дело №11 · Третий возврат",
+    clue_seen: "Арина называла возвраты инвестицией. Банкомат с чувствами уже стёр кнопки.",
+    clue_clear: "Третий возврат не прошёл. Портфель пуст, турникет закрыт, проценты списаны.",
+  },
+  12: {
+    title: "Дело №12 · Архив на 50 гигабайт",
+    clue_seen: "Пятилетняя хранила смех, фотографии и телевизор по чеку. Архив был её единственной собственностью.",
+    clue_clear: "Хор выключен, микрофон забран, кассета перемотана. Пять лет закрыты без права перезаписи.",
+  },
+};
+
+function caseFile(stage) {
+  return CASE_FILES[Number(stage)] || null;
+}
+
+function getCaseProgress() {
+  const stats = (META && META.profile && META.profile.stats) || (typeof PLAYER !== "undefined" && PLAYER && PLAYER.stats) || {};
+  const seen = stats.story_stage_seen || {};
+  const clears = stats.story_stage_clears || {};
+  const rows = [];
+  for (let stage = 1; stage <= 12; stage += 1) {
+    const clue = caseFile(stage);
+    if (!clue) continue;
+    rows.push({
+      stage,
+      title: clue.title,
+      clueSeen: clue.clue_seen,
+      clueClear: clue.clue_clear,
+      seen: Boolean(Number(seen[stage])),
+      closed: Boolean(Number(clears[stage])),
+    });
+  }
+  const closed = rows.filter((row) => row.closed).length;
+  const seenCount = rows.filter((row) => row.seen || row.closed).length;
+  return { rows, closed, seenCount };
+}
+
+function getArchiveBonuses() {
+  const { closed } = getCaseProgress();
+  return {
+    closed,
+    hp: Math.min(24, closed * 2),
+    block: closed >= 6 ? 2 : 0,
+    energy: closed >= 9 ? 1 : 0,
+  };
+}
+
+function renderCaseArchiveCard() {
+  const archive = getArchiveBonuses();
+  const total = 12;
+  const evidence = archive.closed * 2;
+  const bonus = archive.hp
+    ? `+${archive.hp} HP${archive.block ? ` · +${archive.block} стартового щита` : ""}${archive.energy ? " · +1 ОД на старте" : ""}`
+    : "Пока без бонусов — закрой первое дело.";
+  return `
+    <div class="dossier-item case-archive-card">
+      <div class="dossier-meta">
+        <div><strong>ДЕЛО ВСЕЙ ЖИЗНИ</strong><span class="rating-chip">${archive.closed}/${total}</span></div>
+        <div style="color:#d8b870;margin:2px 0;">Улик: ${evidence}/24 · Закрыто: ${archive.closed}/${total}</div>
+        <div class="muted">${bonus}. Дело закрывается после победы над боссом этапа; улики видны ниже.</div>
+      </div>
+    </div>`;
+}
+
+function renderCaseBlock(stage) {
+  const progress = getCaseProgress().rows.find((row) => row.stage === stage);
+  if (!progress) return "";
+  const stateLabel = progress.closed ? "ДЕЛО ЗАКРЫТО" : progress.seen ? "УЛИКА 1/2" : "НЕ ОТКРЫТО";
+  return `
+    <div class="case-file ${progress.closed ? "is-closed" : progress.seen ? "is-open" : "is-locked"}">
+      <div class="case-file-head"><strong>${escHtml(progress.title)}</strong><span class="case-status">${stateLabel}</span></div>
+      ${progress.seen || progress.closed ? `<div class="case-clue"><b>Улика 1.</b> ${escHtml(progress.clueSeen)}</div>` : `<div class="case-clue muted">Встреться с боссом, чтобы открыть первую улику.</div>`}
+      ${progress.closed ? `<div class="case-clue"><b>Улика 2.</b> ${escHtml(progress.clueClear)}</div>` : `<div class="case-clue muted">Закрой дело победой, чтобы получить вторую улику и архивный бонус.</div>`}
+    </div>`;
+}
+
 function renderDossier() {
   if (!CONFIG) return;
   const list = $("dossier-list");
@@ -665,6 +795,7 @@ function renderDossier() {
     tb.classList.toggle("active", tb.dataset.dossierTab === dossierTab);
   });
   list.innerHTML = "";
+  if (dossierTab === "main") list.insertAdjacentHTML("beforeend", renderCaseArchiveCard());
   if ((dossierTab === "raid" || dossierTab === "archive")) {
     const rev = dossierTab === "archive"
       ? ((CONFIG.raid_events || []).find((e) => e.id === "vlad_husband") || null)
@@ -792,6 +923,11 @@ function renderDossier() {
         crRow.appendChild(btn);
       });
       meta.appendChild(crRow);
+    }
+    const caseBlock = renderCaseBlock(b.stage);
+    const meta = div.children[1];
+    if (caseBlock && meta && typeof meta.insertAdjacentHTML === "function") {
+      meta.insertAdjacentHTML("beforeend", caseBlock);
     }
     list.appendChild(div);
   });

@@ -85,6 +85,17 @@ function startNewRun(forceTut = false, mode = "story", startStage = 0) {
     busy: false
   };
   state.endless = null;
+  // Case files are already server-backed through story_stage_clears; applying
+  // their archive bonus here keeps it a readable meta layer, not a second save.
+  if (typeof getArchiveBonuses === "function") {
+    const archive = getArchiveBonuses();
+    if (archive.closed > 0) {
+      state.hero.maxHp += archive.hp;
+      state.hero.hp += archive.hp;
+      state.hero.block += archive.block;
+      state.hero.energy += archive.energy;
+    }
+  }
   // Snapshot the achievement condition before battle XP can level allies up.
   state.starterLv1 = typeof isStarterLv1Run === "function" ? isStarterLv1Run() : false;
   if (typeof trackEvent === "function") trackEvent("run_start", { mode, stage: Number(startStage) || 0 });
