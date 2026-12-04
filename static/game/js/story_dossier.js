@@ -57,6 +57,16 @@ function jumpToStoryCard(key, btn) {
   else list.scrollTop = top;
 }
 
+function isStoryNewbie() {
+  if (META && META.profile && META.profile.story_cleared_tanya) return false;
+  if (PLAYER && PLAYER.stats && (PLAYER.stats.wins_count || 0) > 0) return false;
+  const metaStats = (META && META.profile && META.profile.stats) || {};
+  const playerStats = (PLAYER && PLAYER.stats) || {};
+  const seen = { ...(metaStats.story_stage_seen || {}), ...(playerStats.story_stage_seen || {}) };
+  const clears = { ...(metaStats.story_stage_clears || {}), ...(playerStats.story_stage_clears || {}) };
+  return !Object.keys(seen).length && !Object.keys(clears).length;
+}
+
 function renderStoryChapterRail() {
   const rail = $("story-chapter-rail");
   if (!rail) return;
@@ -71,7 +81,7 @@ function renderStoryChapterRail() {
   if (storyAct === 1 && story.prologue && story.prologue.lines) {
     entries.push({ key: "prologue", label: "Пролог", title: story.prologue.title });
   }
-  const newbie = !(META && META.profile && META.profile.story_cleared_tanya) && (!PLAYER.stats || (PLAYER.stats.wins_count || 0) === 0);
+  const newbie = isStoryNewbie();
   (CONFIG.bosses || []).forEach((b, i) => {
     if (i < actStart || i >= actEnd) return;
     if (newbie && i > 0) return;
@@ -164,7 +174,7 @@ function renderStoryChronicle() {
   });
   list.innerHTML = "";
   const story = CONFIG.story;
-  const newbie = !(META && META.profile && META.profile.story_cleared_tanya) && (!PLAYER.stats || (PLAYER.stats.wins_count || 0) === 0);
+  const newbie = isStoryNewbie();
   const actStart = storyAct === 2 ? 8 : 0;
   const actEnd = storyAct === 2 ? 12 : 8;
 
@@ -273,7 +283,7 @@ function renderHardmodePicker() {
   const pick = Math.max(0, Math.min(unlocked, hardmodePick));
   const row = hardmodeTierRow(pick) || {};
   const ap = (hm.ap || {});
-  const newbie = !PLAYER.stats || (PLAYER.stats.wins_count || 0) === 0;
+  const newbie = isStoryNewbie();
   const visibleTiers = newbie ? (hm.tiers || []).filter((t) => t.tier <= 0) : (hm.tiers || []);
   if (newbie && hardmodePick > 0) hardmodePick = 0;
   const chip = (t) => {
