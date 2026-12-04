@@ -1,9 +1,9 @@
 # Таня vs Бывшие (90s Edition) — GDD v4.14
 
 > **Базовая точка аудита:** `32bd29c` (master до правок v4) → статический аудит AntiGravity v4.2 от `02.12.2026` → второй продуктовый аудит v4.6 → P1-полировка v4.8 → swipe v4.9 → art CSS v4.10 → P2-волна v4.11 → фикс выбора героя v4.11.1 → shadow-combat v4.12 → ally replay v4.13 → menu polish + retention v4.14.
-> **Проверка после правок v4.14:** `npm test` — **21 файл / 227 тестов passed**, `npm run typecheck` — 0 ошибок, `build:client` — 16 JS / **554.9 KB min**, `style.min.css` — **162.7 KB min**, client `v02caff4ff2`. Playwright 390×844: меню, интро, бой, туториал, развилка, награда, end-screen, дневная кассета, aftermath, result card; console/pageerror 0.
+> **Проверка после правок v4.14:** `npm test` — **21 файл / 227 тестов passed**, `npm run typecheck` — 0 ошибок, `build:client` — 16 JS / **554.9 KB min**, `style.min.css` — **162.8 KB min**, client `v0e12285cdb`. Playwright 390×844: меню, интро (кнопки 44px, без horizontal overflow), бой, туториал, развилка, награда, end-screen, дневная кассета, aftermath, result card; console/pageerror 0.
 > **Сборка сейчас:** `build:client` рекурсивно собирает JS (включая `js/combat/combat-core.js`) и пишет `style.min.css`; cache-bust считается из SHA-256 содержимого.
-> **Production v4.14:** worker `7235839e-4cbd-4ebe-880b-266cc3193aab`, client `v02caff4ff2`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003`–`0010` применены (`0006` — analytics, `0007` — raid watermark, `0008` — battle-log dedupe, `0009` — combat shadow, `0010` — combat setup).
+> **Production v4.14:** worker `a0edd913-b98d-4753-bb2f-e25a525f0573`, client `v0e12285cdb`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003`–`0010` применены (`0006` — analytics, `0007` — raid watermark, `0008` — battle-log dedupe, `0009` — combat shadow, `0010` — combat setup).
 > **P2-статус:** Login Widget, аналитика FTUE/D1/D7, result card, реакции напарниц, achievements-from-log и split combat-core готовы; deterministic replay идёт как shadow-симулятор stages 1-12, все 26 предметов, endless и действия напарниц (6 героинь, 24 навыка + 6 ульт; запись `combat_runs`, без влияния на награды), полный паритет и монетизация — не сделаны (§11).
 > **Стори-референсы:** `STORY_REFERENCES.md` — локальная сводка по приватным чатам, в git не коммитится.
 
