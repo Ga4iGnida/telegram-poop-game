@@ -502,7 +502,7 @@
       "name": "Лиза",
       "title": "Бессердечная черствая тварь",
       "avatar": "/game/assets/chars/liza.webp",
-      "cooldown": 6,
+      "cooldown": 3,
       "initial_cd": 1,
       "quote": "Ц. А минусы будут?",
       "skills": [
@@ -558,7 +558,7 @@
       "name": "Рита",
       "title": "Аристократка с битой от бабушки",
       "avatar": "/game/assets/chars/rita.webp",
-      "cooldown": 6,
+      "cooldown": 3,
       "initial_cd": 1,
       "quote": "Бабушка сказала: бита лишней не будет!",
       "skills": [
@@ -618,7 +618,7 @@
       "name": "Таня",
       "title": "Бийская Закалка · 150 см Ярости",
       "avatar": "/game/assets/chars/tanya.webp",
-      "cooldown": 6,
+      "cooldown": 3,
       "initial_cd": 1,
       "quote": "Ща стулом переебу, и похуй!",
       "skills": [
@@ -669,7 +669,7 @@
       "name": "Артём",
       "title": "Пофигист-Кальянщик",
       "avatar": "/game/assets/chars/artem_hero.webp",
-      "cooldown": 6,
+      "cooldown": 3,
       "initial_cd": 1,
       "quote": "Похуй, я удар на себя возьму.",
       "skills": [
@@ -720,7 +720,7 @@
       "name": "Женя",
       "title": "Рыжий Приколист с маршрутки",
       "avatar": "/game/assets/chars/jenya_hero.webp",
-      "cooldown": 6,
+      "cooldown": 3,
       "initial_cd": 1,
       "quote": "Я рыжий Женёк, я обожаю побеждать!",
       "skills": [
@@ -893,7 +893,7 @@
       "name": "Руслан",
       "title": "Дон Жирлионе · Начальник",
       "avatar": "/game/assets/chars/ruslan_hero.webp",
-      "cooldown": 6,
+      "cooldown": 3,
       "initial_cd": 1,
       "quote": "Выписываю штраф в следующую ЗП.",
       "skills": [

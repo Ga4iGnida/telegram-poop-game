@@ -64,9 +64,12 @@ if ($("btn-intro-gate-skip")) $("btn-intro-gate-skip").onclick = () => {
 if ($("btn-boosty")) {
   $("btn-boosty").onclick = (event) => {
     const tg = window.Telegram && window.Telegram.WebApp;
-    if (tg && typeof tg.openLink === "function") {
-      event.preventDefault();
-      tg.openLink("https://boosty.to/ga4ignida");
+    if (!tg || typeof tg.openLink !== "function") return; // обычный <a href> откроет ссылку
+    event.preventDefault();
+    try {
+      tg.openLink("https://boosty.to/ga4ignida", { try_instant_view: false });
+    } catch (_) {
+      window.open("https://boosty.to/ga4ignida", "_blank", "noopener");
     }
   };
 }
