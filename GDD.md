@@ -1,10 +1,10 @@
 # Таня vs Бывшие (90s Edition) — GDD v4.12
 
 > **Базовая точка аудита:** `32bd29c` (master до правок v4) → статический аудит AntiGravity v4.2 от `02.12.2026` → второй продуктовый аудит v4.6 → P1-полировка v4.8 → swipe v4.9 → art CSS v4.10 → P2-волна v4.11 → фикс выбора героя v4.11.1 → shadow-combat v4.12.
-> **Проверка после правок v4.12:** `npm test` — **21 файл / 217 тестов passed**, `npm run typecheck` — 0 ошибок, `build:client` — 16 JS / **553.6 KB min**, `style.min.css` — **162.3 KB min**, client `v8340bb1202`. Playwright 390×844 и 390×700 — меню, бой, туториал, развилка, награда, end-screen, дневная кассета, aftermath, result card; console/pageerror 0.
+> **Проверка после правок v4.12:** `npm test` — **21 файл / 218 тестов passed**, `npm run typecheck` — 0 ошибок, `build:client` — 16 JS / **553.9 KB min**, `style.min.css` — **162.3 KB min**, client `v031a759f47`. Playwright 390×844 и 390×700 — меню, бой, туториал, развилка, награда, end-screen, дневная кассета, aftermath, result card; console/pageerror 0.
 > **Сборка сейчас:** `build:client` рекурсивно собирает JS (включая `js/combat/combat-core.js`) и пишет `style.min.css`; cache-bust считается из SHA-256 содержимого.
-> **Production v4.12:** worker `32068efa-fe8e-470a-9453-c67692ba83fd`, client `v8340bb1202`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003`–`0010` применены (`0006` — analytics, `0007` — raid watermark, `0008` — battle-log dedupe, `0009` — combat shadow, `0010` — combat setup).
-> **P2-статус:** Login Widget, аналитика FTUE/D1/D7, result card, реакции напарниц, achievements-from-log и split combat-core готовы; deterministic replay идёт как shadow-симулятор stages 1-9 (запись `combat_runs`, без влияния на награды), полный паритет и монетизация — не сделаны (§11).
+> **Production v4.12:** worker `32068efa-fe8e-470a-9453-c67692ba83fd`, client `v031a759f47`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003`–`0010` применены (`0006` — analytics, `0007` — raid watermark, `0008` — battle-log dedupe, `0009` — combat shadow, `0010` — combat setup).
+> **P2-статус:** Login Widget, аналитика FTUE/D1/D7, result card, реакции напарниц, achievements-from-log и split combat-core готовы; deterministic replay идёт как shadow-симулятор stages 1-12 (запись `combat_runs`, без влияния на награды), полный паритет и монетизация — не сделаны (§11).
 > **Стори-референсы:** `STORY_REFERENCES.md` — локальная сводка по приватным чатам, в git не коммитится.
 
 ---
@@ -122,7 +122,7 @@
 - **V4.7 (закрыто):** `extractToken` больше не принимает `?token=` — только `Authorization: Bearer` или тело POST; regression-тест 403 на query. TTL сокращён до 24 часов, клиент обновляет токен из `initData` при каждом открытии Mini App.
 
 **Остаётся (P2):**
-- Полностью серверно проверить форк/синергии/урон нельзя без детерминированного replay боя; P1-аудит (лог, HP-бюджет, соло-evidence) закрыт. В v4.12 запущен shadow-симулятор stages 1-9: он пишет `combat_runs` и вердикты, но пока не влияет на награды; полная симуляция — P2-проект.
+- Полностью серверно проверить форк/синергии/урон нельзя без детерминированного replay боя; P1-аудит (лог, HP-бюджет, соло-evidence) закрыт. В v4.12 запущен shadow-симулятор stages 1-12: он пишет `combat_runs` и вердикты, но пока не влияет на награды; полная симуляция — P2-проект.
 - `total_damage` и часть достижений всё ещё принимают клиентский урон в пределах серверных капов.
 - Solo-финиш больше не берёт `damage` из тела: выплата считается по серверному чекпоинту (`solo.hp - boss_hp` + HP убитых кентов). Сам чекпоинт всё ещё клиентский, полной серверной симуляции нет.
 - Split `battle.js` / `style.css`, Login Widget и физический iOS-прогон.
@@ -323,7 +323,7 @@ npm run deploy       # wrangler deploy
 - **Не проверено:** реальный Telegram WebView/iOS, полный 12-этапный проход в Telegram, BotFather, нагрузка D1/аналитики.
 
 ### 11.6. Что осталось из P2
-1. **Deterministic replay:** текущий лог `{t,d,hp,e,s,u,k}` не воспроизводит бой; нужен seed + init + action log/чекпоинты + общий серверный combat-движок. В v4.12 уже работает shadow-MVP: action log с RNG, тикет, `combat_runs`, симулятор карт/героев/саммонов и stages 1-9 реплеи; stages 4–12 и рейды/endless ещё не покрыты, enforcement не включён.
+1. **Deterministic replay:** текущий лог `{t,d,hp,e,s,u,k}` не воспроизводит бой; нужен seed + init + action log/чекпоинты + общий серверный combat-движок. В v4.12 уже работает shadow-MVP: action log с RNG, тикет, `combat_runs`, симулятор карт/героев/саммонов и stages 1-12 реплеи; рейды/endless ещё не покрыты, enforcement не включён.
 2. **Монетизация:** отложена до retention; GDD прямо это фиксирует.
 3. **Арт:** запечённые рамки, альфа-чистка, выборочный upscale, единый стиль портретов.
 4. **CSS:** разбить `style.css` без `@import` (отдельные `<link>`/сборка), затем проверить каскад.

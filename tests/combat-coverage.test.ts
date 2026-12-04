@@ -35,7 +35,7 @@ describe("combat coverage manifest", () => {
     expect(Object.keys(COMBAT_CARD_COVERAGE).sort()).toEqual(configuredCardIds());
     expect(cardCoverageSummary().total).toBe(80);
     expect(Object.keys(COMBAT_BOSS_COVERAGE).sort()).toEqual(configuredBossIds());
-    expect(bossCoverageSummary()).toEqual({ simulated: 36, pending: 12, total: 48 });
+    expect(bossCoverageSummary()).toEqual({ simulated: 48, pending: 0, total: 48 });
   });
 
   it("does not claim coverage for an effect the reducer rejects", () => {

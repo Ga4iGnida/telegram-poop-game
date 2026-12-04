@@ -601,6 +601,28 @@ describe("server combat simulator", () => {
     expect(result.reason).toBe("not_enough_energy");
   });
 
+  it("applies depression as a 25% damage cut on the next turn", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "alena_ploskogubcy",
+        hp: 1000,
+        max_hp: 1000,
+        block: 0,
+        atk: 0,
+        moves: [{ type: "debuff_depress", dmg: 0 }],
+      },
+      hero: { id: "tanya", hp: 100, max_hp: 100, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: [],
+      draw_pile: ["chair_pgvgv"],
+      card_levels: { chair_pgvgv: 1 },
+    }), [
+      { action: { type: "end" }, rolls: [] },
+      { action: { type: "play", card: "chair_pgvgv" }, rolls: [0.9, 0.9], has_rolls: true },
+    ]);
+    expect(result.supported).toBe(false);
+    expect(result.damage).toBe(11);
+  });
+
   it("compares battle damage, turns and winner", () => {
     const result = simulateBattle(setup(), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [] }]);
     expect(compareBattleClaim(result, { battle_damage: 22, battle_turns: 1, won: true })).toEqual({ ok: true });

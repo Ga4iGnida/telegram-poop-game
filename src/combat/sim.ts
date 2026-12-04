@@ -95,6 +95,16 @@ export interface CombatSetup {
       rage_gift?: number;
       cleanse_poison?: number;
       summon_every?: number;
+      summons?: Array<{
+        id: string;
+        name?: string;
+        atk?: number;
+        hp?: number;
+        max_hp?: number;
+        tags?: string[] | Record<string, unknown> | null;
+        value?: number;
+        deathrattle_dmg?: number;
+      }>;
       summon?: {
         id: string;
         name?: string;
@@ -116,6 +126,16 @@ export interface CombatSetup {
   card_levels: Record<string, number>;
   items?: string[];
   enemy_summons?: Array<{
+    id: string;
+    name?: string;
+    atk?: number;
+    hp?: number;
+    max_hp?: number;
+    tags?: string[] | Record<string, unknown> | null;
+    value?: number;
+    deathrattle_dmg?: number;
+  }>;
+  start_summons?: Array<{
     id: string;
     name?: string;
     atk?: number;
@@ -318,6 +338,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     card_tax: Math.max(0, int(setup.hero.card_tax)),
     hand_penalty_next: Math.max(0, int(setup.hero.hand_penalty_next)),
     energy_penalty_next: Math.max(0, int(setup.hero.energy_penalty_next)),
+    depression_turns: 0,
     heal_cut: false,
     poison: 0,
     burn: 0,
@@ -431,6 +452,9 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (Number(boss.phase2.rage_gift) > 0) {
       hero.rage = Math.min(100, hero.rage + int(boss.phase2.rage_gift));
     }
+    if (Array.isArray(boss.phase2.summons)) {
+      for (const summon of boss.phase2.summons) spawnEnemySummon(summon);
+    }
     const extra = boss.phase2.extra_move;
     if (extra && typeof extra === "object" && !boss.moves.some((move) => move.id && move.id === extra.id)) {
       boss.moves.push(extra);
@@ -517,6 +541,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       dmg = Math.round(dmg * (1 + Math.min(0.2, Math.max(0, hero.combo - 1) * 0.05)));
       dmg += hero.atk_transfer;
       if (hero.hero_dmg_buff_turns > 0) dmg = Math.round(dmg * (1 + hero.hero_dmg_buff_pct));
+      if (hero.depression_turns > 0) dmg = Math.round(dmg * 0.75);
     }
     if (boss.vuln_turns > 0) dmg = Math.round(dmg * 1.35);
     if (direct && boss.evade_turns > 0) dmg = Math.round(dmg * 0.6);
@@ -615,6 +640,12 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
 
   const cleanseHero = () => {
     hero.frost_turns = 0;
+    hero.poison = 0;
+    hero.burn = 0;
+    hero.burn_turns = 0;
+    hero.vuln_turns = 0;
+    hero.depression_turns = 0;
+    hero.heal_cut = false;
     hero.debuff_immune_turns = Math.max(hero.debuff_immune_turns, 0);
   };
 
@@ -916,6 +947,16 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     } else if (kind === "evade") {
       takeHeroDamage(int(move.dmg));
       boss.evade_turns = Math.max(boss.evade_turns, 1);
+    } else if (kind === "steal_block_hit") {
+      const stolen = Math.floor(hero.block * 0.5);
+      if (stolen > 0) {
+        hero.block -= stolen;
+        boss.block += stolen;
+      }
+      takeHeroDamage(int(move.dmg));
+    } else if (kind === "debuff_depress") {
+      takeHeroDamage(int(move.dmg));
+      hero.depression_turns = Math.max(hero.depression_turns, 2);
     } else if (Number(move.dmg) > 0) {
       takeHeroDamage(int(move.dmg));
     }
@@ -996,6 +1037,18 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       if (boss.mechanic?.id === "debt_tax") {
         hero.card_tax = Math.max(hero.card_tax, Math.max(0, int(boss.mechanic.val, 1)));
       }
+      if (boss.mechanic?.id === "card_thief" && state.turns >= 2 && state.turns % 2 === 0) {
+        hero.depression_turns = Math.max(hero.depression_turns, 1);
+      }
+      if (boss.mechanic?.id === "heal_while_taunt") {
+        const tauntAlive = state.enemy_summons.some((summon) => summon.hp > 0 && summonTag(summon, "taunt"));
+        if (tauntAlive) {
+          boss.hp = Math.min(boss.max_hp, boss.hp + Math.max(0, int(boss.mechanic.val, 9)));
+          hero.depression_turns = Math.max(hero.depression_turns, 1);
+        } else {
+          spawnEnemySummon((setup.start_summons || [])[0]);
+        }
+      }
       if (boss.mechanic?.id === "no_shield_ping" && hero.block <= 0) {
         hero.hp = Math.max(0, hero.hp - Math.max(0, int(boss.mechanic.val, 2)));
       }
@@ -1066,6 +1119,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (hero.debuff_immune_turns > 0) hero.debuff_immune_turns -= 1;
     if (hero.weak_turns > 0) hero.weak_turns -= 1;
     if (hero.vuln_turns > 0) hero.vuln_turns -= 1;
+    if (hero.depression_turns > 0) hero.depression_turns -= 1;
     if (hero.pohuism > 0) hero.pohuism -= 1;
     if (boss.frost_turns > 0) boss.frost_turns -= 1;
     if (boss.evade_turns > 0) boss.evade_turns -= 1;

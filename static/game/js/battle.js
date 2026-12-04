@@ -3391,6 +3391,16 @@ function ensureCombatCapture() {
       value: Number(s.value) || 0,
       deathrattle_dmg: Number(s.deathrattle_dmg) || 0,
     })) : [],
+    start_summons: Array.isArray(b.startSummons) ? b.startSummons.map((s) => ({
+      id: String(s.id || ""),
+      name: String(s.name || s.id || ""),
+      atk: Number(s.atk) || 0,
+      hp: Number(s.hp) || 0,
+      max_hp: Number(s.max_hp) || 0,
+      tags: s.tags || null,
+      value: Number(s.value) || 0,
+      deathrattle_dmg: Number(s.deathrattle_dmg) || 0,
+    })) : [],
     last_played: state.lastPlayedCardId || null,
     tutorial: Boolean(typeof tutActive !== "undefined" && tutActive)
   };

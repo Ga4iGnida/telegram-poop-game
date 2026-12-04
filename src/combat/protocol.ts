@@ -6,7 +6,7 @@ import type { CombatAction, CombatSetup } from "./sim";
 export const COMBAT_PROTOCOL_VERSION = 1;
 // Bump whenever reducer semantics change so old tickets cannot be scored under
 // a different implementation.
-export const COMBAT_SIM_VERSION = 15;
+export const COMBAT_SIM_VERSION = 16;
 const TICKET_TYPE = "combat_ticket";
 const TICKET_MAX_AGE_SEC = 6 * 60 * 60;
 const MAX_ACTIONS = 300;
@@ -151,6 +151,26 @@ function parseSetup(raw: unknown): CombatSetup | null {
       });
     }
   }
+  const startSummons: NonNullable<CombatSetup["start_summons"]> = [];
+  if (s.start_summons != null) {
+    if (!Array.isArray(s.start_summons) || s.start_summons.length > 4) return null;
+    for (const item of s.start_summons) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+      const row = item as Record<string, any>;
+      const id = cleanId(row.id);
+      if (!id) return null;
+      startSummons.push({
+        id,
+        name: cleanId(row.name, 120),
+        atk: int(row.atk),
+        hp: int(row.hp),
+        max_hp: int(row.max_hp),
+        tags: tags(row.tags),
+        value: int(row.value),
+        deathrattle_dmg: int(row.deathrattle_dmg),
+      });
+    }
+  }
   const deck = list(s.deck, 40);
   const hand = list(s.hand, 10);
   const drawPile = list(s.draw_pile, 40);
@@ -214,6 +234,7 @@ function parseSetup(raw: unknown): CombatSetup | null {
     card_levels: levels,
     items,
     enemy_summons: enemySummons,
+    start_summons: startSummons,
     last_played: cleanId(s.last_played) || null,
     tutorial: Boolean(s.tutorial),
   };
