@@ -6,7 +6,7 @@ import type { CombatAction, CombatSetup } from "./sim";
 export const COMBAT_PROTOCOL_VERSION = 1;
 // Bump whenever reducer semantics change so old tickets cannot be scored under
 // a different implementation.
-export const COMBAT_SIM_VERSION = 2;
+export const COMBAT_SIM_VERSION = 3;
 const TICKET_TYPE = "combat_ticket";
 const TICKET_MAX_AGE_SEC = 6 * 60 * 60;
 const MAX_ACTIONS = 300;
@@ -32,7 +32,7 @@ export interface CombatPayload {
   run_id: string;
   battle_id: string;
   setup: CombatSetup;
-  actions: Array<{ action: CombatAction; rolls: number[] }>;
+  actions: Array<{ action: CombatAction; rolls: number[]; has_rolls?: boolean }>;
   claimed: {
     battle_damage: number;
     battle_turns: number;
@@ -177,6 +177,7 @@ function parseSetup(raw: unknown): CombatSetup | null {
     card_levels: levels,
     items,
     last_played: cleanId(s.last_played) || null,
+    tutorial: Boolean(s.tutorial),
   };
 }
 
@@ -196,15 +197,25 @@ export function parseCombatPayload(raw: unknown): { ok: true; payload: CombatPay
     const row = item as Record<string, any>;
     const type = String(row.type || "");
     if (type !== "play" && type !== "end" && type !== "ult") return { ok: false, reason: "unsupported_action" };
-    if (type === "play") {
-      const card = cleanId(row.card);
-      if (!card) return { ok: false, reason: "malformed" };
-      actions.push({ action: { type: "play", card }, rolls: [] });
-    } else if (type === "ult") {
-      actions.push({ action: { type: "ult" }, rolls: [] });
-    } else {
-      actions.push({ action: { type: "end" }, rolls: [] });
+    let rolls: number[] = [];
+    let hasRolls = false;
+    if (row.rolls !== undefined) {
+      if (!Array.isArray(row.rolls) || row.rolls.length > 300) return { ok: false, reason: "malformed" };
+      rolls = [];
+      for (const value of row.rolls) {
+        const n = Number(value);
+        if (!Number.isFinite(n) || n < 0 || n > 1) return { ok: false, reason: "malformed" };
+        rolls.push(n);
+      }
+      hasRolls = true;
     }
+    const action: CombatAction = type === "play"
+      ? { type: "play", card: cleanId(row.card) }
+      : type === "ult"
+        ? { type: "ult" }
+        : { type: "end" };
+    if (action.type === "play" && !action.card) return { ok: false, reason: "malformed" };
+    actions.push({ action, rolls, has_rolls: hasRolls });
   }
   if (!c.claimed || typeof c.claimed !== "object" || Array.isArray(c.claimed)) {
     return { ok: false, reason: "malformed" };

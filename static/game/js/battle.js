@@ -19,7 +19,7 @@ function drawCards(count) {
     if (state.hand.length >= 6) break;
     if (state.drawPile.length === 0) {
       if (state.discardPile.length === 0) break;
-      state.drawPile = shuffle(state.discardPile);
+      state.drawPile = shuffle(state.discardPile, combatRandom);
       state.discardPile = [];
     }
     const cid = state.drawPile.pop();
@@ -534,7 +534,7 @@ function applySynergyBonus(bonus) {
   }
   if (bonus.stun) {
     const chance = Math.min(0.95, (Number(bonus.stun) >= 1 ? 1 : Number(bonus.stun) || 0) + T("stun_bonus"));
-    if (Math.random() < chance) {
+    if (combatRandom() < chance) {
       const sr = stunBossOrPure6(b, "СТАН!");
       if (sr.applied) parts.push("СТАН");
       else if (sr.dmg) parts.push(`Стан→+${sr.dmg} ур.`);
@@ -633,7 +633,7 @@ function tryArtemCounter(applyDebuffFn) {
     spawnFloat("hero-float-layer", "ИММУНИТЕТ", "shield");
     return;
   }
-  if (Math.random() < Math.min(1, T("debuff_resist"))) {
+  if (combatRandom() < Math.min(1, T("debuff_resist"))) {
     spawnFloat("hero-float-layer", "СОПРОТИВЛЕНИЕ", "shield");
     grantCleanseBlock();
     return;
@@ -648,7 +648,7 @@ function tryArtemCounter(applyDebuffFn) {
     return;
   }
   const pohuiChance = T("pohui_guarantee") > 0 ? 1 : 0.5;
-  if (hid === "artem" && Math.random() < pohuiChance) {
+  if (hid === "artem" && combatRandom() < pohuiChance) {
     state.hero.pohuism = (state.hero.pohuism || 0) + 1;
     addHeroBlock(6);
     dealDamageToBoss(4, { pierce: true, direct: false, applyDepression: false, canCrit: false });
@@ -732,7 +732,7 @@ function dealDamageToBoss(rawDmg, { pierce = false, direct = true, applyDepressi
 
   let isCrit = false;
   if (canCrit && (!tutActive || (h.critNextBonus || 0) >= 1)) {
-    isCrit = Math.random() < getHeroCritChance(extraCrit, false);
+    isCrit = combatRandom() < getHeroCritChance(extraCrit, false);
     h.critNextBonus = 0;
     if (isCrit) {
       dmg = Math.round(dmg * critMult);
@@ -898,7 +898,7 @@ function dealDamageToHero(rawDmg, { pierceHalf = false, pierce = false } = {}) {
   }
 
   // Уклонение (карта «Уволиться по-тихому»)
-  if (h.evadeTurns > 0 && dmg > 0 && Math.random() < 0.70) {
+  if (h.evadeTurns > 0 && dmg > 0 && combatRandom() < 0.70) {
     sfx("evade");
     spawnFloat("hero-float-layer", "УКЛОН!", "shield");
     playAnimeFX("parry", "hero-float-layer", { label: "70% УКЛОН!", color: "#7cc9ff" });
@@ -907,7 +907,7 @@ function dealDamageToHero(rawDmg, { pierceHalf = false, pierce = false } = {}) {
   }
 
   // Пассивное уклонение Жени («Плюшевый капюшон»)
-  if (dmg > 0 && T("evade_chance") > 0 && Math.random() < T("evade_chance")) {
+  if (dmg > 0 && T("evade_chance") > 0 && combatRandom() < T("evade_chance")) {
     sfx("evade");
     spawnFloat("hero-float-layer", "УКЛОН!", "shield");
     logMsg(`${b.name} промахнулся — уклонение!`);
@@ -1091,7 +1091,7 @@ function playHandCard(idx) {
   const startCdReduce = Math.round(T("start_cd_reduce"));
   if (startCdReduce > 0 && state.cardCooldowns) {
     const cdIds = Object.keys(state.cardCooldowns);
-    if (cdIds.length) reduceCooldownMap([cdIds[Math.floor(Math.random() * cdIds.length)]], startCdReduce);
+    if (cdIds.length) reduceCooldownMap([cdIds[Math.floor(combatRandom() * cdIds.length)]], startCdReduce);
   }
   state.hand.splice(idx, 1);
   if (state.lockedCardIdx > idx) state.lockedCardIdx--;
@@ -1118,7 +1118,7 @@ function playHandCard(idx) {
       h.rage = Math.min(100, h.rage + (st.rage ?? 15));
       sfx("heavyHit");
       playAnimeFX("heavy", "boss-float-layer", { label: "ХРЯСЬ!" });
-      const sr = Math.random() < cardStunChance(st.stun ?? 0.25) ? stunBossOrPure6(b, "СТАН!") : null;
+      const sr = combatRandom() < cardStunChance(st.stun ?? 0.25) ? stunBossOrPure6(b, "СТАН!") : null;
       if (sr && sr.applied) {
         spawnFloat("boss-float-layer", "СТАН!", "crit");
         msg = `${card.displayName}! -${dealt} HP + ${b.name} ОГЛУШЁН!`;
@@ -1312,7 +1312,7 @@ function playHandCard(idx) {
       h.rage = Math.min(100, h.rage + (st.rage ?? 14));
       sfx("heavyHit");
       playAnimeFX("heavy", "boss-float-layer", { label: "КИРПИЧ!" });
-      const sr = Math.random() < cardStunChance(st.stun ?? 0.3) ? stunBossOrPure6(b, "СТАН!") : null;
+      const sr = combatRandom() < cardStunChance(st.stun ?? 0.3) ? stunBossOrPure6(b, "СТАН!") : null;
       if (sr && sr.applied) {
         msg = `${card.displayName}: -${dealt} HP и СТАН!`;
       } else {
@@ -1528,7 +1528,7 @@ function playHandCard(idx) {
       if (st.penalty) { const fine = applyFine(st.penalty); b.penalty = (b.penalty || 0) + fine; parts.push(`+${fine} Штраф`); }
       if (st.stun) {
         const chance = Number(st.stun) >= 1 ? 1 : cardStunChance(st.stun);
-        if (Math.random() < chance) {
+        if (combatRandom() < chance) {
           const sr = stunBossOrPure6(b, "СТАН!");
           if (sr.applied) parts.push("СТАН");
           else if (sr.dmg) parts.push(`Стан→+${sr.dmg} ур.`);
@@ -1598,6 +1598,7 @@ function playHandCard(idx) {
     saveRunProgress();
     advanceTutorial("play_card");
   }
+  finishCombatAction();
 }
 
 function getUltInfo() {
@@ -1645,7 +1646,7 @@ function getHeroAvatar() {
 // «Я ОБОЖАЮ ПОБЕДАТЬ!»: слот-машина Жени, один барабан из шести.
 function jenyaRollDrum(ult) {
   const slot = (ult && ult.slot) || [];
-  return slot.length ? slot[Math.floor(Math.random() * slot.length)] : null;
+  return slot.length ? slot[Math.floor(combatRandom() * slot.length)] : null;
 }
 
 // Применяет один выпавший барабан; накопление по правилам типа эффекта.
@@ -2055,7 +2056,7 @@ function executeAllySkill(allyId, skillId) {
     al.ultReady = false;
     setAllyUltCooldown();
     const pool = u.team_buffs || [];
-    const pick = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+    const pick = pool.length ? pool[Math.floor(combatRandom() * pool.length)] : null;
     let effect = "Эмоции сдулись";
     if (pick) {
       if (pick.crit_turns) applyCritBuff(h, pick.crit_turns, pick.crit_pct ?? 0.2);
@@ -2160,7 +2161,7 @@ function executeAllySkill(allyId, skillId) {
       let obj = baseObj;
       if (Array.isArray(baseObj.random_outcomes) && baseObj.random_outcomes.length) {
         const totalW = baseObj.random_outcomes.reduce((s, o) => s + (o.weight || 1), 0);
-        let roll = Math.random() * totalW;
+        let roll = combatRandom() * totalW;
         obj = baseObj.random_outcomes[baseObj.random_outcomes.length - 1];
         for (const cand of baseObj.random_outcomes) {
           roll -= (cand.weight || 1);
@@ -2192,7 +2193,7 @@ function executeAllySkill(allyId, skillId) {
         const d = dealDamageToBoss(Math.round(obj.dmg * scale), { pierce: true, direct: false, applyDepression: false });
         parts.push(`-${d} ур.`);
       }
-      if (obj.stun && Math.random() < obj.stun) {
+      if (obj.stun && combatRandom() < obj.stun) {
         const sr = stunBossOrPure6(b, "СТАН!");
         if (sr.applied) parts.push("СТАН");
         else if (sr.dmg) parts.push(`Стан→+${sr.dmg} ур.`);
@@ -2787,13 +2788,14 @@ async function endTurn() {
     drawCards(drawCount);
     dealAnimationNeeded = true;
     if (didLockAttack && state.hand.length > 0) {
-      state.lockedCardIdx = Math.floor(Math.random() * state.hand.length);
+      state.lockedCardIdx = Math.floor(combatRandom() * state.hand.length);
     }
     pickNextBossMove();
   } catch (err) {
     console.error("endTurn error:", err);
     logMsg("Ошибка хода, попробуй ещё раз.");
   } finally {
+    finishCombatAction();
     if (!finished) {
       const endAct = (state.mode === "raid" && state.raid) ? state.raid._endAction : null;
       if (state.raid) state.raid._endAction = null;
@@ -3070,7 +3072,7 @@ function openRewardScreen(defeatedEnemy, earned, opts = {}) {
     const out = [];
     while (out.length < count && avail.length) {
       const total = avail.reduce((s, c) => s + CARD_REWARD_WEIGHTS[c.rarity], 0);
-      let r = Math.random() * total;
+      let r = combatRandom() * total;
       let idx = avail.length - 1;
       for (let i = 0; i < avail.length; i++) {
         r -= CARD_REWARD_WEIGHTS[avail[i].rarity];
@@ -3114,7 +3116,7 @@ function pickWeightedItem(pool) {
   if (!Array.isArray(pool) || !pool.length) return null;
   const weights = pool.map(itemDropWeight);
   const total = weights.reduce((a, b) => a + b, 0);
-  let r = Math.random() * total;
+  let r = combatRandom() * total;
   for (let i = 0; i < pool.length; i++) {
     r -= weights[i];
     if (r <= 0) return pool[i];
@@ -3371,10 +3373,11 @@ function ensureCombatCapture() {
     discard_pile: Array.isArray(state.discardPile) ? state.discardPile.slice() : [],
     card_levels: { ...(state.cardLevels || {}) },
     items: Array.isArray(state.items) ? state.items.slice() : [],
-    last_played: state.lastPlayedCardId || null
+    last_played: state.lastPlayedCardId || null,
+    tutorial: Boolean(typeof tutActive !== "undefined" && tutActive)
   };
   const battleId = `s1w0-${runId}-${Date.now()}`.slice(0, 64);
-  COMBAT_CAPTURE = { runId, battleId, setup, actions: [], ticket: "", ready: false, ticketPromise: null };
+  COMBAT_CAPTURE = { runId, battleId, setup, actions: [], currentRolls: null, ticket: "", ready: false, ticketPromise: null };
   const capture = COMBAT_CAPTURE;
   if (!TOKEN || typeof fetch !== "function") return;
   capture.ticketPromise = fetch("/api/game/run/start", {
@@ -3402,14 +3405,33 @@ function resetCombatCapture() {
   COMBAT_CAPTURE = null;
 }
 
+function combatRandom() {
+  const value = Math.random();
+  if (COMBAT_CAPTURE && COMBAT_CAPTURE.currentRolls) {
+    COMBAT_CAPTURE.currentRolls.push(value);
+  }
+  return value;
+}
+
+function finishCombatAction() {
+  if (COMBAT_CAPTURE) COMBAT_CAPTURE.currentRolls = null;
+}
+
 function recordCombatAction(action) {
-  if (!COMBAT_CAPTURE || COMBAT_CAPTURE.actions.length >= 300) return;
-  COMBAT_CAPTURE.actions.push(action);
+  if (!COMBAT_CAPTURE || COMBAT_CAPTURE.actions.length >= 300) {
+    finishCombatAction();
+    return;
+  }
+  const entry = { ...action, rolls: [] };
+  COMBAT_CAPTURE.actions.push(entry);
+  COMBAT_CAPTURE.currentRolls = entry.rolls;
+  COMBAT_CAPTURE.setup.tutorial = Boolean(typeof tutActive !== "undefined" && tutActive);
 }
 
 async function combatPayloadForScore(battleLog, battleWon) {
   const capture = COMBAT_CAPTURE;
   if (!capture) return null;
+  finishCombatAction();
   if (!capture.ready && capture.ticketPromise) {
     await Promise.race([
       capture.ticketPromise,

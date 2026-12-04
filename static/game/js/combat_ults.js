@@ -98,8 +98,8 @@ function triggerUlt() {
       let hitDmg = dealDamageToBoss(perHit, { pierce: true, direct: false, applyDepression: false, canCrit: true });
       if (state._lastHitCrit) anyCrit = true;
       const hitFx = [];
-      if (Math.random() < chance) {
-        const pick = fxPool[Math.floor(Math.random() * fxPool.length)];
+      if (combatRandom() < chance) {
+        const pick = fxPool[Math.floor(combatRandom() * fxPool.length)];
         if (pick === "stun") {
           const sr = stunBossOrPure6(b, "СТАН!");
           if (sr.applied) { applied.push("Стан"); hitFx.push("СТАН"); }
