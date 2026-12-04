@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import worker from "../src/index";
 import { signGameToken } from "../src/lib/token";
+import { baseGameConfig } from "../src/game/config";
 import { simulateBattle, type CombatSetup } from "../src/combat/sim";
 import { createTestEnv, queryTestDb, type TestEnv } from "./helpers/d1";
 
@@ -93,6 +94,25 @@ describe("combat shadow API", () => {
     const rows = queryTestDb<{ verdict: string; setup_json: string }>(env, "SELECT verdict, setup_json FROM combat_runs WHERE user_id = 42 AND run_id = 'run-1'");
     expect(rows[0]?.verdict).toBe("verified");
     expect(rows[0]?.setup_json).toContain('"hero"');
+  });
+
+  it("issues stage-1 tickets for every configured hero", async () => {
+    const tok = await signGameToken({ uid: 43, un: "user", fn: "User" }, env.BOT_TOKEN);
+    const heroes = Object.keys((baseGameConfig().heroes || {}) as Record<string, unknown>);
+    for (const hero of heroes) {
+      const start = await post(env, "/api/game/run/start", {
+        token: tok,
+        run_id: `run-${hero}`,
+        battle_id: `battle-${hero}`,
+        mode: "story",
+        stage: 1,
+        difficulty: 0,
+        hero_id: hero,
+      }, tok);
+      expect(start.status, hero).toBe(200);
+      const issued = await start.json() as any;
+      expect(issued.ok, hero).toBe(true);
+    }
   });
 
   it("does not accept a combat ticket as a session token", async () => {

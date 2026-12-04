@@ -249,7 +249,8 @@ export async function handleRunStart(req: Request, env: Env): Promise<Response> 
   const stage = safeInt(body.stage, 0, 12, 0);
   const difficulty = safeInt(body.difficulty, 0, 10, 0);
   const hero = String(body.hero_id || "tanya").trim().slice(0, 32);
-  if (mode !== "story" || stage !== 1 || difficulty !== 0 || hero !== "tanya") {
+  const heroes = (baseGameConfig().heroes || {}) as Record<string, unknown>;
+  if (mode !== "story" || stage !== 1 || difficulty !== 0 || !heroes[hero]) {
     return apiError(400, "out_of_scope");
   }
   const battleId = String(body.battle_id || crypto.randomUUID()).trim().slice(0, 64);
