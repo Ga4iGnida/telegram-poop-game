@@ -604,6 +604,17 @@ function openEnemyModal(enemy, overrideStage = null, isCreepFlag = null) {
     : `Макс. HP: ${Math.max(1, Math.round(Number(enemy.max_hp) || 1))}`;
   $("enemy-modal-trait").textContent = enemy.trait || "Коварный противник у подъезда.";
   $("enemy-modal-intro").textContent = enemy.intro || "";
+  const caseBox = $("enemy-modal-case");
+  if (caseBox) {
+    const storyBoss = state && state.mode === "story" && !isCr && Number(enemy.stage) > 0;
+    if (storyBoss && caseFile(enemy.stage)) {
+      caseBox.innerHTML = renderCaseBlock(Number(enemy.stage));
+      caseBox.classList.remove("hidden");
+    } else {
+      caseBox.innerHTML = "";
+      caseBox.classList.add("hidden");
+    }
+  }
 
   const movesList = $("enemy-modal-moves");
   movesList.innerHTML = "";
@@ -750,29 +761,45 @@ function getCaseProgress() {
   return { rows, closed, seenCount, evidence };
 }
 
+function announceCaseClosure(stage) {
+  const file = caseFile(stage);
+  if (!file) return;
+  const row = getCaseProgress().rows.find((r) => r.stage === Number(stage));
+  if (!row || row.closed) return;
+  if (typeof logMsg === "function") logMsg(`ДЕЛО №${stage} ЗАКРЫТО · улика 2/2: ${file.clue_clear}`);
+  if (typeof spawnFloat === "function") spawnFloat("boss-float-layer", `ДЕЛО №${stage} ЗАКРЫТО`, "crit");
+  if (typeof trackEvent === "function") trackEvent("case_closed", { stage: Number(stage) });
+}
+
 function getArchiveBonuses() {
-  const { closed } = getCaseProgress();
+  const { closed, evidence } = getCaseProgress();
   return {
     closed,
     hp: Math.min(24, closed * 2),
     block: closed >= 6 ? 2 : 0,
     energy: closed >= 9 ? 1 : 0,
+    // Evidence is also a small, permanent crit layer: every 4 clues = +1%.
+    crit: Math.min(0.06, Math.floor(evidence / 4) * 0.01),
   };
 }
 
 function renderCaseArchiveCard() {
+  const progress = getCaseProgress();
   const archive = getArchiveBonuses();
   const total = 12;
-  const evidence = getCaseProgress().evidence;
-  const bonus = archive.hp
-    ? `+${archive.hp} HP${archive.block ? ` · +${archive.block} стартового щита` : ""}${archive.energy ? " · +1 ОД на старте" : ""}`
-    : "Пока без бонусов — закрой первое дело.";
+  const critPct = Math.round(archive.crit * 100);
+  const bonus = [
+    archive.hp ? `+${archive.hp} HP` : "",
+    archive.block ? `+${archive.block} стартового щита` : "",
+    archive.energy ? "+1 ОД на старте" : "",
+    critPct ? `+${critPct}% крита` : "",
+  ].filter(Boolean).join(" · ") || "Пока без бонусов — закрой первое дело.";
   return `
     <div class="dossier-item case-archive-card">
       <div class="dossier-meta">
         <div><strong>ДЕЛО ВСЕЙ ЖИЗНИ</strong><span class="rating-chip">${archive.closed}/${total}</span></div>
-        <div style="color:#d8b870;margin:2px 0;">Улик: ${evidence}/24 · Закрыто: ${archive.closed}/${total}</div>
-        <div class="muted">${bonus}. Дело закрывается после победы над боссом этапа; улики видны ниже.</div>
+        <div style="color:#d8b870;margin:2px 0;">Улик: ${progress.evidence}/24 · Закрыто: ${archive.closed}/${total}</div>
+        <div class="muted">${bonus}. Каждые 4 улики дают +1% крита. Дело закрывается после победы над боссом этапа; улики видны ниже.</div>
       </div>
     </div>`;
 }

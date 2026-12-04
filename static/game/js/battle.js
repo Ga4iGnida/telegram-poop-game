@@ -72,6 +72,7 @@ function getHeroCritChance(extraCrit = 0, isPreview = false) {
   if (hmCritDown) chance -= Number(hmCritDown); // хардмод: −10% крита (мод ступени 5)
   chance += getItemEffect("crit_bonus");
   chance += T("crit");
+  chance += Number(h.archiveCrit) || 0;
   if (state && (state.heroId || "tanya") === "jenya") chance += 0.15;
   chance += extraCrit;
   // Мировой рейд: кап 60% (кап рулетки A2), соло-архив не ограничиваем.
@@ -2951,6 +2952,9 @@ function checkBattleOutcome(victoryDelayMs = VIS(700)) {
     $("boss-poop-stamp").classList.remove("hidden");
     playAnimeFX("ko", "boss-float-layer", { label: state.boss.isCreep ? "ВЫНЕСЕН!" : "ОПУЩЕН!" });
     const b = state.boss;
+    if (state.mode === "story" && !b.isCreep && typeof announceCaseClosure === "function") {
+      announceCaseClosure(b.stage);
+    }
     const speedBonus = Math.max(15, 160 - state.battleTurn * 15);
     const earned = b.score_reward + speedBonus + (b.isCreep ? Math.floor(state.hero.hp / 2) : state.hero.hp);
     state.score += earned;
@@ -3335,7 +3339,7 @@ function ensureCombatCapture() {
       crit_next: Number(h.critNextBonus) || 0,
       crit_buff_turns: Number(h.critBuffTurns) || 0,
       crit_buff_pct: 0.2,
-      crit_chance_bonus: typeof T === "function" ? Number(T("crit")) || 0 : 0,
+      crit_chance_bonus: (typeof T === "function" ? Number(T("crit")) || 0 : 0) + (Number(h.archiveCrit) || 0),
       crit_dmg_bonus: typeof T === "function" ? Number(T("crit_dmg")) || 0 : 0,
       atk_transfer: Number(h.atkTransfer) || 0,
       skip_enemy_turn: Number(h.skipEnemyTurn) || 0,

@@ -7065,3 +7065,5 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
 .case-clue { color: #bdb6a5; margin-top: 3px; }
 .case-clue b { color: #d8b870; }
 .case-file.is-closed .case-clue { color: #d8d2c2; }
+.enemy-case-box { margin: 8px 0 4px; }
+.enemy-case-box .case-file { margin-top: 0; padding-top: 0; border-top: 0; }

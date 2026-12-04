@@ -87,14 +87,15 @@ function startNewRun(forceTut = false, mode = "story", startStage = 0) {
   state.endless = null;
   // Case files are already server-backed through story_stage_clears; applying
   // their archive bonus here keeps it a readable meta layer, not a second save.
+  // HP is a run-wide bonus; block/energy are re-applied at every encounter below.
   if (typeof getArchiveBonuses === "function") {
     const archive = getArchiveBonuses();
+    state.archive = archive;
     if (archive.closed > 0) {
       state.hero.maxHp += archive.hp;
       state.hero.hp += archive.hp;
-      state.hero.block += archive.block;
-      state.hero.energy += archive.energy;
     }
+    state.hero.archiveCrit = archive.crit;
   }
   // Snapshot the achievement condition before battle XP can level allies up.
   state.starterLv1 = typeof isStarterLv1Run === "function" ? isStarterLv1Run() : false;
@@ -1363,6 +1364,21 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
   const t1 = (heroObj.passive && heroObj.passive.turn1_energy ? heroObj.passive.turn1_energy : 0) + Math.round(T("turn1_energy"));
   state.hero.energy += t1;
   if (Math.random() < Math.min(1, T("turn1_energy_chance"))) state.hero.energy += 1;
+  const archive = state.archive || (typeof getArchiveBonuses === "function" ? getArchiveBonuses() : null);
+  if (archive) {
+    state.archive = archive;
+    state.hero.archiveCrit = Number(archive.crit) || 0;
+    state.hero.block += Number(archive.block) || 0;
+    state.hero.energy += Number(archive.energy) || 0;
+    if (stageIdx === 0 && waveIndex === 0 && (archive.block || archive.energy || archive.crit)) {
+      const bits = [
+        archive.block ? `+${archive.block} щита` : "",
+        archive.energy ? `+${archive.energy} ОД` : "",
+        archive.crit ? `+${Math.round(archive.crit * 100)}% крита` : "",
+      ].filter(Boolean);
+      logMsg(`Архив дел: ${bits.join(" · ")} на этот бой.`);
+    }
+  }
 
   Object.keys(state.allies || {}).forEach((aid) => {
     state.allies[aid].uses = 0;
