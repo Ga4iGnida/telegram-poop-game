@@ -100,6 +100,17 @@ describe("server combat simulator", () => {
     expect(result.damage).toBe(45);
   });
 
+  it("applies the gold fist crit damage item", () => {
+    const result = simulateBattle(setup({
+      boss: { id: "vanya", hp: 50, max_hp: 100, block: 0, atk: 5, moves: [{ type: "attack", dmg: 5 }] },
+      hand: ["biysk_fist"],
+      card_levels: { biysk_fist: 10 },
+      items: ["zolotoy_kastet_94"],
+    }), [{ action: { type: "play", card: "biysk_fist" }, rolls: [0], has_rolls: true }]);
+    expect(result.supported).toBe(true);
+    expect(result.damage).toBe(65);
+  });
+
   it("compares battle damage, turns and winner", () => {
     const result = simulateBattle(setup(), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [] }]);
     expect(compareBattleClaim(result, { battle_damage: 22, battle_turns: 1, won: true })).toEqual({ ok: true });
