@@ -3308,7 +3308,7 @@ function combatCaptureScope() {
   return Boolean(state
     && state.mode === "story"
     && Number(state.stageIndex) === 0
-    && Number(state.waveIndex) === 0
+    && Number(state.waveIndex) <= 1
     && Number(state.battleTurn) <= 1
     && !state.raid
     && Number(window.HARDMODE_TIER || 0) === 0);
@@ -3318,7 +3318,8 @@ function ensureCombatCapture() {
   if (!combatCaptureScope()) return;
   const runId = String(state.runId || "");
   if (!runId) return;
-  if (COMBAT_CAPTURE && COMBAT_CAPTURE.runId === runId) return;
+  const captureKey = `${runId}:${Number(state.stageIndex) || 0}:${Number(state.waveIndex) || 0}`;
+  if (COMBAT_CAPTURE && COMBAT_CAPTURE.key === captureKey) return;
   const h = state.hero || {};
   const b = state.boss || {};
   const setup = {
@@ -3376,8 +3377,8 @@ function ensureCombatCapture() {
     last_played: state.lastPlayedCardId || null,
     tutorial: Boolean(typeof tutActive !== "undefined" && tutActive)
   };
-  const battleId = `s1w0-${runId}-${Date.now()}`.slice(0, 64);
-  COMBAT_CAPTURE = { runId, battleId, setup, actions: [], currentRolls: null, ticket: "", ready: false, ticketPromise: null };
+  const battleId = `s${Number(state.stageIndex) + 1}w${Number(state.waveIndex) || 0}-${runId}-${Date.now()}`.slice(0, 64);
+  COMBAT_CAPTURE = { key: captureKey, runId, battleId, setup, actions: [], currentRolls: null, ticket: "", ready: false, ticketPromise: null };
   const capture = COMBAT_CAPTURE;
   if (!TOKEN || typeof fetch !== "function") return;
   capture.ticketPromise = fetch("/api/game/run/start", {
@@ -3440,7 +3441,8 @@ async function combatPayloadForScore(battleLog, battleWon) {
   }
   if (!capture.ready || !capture.ticket || !capture.actions.length) return null;
   if (String(state.runId || "") !== capture.runId) return null;
-  if (Number(state.stageIndex) !== 0 || Number(state.waveIndex) !== 0) return null;
+  if (Number(state.stageIndex) !== 0 || Number(state.waveIndex) > 1) return null;
+  if (capture.key && capture.key !== `${capture.runId}:${Number(state.stageIndex) || 0}:${Number(state.waveIndex) || 0}`) return null;
   return {
     ticket: capture.ticket,
     run_id: capture.runId,
