@@ -11,18 +11,6 @@ function syncMenuScrollHint() {
 const menuScrollScreen = $("screen-menu");
 if (menuScrollScreen) menuScrollScreen.addEventListener("scroll", syncMenuScrollHint, { passive: true });
 window.addEventListener("resize", syncMenuScrollHint);
-const menuScrollHint = $("menu-scroll-hint");
-if (menuScrollHint) {
-  menuScrollHint.onclick = () => {
-    sfx("click");
-    if (!menuScrollScreen) return;
-    if (typeof menuScrollScreen.scrollBy === "function") {
-      menuScrollScreen.scrollBy({ top: Math.round(menuScrollScreen.clientHeight * 0.75), behavior: "smooth" });
-    } else {
-      menuScrollScreen.scrollTop += Math.round(menuScrollScreen.clientHeight * 0.75);
-    }
-  };
-}
 updateContinueButton();
 window.addEventListener("beforeunload", saveRunProgress);
 document.addEventListener("visibilitychange", () => {

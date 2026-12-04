@@ -7007,17 +7007,16 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
 .menu-scroll-hint {
   position: fixed;
   left: 50%;
-  bottom: calc(10px + max(0px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)));
+  bottom: calc(8px + max(0px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)));
   z-index: 40;
-  min-height: 44px;
-  padding: 8px 18px;
+  padding: 6px 12px;
   transform: translateX(-50%);
-  border: 2px solid var(--nicotine);
-  background: rgba(16, 20, 18, 0.94);
+  border: 1px dashed var(--nicotine);
+  background: rgba(16, 20, 18, 0.88);
   color: var(--paper);
   font-family: var(--font-pixel);
-  font-size: calc(10px * var(--fs) * var(--pixel-adjust));
-  box-shadow: 3px 3px 0 #000;
-  cursor: pointer;
+  font-size: calc(9px * var(--fs) * var(--pixel-adjust));
+  line-height: 1;
+  opacity: 0.9;
+  pointer-events: none;
 }
-.menu-scroll-hint:active { transform: translate(-50%, 2px); box-shadow: 1px 1px 0 #000; }
