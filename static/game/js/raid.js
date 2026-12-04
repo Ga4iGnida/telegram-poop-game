@@ -1195,6 +1195,7 @@ function openRaidRoulette({ catchupLeft = 0, catchupTotal = 0, onDone = null } =
 }
 
 function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
+  if (typeof resetCombatCapture === "function") resetCombatCapture();
   const prevStageIdx = Number(state.stageIndex) || 0;
   const isEndless = state.mode === "endless";
   let stageTpl = CONFIG.bosses[stageIdx];

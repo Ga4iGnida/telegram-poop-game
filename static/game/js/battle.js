@@ -3384,6 +3384,10 @@ function ensureCombatCapture() {
   }).catch(() => {});
 }
 
+function resetCombatCapture() {
+  COMBAT_CAPTURE = null;
+}
+
 function recordCombatAction(action) {
   if (!COMBAT_CAPTURE || COMBAT_CAPTURE.actions.length >= 300) return;
   COMBAT_CAPTURE.actions.push(action);
