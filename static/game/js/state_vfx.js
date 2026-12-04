@@ -305,6 +305,7 @@ function applyUiSettings() {
   const root = document.documentElement;
   if (body && body.classList) {
     body.classList.toggle("font-normal", uiPrefs.fontMode === "normal");
+    body.classList.toggle("font-large", uiPrefs.fontScalePct > 110);
   }
   if (root && root.classList) {
     const flashesOff = !!uiPrefs.flashesDisabled || !!uiPrefs.animationsDisabled;
@@ -2044,7 +2045,9 @@ async function init() {
 
   setLoadingProgress(30, "Загрузка шрифтов и звука...");
   await waitFontsAndVideo();
-  await preloadAllAssets();
+  // Non-critical art must not block the menu. The browser will fetch card/boss
+  // art on demand; the rest warms in the background.
+  preloadAllAssets().catch(() => {});
   setLoadingProgress(98, "Подготовка колоды...");
 
   renderRaidMenuBanner();

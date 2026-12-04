@@ -2,7 +2,7 @@
 import { ANALYTICS_EVENTS, analyticsDay, getAnalyticsReport, getTodayAnalytics, recordAnalyticsEvent } from "../db/analytics";
 import { all, jparse } from "../db/client";
 import { getGameOverrides, isAdmin } from "../db/settings";
-import { getGameDeck, getGameLeaderboard, getGameLeaderboardMeta, getEndlessLeaderboard, getPlayerGameStats, getGameRun, saveGameDeck, saveGameRun, clearGameRun, submitGameRun, getRunReceipt, claimRunReward, saveBattleLog } from "../db/scores";
+import { getGameDeck, getGameLeaderboard, getGameLeaderboardMeta, getEndlessLeaderboard, getPlayerGameStats, getGameRun, saveGameDeck, saveGameRun, clearGameRun, submitGameRun, getRunReceipt, claimRunReward, saveBattleLog, acquireScoreLock, releaseScoreLock } from "../db/scores";
 import { getRaidEvent, getRaidLeaderboard, getRaidParticipant } from "../db/raid";
 import { getDmBlockedUids } from "../db/targets";
 import { getOrCreateMetaProfile, getTalentsState, awardRunRewards, getPlayerAllies, getPlayerAchievements, getPublicPlayerProfile, enrichLeaderboardDifficulty, ensureDailyQuests } from "../db/meta";
@@ -13,9 +13,9 @@ import { evaluateCombatShadow, type CombatShadowResult } from "../combat/shadow"
 import { apiError, json, readJson, safeInt } from "../lib/http";
 import { allowRate } from "../lib/rate-limit";
 import { getBotUsername, tgApi, downloadTelegramFile } from "../lib/telegram";
-import { signGameToken, verifyGameToken } from "../lib/token";
+import { signGameToken } from "../lib/token";
 import { verifyLoginWidget, verifyWebAppInitData } from "../lib/telegram-auth";
-import { extractToken, gameUser, hasMaintenanceAccess, jsonWithSerializedField, maintenanceState, resolveEventId } from "./common";
+import { extractToken, gameUser, hasMaintenanceAccess, jsonWithSerializedField, maintenanceState, resolveEventId, sessionPayload } from "./common";
 
 const GAME_JSON_CACHE = new Map<string, string>();
 
@@ -82,18 +82,19 @@ export async function buildMetaBundle(env: Env, uid: number): Promise<Record<str
 
 export async function handleGameConfig(req: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
+  const payload = await sessionPayload(env, extractToken(req, url));
+  const uid = payload ? Number(payload.uid || 0) || 0 : 0;
+  const username = payload ? String(payload.un || "") : "";
+  const displayName = payload ? String(payload.fn || "Гость") : "Гость";
+  // Rate-limit before touching D1: the config payload is large and this path is public.
+  const rateKey = uid ? `config:u:${uid}` : `config:ip:${req.headers.get("cf-connecting-ip") || "local"}`;
+  if (!allowRate(rateKey, 60, 60_000)) return apiError(429, "rate_limited");
+
   const eventId = await resolveEventId(env, url.searchParams.get("event_id"));
   if (!eventId) return apiError(400, "bad_event");
 
   const overrides = await getGameOverrides(env);
   const maint = await maintenanceState(env, overrides);
-  const payload = await verifyGameToken(extractToken(req, url), env.BOT_TOKEN);
-  const uid = payload ? Number(payload.uid || 0) || 0 : 0;
-  const username = payload ? String(payload.un || "") : "";
-  const displayName = payload ? String(payload.fn || "Гость") : "Гость";
-  // The config payload is large; keep the anonymous copy cacheable and both paths rate-limited.
-  const rateKey = uid ? `config:u:${uid}` : `config:ip:${req.headers.get("cf-connecting-ip") || "local"}`;
-  if (!allowRate(rateKey, 60, 60_000)) return apiError(429, "rate_limited");
 
   const [stats, lbMeta, savedRunRaw, deckRaw, raid, participant, raidLb, leaderboard, endless, dmBlocked] = await Promise.all([
     uid ? getPlayerGameStats(env, uid) : Promise.resolve(null),
@@ -158,6 +159,8 @@ export async function handleGameConfig(req: Request, env: Env, _ctx: ExecutionCo
 
 export async function handleLeaderboard(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
+  const ip = req.headers.get("cf-connecting-ip") || "unknown";
+  if (!allowRate(`leaderboard:ip:${ip}`, 60, 10_000)) return apiError(429, "rate_limited");
   const eventId = await resolveEventId(env, url.searchParams.get("event_id"));
   if (!eventId) return apiError(400, "bad_event");
   const user = await gameUser(env, extractToken(req, url));
@@ -448,6 +451,12 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
     }
   }
 
+  // Serialize the reward half of one run. The score write above is idempotent;
+  // without this lock two parallel posts can read the same watermark and both
+  // compute a positive damage delta, paying twice.
+  const scoreLock = await acquireScoreLock(env, user.uid, runId);
+  if (!scoreLock) return apiError(429, "score_busy");
+  try {
   let rewardDamage = mode === "endless"
     ? Math.min(damageDelta, Math.max(3000, (effectiveEndlessWave || stage) * 4000))
     : Math.min(damageDelta, Math.max(2000, stage * 3000));
@@ -531,6 +540,9 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
     total_players: lbMeta.total_players,
     player_rank: lbMeta.player_rank,
   });
+  } finally {
+    await releaseScoreLock(env, user.uid, runId);
+  }
 }
 
 export async function handleSave(req: Request, env: Env): Promise<Response> {
@@ -634,7 +646,10 @@ export async function handleAuthLoginWidget(req: Request, env: Env): Promise<Res
 
 export async function handlePublicProfile(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
-  if (!(await verifyGameToken(extractToken(req, url), env.BOT_TOKEN))) return apiError(403, "unauthorized");
+  const payload = await sessionPayload(env, extractToken(req, url));
+  if (!payload) return apiError(403, "unauthorized");
+  const caller = Number(payload.uid || 0) || 0;
+  if (!allowRate(`${caller}:profile`, 60, 10_000)) return apiError(429, "rate_limited");
   const uid = Number(url.pathname.split("/").pop() || 0);
   if (!Number.isInteger(uid) || uid <= 0) return apiError(404, "not_found");
   const profile = await getPublicPlayerProfile(env, uid);
@@ -647,7 +662,7 @@ export async function handleAvatar(req: Request, env: Env): Promise<Response> {
   // Header-only on purpose: query tokens end up in logs and referrers.
   const header = req.headers.get("authorization") || "";
   const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
-  const payload = await verifyGameToken(token, env.BOT_TOKEN);
+  const payload = await sessionPayload(env, token);
   if (!payload) return new Response(null, { status: 403 });
   const uid = Number(url.pathname.split("/").pop() || 0);
   if (!Number.isInteger(uid) || uid <= 0) return new Response(null, { status: 404 });

@@ -33,7 +33,15 @@ export default {
         env.DB.prepare("DELETE FROM game_battle_logs WHERE created_at < datetime('now', '-30 days')"),
         env.DB.prepare("DELETE FROM game_analytics_events WHERE datetime(created_at) < datetime('now', '-90 days')"),
         env.DB.prepare("DELETE FROM combat_runs WHERE datetime(created_at) < datetime('now', '-90 days')"),
-      ]).then(() => undefined),
+        // Anti-replay rows are kept long enough for support/disputes, not forever.
+        env.DB.prepare("DELETE FROM game_run_receipts WHERE created_at < datetime('now', '-180 days')"),
+        env.DB.prepare("DELETE FROM game_run_reward_claims WHERE created_at < datetime('now', '-180 days')"),
+        env.DB.prepare("DELETE FROM raid_daily WHERE updated_at < datetime('now', '-180 days')"),
+        env.DB.prepare("DELETE FROM admin_log WHERE ts < datetime('now', '-365 days')"),
+        env.DB.prepare("DELETE FROM game_run_locks WHERE expires_at < CAST(strftime('%s','now') AS INTEGER) * 1000"),
+      ]).then(() => undefined).catch((err) => {
+        console.error("retention failed:", err);
+      }),
     );
   },
 };

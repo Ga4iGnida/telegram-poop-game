@@ -3,7 +3,7 @@
 Отдельный Cloudflare Worker для игры: статика `/game/` и API `/api/game/*`.
 Бот живёт в отдельном репозитории и отдельном Worker:
 
-- бот: https://github.com/Ga4iGnida/telegram-poop-bot
+- бот: https://github.com/Ga4iGnida/telegram-poop-game
 - игра: https://telegram-poop-game.klaksivex.workers.dev/game/
 
 Оба Worker'а используют одну D1-базу `telegram-poop-bot`. Схема — в `migrations/`.

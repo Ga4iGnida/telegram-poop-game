@@ -33,8 +33,39 @@ export async function readJson<T = Record<string, unknown>>(
   maxBytes: number,
 ): Promise<{ ok: true; data: T } | { ok: false; response: Response }> {
   const length = Number(req.headers.get("content-length") || 0);
-  if (length > maxBytes) return { ok: false, response: apiError(413, "payload_too_large") };
-  const raw = await req.text();
+  if (Number.isFinite(length) && length > maxBytes) {
+    return { ok: false, response: apiError(413, "payload_too_large") };
+  }
+  // Stream the body so a chunked request without content-length cannot force
+  // an unbounded allocation before the size check.
+  let raw = "";
+  if (req.body) {
+    const reader = req.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          try { await reader.cancel(); } catch (_) {}
+          return { ok: false, response: apiError(413, "payload_too_large") };
+        }
+        chunks.push(value);
+      }
+    } finally {
+      try { reader.releaseLock(); } catch (_) {}
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    raw = new TextDecoder().decode(bytes);
+  }
   if (raw.length > maxBytes) return { ok: false, response: apiError(413, "payload_too_large") };
   try {
     const data = JSON.parse(raw);

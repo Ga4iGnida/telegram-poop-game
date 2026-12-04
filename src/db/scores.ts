@@ -235,6 +235,40 @@ export async function getRunReceipt(
 
 // Returns true only for the request that won the INSERT. A concurrent duplicate
 // with the same cumulative run total / win flags gets false and pays nothing.
+// One score post at a time per run. The winner computes the damage delta and
+// pays rewards; a concurrent duplicate waits for the next retry instead of
+// double-paying. A stale lock expires after 30 seconds.
+export async function acquireScoreLock(env: Env, userId: number, runId: string): Promise<boolean> {
+  const uid = toInt(userId);
+  const rid = String(runId || "").slice(0, 64);
+  if (!uid || !rid) return false;
+  const now = Date.now();
+  try {
+    const changed = await run(
+      env,
+      `INSERT INTO game_run_locks (user_id, run_id, expires_at) VALUES (?, ?, ?)
+       ON CONFLICT(user_id, run_id) DO UPDATE SET expires_at = excluded.expires_at
+       WHERE game_run_locks.expires_at < ?`,
+      uid, rid, now + 30_000, now,
+    );
+    return changed > 0;
+  } catch (e) {
+    console.error("acquireScoreLock:", e);
+    return false;
+  }
+}
+
+export async function releaseScoreLock(env: Env, userId: number, runId: string): Promise<void> {
+  const uid = toInt(userId);
+  const rid = String(runId || "").slice(0, 64);
+  if (!uid || !rid) return;
+  try {
+    await run(env, "DELETE FROM game_run_locks WHERE user_id = ? AND run_id = ?", uid, rid);
+  } catch (e) {
+    console.error("releaseScoreLock:", e);
+  }
+}
+
 export async function claimRunReward(
   env: Env,
   userId: number,

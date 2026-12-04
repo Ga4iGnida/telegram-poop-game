@@ -18,6 +18,8 @@ import {
   saveGameRun,
   submitGameRun,
   claimRunReward,
+  acquireScoreLock,
+  releaseScoreLock,
   type SubmitGameRunArgs,
 } from "../src/db/scores";
 
@@ -439,5 +441,15 @@ describe("getGameAggregateStats", () => {
       top_endless_score: 900,
       stage_counts: { 2: 2 },
     });
+  });
+});
+
+describe("score lock", () => {
+  it("allows one holder per run and releases cleanly", async () => {
+    const env = createTestEnv();
+    expect(await acquireScoreLock(env, 7, "run-lock")).toBe(true);
+    expect(await acquireScoreLock(env, 7, "run-lock")).toBe(false);
+    await releaseScoreLock(env, 7, "run-lock");
+    expect(await acquireScoreLock(env, 7, "run-lock")).toBe(true);
   });
 });

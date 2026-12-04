@@ -2230,6 +2230,10 @@ async function endTurn() {
   ensureCombatCapture();
   recordCombatAction({ type: "end" });
   recordBattleTurn();
+  // Snapshot the stable player-turn state before the enemy phase starts.
+  // If the app is closed mid-animation, resume returns to this turn instead of
+  // a half-resolved state with an empty hand and a second enemy hit.
+  saveRunProgress();
   sfx("endTurn");
   triggerAnim($("app"), "anime-turn-sweep");
   state.busy = true;
@@ -3562,7 +3566,9 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
         fork_tug_pct: Math.max(0, Math.min(0.2, (state.fork && state.fork.tug) || 0))
       })
     });
+    if (!resp.ok) throw new Error(`score HTTP ${resp.status}`);
     const data = await resp.json();
+    if (!data || data.ok !== true) throw new Error(`score rejected: ${(data && data.error) || "unknown"}`);
     if (data.ok) {
       if (data.meta_rewards && data.meta_rewards.allies && META) {
         META.allies = data.meta_rewards.allies;
@@ -3588,6 +3594,7 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
     return data;
   } catch (e) {
     console.error("Score submit error:", e);
+    if (typeof showToast === "function") showToast("Результат не сохранился — проверь связь и попробуй ещё раз.");
     return null;
   }
 }
@@ -3627,7 +3634,10 @@ async function finishSoloRaid(won) {
 }
 
 async function finishRun(won) {
-  clearSavedRun();
+  // Raid/solo saves are cleared immediately; story/endless keeps its save
+  // until the score post is confirmed, so a 401/429/offline failure does not
+  // silently throw away the run.
+  if (state.mode === "raid") clearSavedRun();
   stopRaidFeedPolling();
   if (state.mode === "raid" && state.raid && state.raid.isSolo) {
     await finishSoloRaid(won);
@@ -3702,7 +3712,8 @@ async function finishRun(won) {
   if (typeof trackEvent === "function") trackEvent("run_end", { mode: state.mode, won: Boolean(won), stage: Math.max(1, stageReached) });
   // The winning battle already posted battle_won + enemy_kind for ally XP.
   // Repeating it here would award the final boss's ally XP twice.
-  await submitScoreToServer(won, Math.max(1, stageReached), false, "");
+  const scoreResult = await submitScoreToServer(won, Math.max(1, stageReached), false, "");
+  if (!TOKEN || (scoreResult && scoreResult.ok)) clearSavedRun();
 
   $("end-stats-grid").innerHTML = `
     <div class="stat-cell"><strong>${state.score}</strong><div class="muted">Очков за забег</div></div>

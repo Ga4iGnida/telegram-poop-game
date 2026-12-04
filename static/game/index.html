@@ -72,8 +72,8 @@
   </script>
   <script src="https://telegram.org/js/games.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="/game/fonts/fonts.css?v=4474fd4ecf" />
-  <link rel="stylesheet" href="/game/style.min.css?v=4474fd4ecf" />
+  <link rel="stylesheet" href="/game/fonts/fonts.css?v=06b24dad81" />
+  <link rel="stylesheet" href="/game/style.min.css?v=06b24dad81" />
 </head>
 <body>
   <div id="crt-overlay" aria-hidden="true"></div>
@@ -436,7 +436,7 @@
         </div>
 
         <div class="boss-card-row">
-          <div class="portrait-box boss-portrait clickable" id="boss-portrait-box" title="Нажми, чтобы открыть описание врага">
+          <div class="portrait-box boss-portrait clickable" id="boss-portrait-box" role="button" tabindex="0" data-kbd="1" aria-label="Открыть описание врага" title="Нажми, чтобы открыть описание врага">
             <img id="boss-avatar" src="/game/assets/card_back.jpg" alt="Босс" />
             <span class="inspect-badge" aria-hidden="true">?</span>
             <div id="boss-poop-stamp" class="poop-stamp hidden"><img src="/game/assets/icons/icon_poop.png" class="px-ico-stamp" alt="Опущен" /></div>
@@ -445,7 +445,7 @@
           </div>
 
           <div class="boss-info">
-            <div class="boss-name-row clickable" id="boss-name-row" title="Нажми для описания врага">
+            <div class="boss-name-row clickable" id="boss-name-row" role="button" tabindex="0" data-kbd="1" aria-label="Открыть описание врага" title="Нажми для описания врага">
               <strong id="boss-name">Ваня</strong>
               <span id="boss-block-badge" class="block-pill hidden"><img src="/game/assets/icons/icon_shield.png" class="px-ico-sm" alt="" /> 0</span>
             </div>
@@ -484,7 +484,7 @@
                 <div id="hero-hp-fill" class="hp-fill hp-hero"></div>
                 <span id="hero-hp-text" class="hp-text">90 / 90</span>
               </div>
-              <div id="hero-rage-wrap" class="rage-wrap" title="Нажми, чтобы увидеть описание Ульты">
+              <div id="hero-rage-wrap" class="rage-wrap" role="button" tabindex="0" data-kbd="1" aria-label="Открыть описание Ульты" title="Нажми, чтобы увидеть описание Ульты">
                 <div id="hero-rage-fill" class="rage-fill"></div>
                 <span id="hero-rage-text" class="rage-text"><img src="/game/assets/icons/icon_rage.png" class="px-ico-sm" alt="" /> Ярость Бийска: 0%</span>
               </div>
@@ -1073,21 +1073,21 @@
     </div>
   </div>
 
-  <script src="/game/sfx.min.js?v=4474fd4ecf"></script>
-  <script src="/game/js/state_vfx.min.js?v=4474fd4ecf"></script>
-  <script src="/game/js/story_dossier.min.js?v=4474fd4ecf"></script>
-  <script src="/game/js/deck.min.js?v=4474fd4ecf"></script>
-  <script src="/game/js/raid.min.js?v=4474fd4ecf"></script>
-  <script src="/game/js/combat/combat-core.min.js?v=4474fd4ecf"></script>
-  <script src="/game/js/combat_dots.min.js?v=4474fd4ecf"></script>
-  <script src="/game/js/combat_ults.min.js?v=4474fd4ecf"></script>
-  <script src="/game/js/battle.min.js?v=4474fd4ecf"></script>
-  <script src="/game/js/live_update.min.js?v=4474fd4ecf"></script>
-  <script src="/game/js/events_hub.min.js?v=4474fd4ecf"></script>
-  <script src="/game/js/profile_tree.min.js?v=4474fd4ecf"></script>
-  <script src="/game/js/shop_cases.min.js?v=4474fd4ecf"></script>
-  <script src="/game/js/tutorial_hub.min.js?v=4474fd4ecf"></script>
-  <script src="/game/js/result_card.min.js?v=4474fd4ecf"></script>
-  <script src="/game/js/boot.min.js?v=4474fd4ecf"></script>
+  <script src="/game/sfx.min.js?v=06b24dad81"></script>
+  <script src="/game/js/state_vfx.min.js?v=06b24dad81"></script>
+  <script src="/game/js/story_dossier.min.js?v=06b24dad81"></script>
+  <script src="/game/js/deck.min.js?v=06b24dad81"></script>
+  <script src="/game/js/raid.min.js?v=06b24dad81"></script>
+  <script src="/game/js/combat/combat-core.min.js?v=06b24dad81"></script>
+  <script src="/game/js/combat_dots.min.js?v=06b24dad81"></script>
+  <script src="/game/js/combat_ults.min.js?v=06b24dad81"></script>
+  <script src="/game/js/battle.min.js?v=06b24dad81"></script>
+  <script src="/game/js/live_update.min.js?v=06b24dad81"></script>
+  <script src="/game/js/events_hub.min.js?v=06b24dad81"></script>
+  <script src="/game/js/profile_tree.min.js?v=06b24dad81"></script>
+  <script src="/game/js/shop_cases.min.js?v=06b24dad81"></script>
+  <script src="/game/js/tutorial_hub.min.js?v=06b24dad81"></script>
+  <script src="/game/js/result_card.min.js?v=06b24dad81"></script>
+  <script src="/game/js/boot.min.js?v=06b24dad81"></script>
 </body>
 </html>

@@ -37,7 +37,7 @@ async function readSoloBody(
   req: Request,
   env: Env,
   rateKey: string,
-): Promise<{ data: Record<string, any>; uid: number; eventId: string; user: { username: string; displayName: string } } | Response> {
+): Promise<{ data: Record<string, any>; uid: number; eventId: string; frozen: boolean; user: { username: string; displayName: string } } | Response> {
   const parsed = await readJson<Record<string, any>>(req, 65536);
   if (!parsed.ok) return parsed.response;
   const data = parsed.data;
@@ -50,7 +50,7 @@ async function readSoloBody(
   if (!allowRate(`${user.uid}:${rateKey}`, 30, 10_000)) return apiError(429, "rate_limited");
   const prof = await getOrCreateMetaProfile(env, user.uid);
   if (!prof.story_cleared_tanya) return apiError(403, "act1_locked");
-  return { data, uid: user.uid, eventId, user: { username: user.username, displayName: user.displayName } };
+  return { data, uid: user.uid, eventId, frozen: maint.frozen, user: { username: user.username, displayName: user.displayName } };
 }
 
 export async function handleRaidState(req: Request, env: Env): Promise<Response> {
@@ -171,6 +171,7 @@ export async function handleRaidRoulette(req: Request, env: Env): Promise<Respon
   if (!user) return apiError(403, "unauthorized");
   const maint = await maintenanceState(env);
   if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
+  if (maint.frozen) return apiError(503, "frozen");
   if (!allowRate(`${user.uid}:raid_roulette`, 20, 10_000)) return apiError(429, "rate_limited");
   const prof = await getOrCreateMetaProfile(env, user.uid);
   if (!prof.story_cleared_tanya) return apiError(403, "act1_locked");
@@ -299,6 +300,7 @@ export async function handleRaidFeed(req: Request, env: Env): Promise<Response> 
 
 export async function handleEventsHub(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
+  if (!allowIpRate(req, "events_hub", 30)) return apiError(429, "rate_limited");
   const user = await gameUser(env, extractToken(req, url));
   const cfg = baseGameConfig();
   const active: Array<Record<string, any>> = [];
@@ -340,6 +342,7 @@ export async function handleSoloStart(req: Request, env: Env): Promise<Response>
 export async function handleSoloProgress(req: Request, env: Env): Promise<Response> {
   const r = await readSoloBody(req, env, "raid_solo_progress");
   if (r instanceof Response) return r;
+  if (r.frozen) return apiError(503, "frozen");
   const { clampSoloPayload } = await import("./common");
   const state = clampSoloPayload(r.data, r.eventId);
   const prior = await getRaidSoloRun(env, r.uid, r.eventId);
@@ -365,6 +368,7 @@ export async function handleSoloProgress(req: Request, env: Env): Promise<Respon
 export async function handleSoloFinish(req: Request, env: Env): Promise<Response> {
   const r = await readSoloBody(req, env, "raid_solo_finish");
   if (r instanceof Response) return r;
+  if (r.frozen) return apiError(503, "frozen");
   const cfg = baseGameConfig();
   const eventCfg: any = (cfg.raid_events || []).find((e: any) => (e.id || e.event_id) === r.eventId) || {};
   const solo = eventCfg.solo_config || {};

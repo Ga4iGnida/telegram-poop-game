@@ -2,6 +2,13 @@
 function startNewRun(forceTut = false, mode = "story", startStage = 0) {
   if (!CONFIG) return;
   if (CONFIG.admin_settings && CONFIG.admin_settings.maintenance && !PLAYER.is_admin && !PLAYER.is_tester) return;
+  // Starting a new run clears both save slots. Never do that silently when a
+  // resumable story/raid run is visible on the menu.
+  const hasSavedStory = typeof loadSavedRun === "function" && Boolean(loadSavedRun());
+  const hasSavedRaid = typeof loadRaidSavedRun === "function" && Boolean(loadRaidSavedRun());
+  if (!forceTut && (hasSavedStory || hasSavedRaid)
+    && typeof window.confirm === "function"
+    && !window.confirm("Начать новый забег? Текущий сохранённый прогресс будет удалён.")) return;
   clearSavedRun();
   // хардмод — только сюжетка: сбрасываем ступень, чтобы не текла в рейд/бесконечный
   if (mode !== "story" && typeof applyHardmodeToConfig === "function") applyHardmodeToConfig(0);

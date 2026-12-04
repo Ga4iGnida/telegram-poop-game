@@ -1,6 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { signGameToken, verifyGameToken } from "../src/lib/token";
+import { readJson } from "../src/lib/http";
 import { verifyWebAppInitData, verifyLoginWidget } from "../src/lib/telegram-auth";
 import { buildGameConfig } from "../src/game/config";
 
@@ -81,5 +82,33 @@ describe("game config", () => {
     expect(cfg.multipliers.score).toBe(2);
     expect(cfg.hero.ult.desc).toContain("10/13/16/19");
     expect(cfg.cards.tyson_bez_skidki.desc).toContain("12 урона");
+  });
+});
+
+describe("readJson", () => {
+  it("streams a valid small body", async () => {
+    const req = new Request("https://example.test", { method: "POST", body: '{"ok":true}' });
+    const result = await readJson<{ ok: boolean }>(req, 64);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.data.ok).toBe(true);
+  });
+
+  it("rejects an oversized chunked body without content-length", async () => {
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('{"a":"'));
+        controller.enqueue(encoder.encode("0123456789"));
+        controller.close();
+      },
+    });
+    const req = new Request("https://example.test", {
+      method: "POST",
+      body,
+      duplex: "half",
+    } as RequestInit);
+    const result = await readJson(req, 8);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.response.status).toBe(413);
   });
 });

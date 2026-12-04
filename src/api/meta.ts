@@ -15,9 +15,9 @@ async function authBody(req: Request, env: Env): Promise<{ user: { uid: number; 
   const data = parsed.data;
   const user = await gameUser(env, extractToken(req, new URL(req.url), data.token));
   if (!user) return apiError(403, "unauthorized");
+  if (!allowRate(`${user.uid}:meta`, 60, 10_000)) return apiError(429, "rate_limited");
   const maint = await maintenanceState(env);
   if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
-  if (!allowRate(`${user.uid}:meta`, 60, 10_000)) return apiError(429, "rate_limited");
   return { user: { uid: user.uid, username: user.username }, data };
 }
 
@@ -38,6 +38,7 @@ export async function handleMetaState(req: Request, env: Env): Promise<Response>
   const url = new URL(req.url);
   const user = await gameUser(env, extractToken(req, url));
   if (!user) return apiError(403, "unauthorized");
+  if (!allowRate(`${user.uid}:meta_state`, 60, 10_000)) return apiError(429, "rate_limited");
   const maint = await maintenanceState(env);
   if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
   return json(await metaBundle(env, user.uid));

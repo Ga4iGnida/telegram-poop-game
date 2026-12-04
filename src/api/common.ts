@@ -29,12 +29,21 @@ export function extractToken(req: Request, _url: URL, bodyToken?: unknown): stri
   return "";
 }
 
-export async function gameUser(env: Env, token: string): Promise<GameUser | null> {
+export async function sessionPayload(
+  env: Env,
+  token: string,
+): Promise<Record<string, unknown> | null> {
   const payload = await verifyGameToken(token, env.BOT_TOKEN);
-  const uid = tokenUserId(payload);
   // Only the classic {uid,un,fn} token authenticates a player. Narrow tokens
   // (e.g. a combat ticket) must never be accepted as a session token.
-  if (!payload || !uid || payload.typ) return null;
+  if (!payload || !tokenUserId(payload) || payload.typ) return null;
+  return payload;
+}
+
+export async function gameUser(env: Env, token: string): Promise<GameUser | null> {
+  const payload = await sessionPayload(env, token);
+  if (!payload) return null;
+  const uid = tokenUserId(payload) as number;
   return {
     uid,
     username: String(payload.un || ""),

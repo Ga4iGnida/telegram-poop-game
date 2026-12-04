@@ -164,4 +164,30 @@ describe("combat shadow API", () => {
     const denied = await call(env, "/api/game/meta/state", { headers: { authorization: `Bearer ${issued.ticket}` } });
     expect(denied.status).toBe(403);
   });
+
+  it("treats a combat ticket as anonymous on config and rejects it on profile/avatar", async () => {
+    const tok = await signGameToken({ uid: 43, un: "user2", fn: "User Two" }, env.BOT_TOKEN);
+    const start = await post(env, "/api/game/run/start", {
+      token: tok,
+      run_id: "run-3",
+      battle_id: "battle-3",
+      mode: "story",
+      stage: 1,
+      difficulty: 0,
+      hero_id: "tanya",
+    }, tok);
+    const issued = await start.json() as any;
+    const auth = { authorization: `Bearer ${issued.ticket}` };
+
+    const config = await call(env, "/api/game/config", { headers: auth });
+    expect(config.status).toBe(200);
+    const body = await config.json() as any;
+    expect(body.player.authorized).toBe(false);
+    expect(body.player.user_id).toBe(0);
+
+    const profile = await call(env, "/api/game/profile/42", { headers: auth });
+    expect(profile.status).toBe(403);
+    const avatar = await call(env, "/api/game/avatar/42", { headers: auth });
+    expect(avatar.status).toBe(403);
+  });
 });

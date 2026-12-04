@@ -7080,3 +7080,19 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
 .ult-btn { min-height: 44px; }
 
 .profile-title-badge.title-archive { color: #d8b870; border-color: #6ae08c; background: #1c241d; animation: title-shimmer 3.2s steps(3) infinite; }
+
+/* Large UI font: allow the battle column to scroll instead of clipping the hand. */
+body.font-large #screen-battle {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+body.font-large #screen-battle .hand-container {
+  flex: 0 0 auto;
+}
+
+/* Clickable combat stat pills need a 24px touch target. */
+.combat-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}

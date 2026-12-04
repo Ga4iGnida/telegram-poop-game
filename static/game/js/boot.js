@@ -11,6 +11,19 @@ function syncMenuScrollHint() {
 const menuScrollScreen = $("screen-menu");
 if (menuScrollScreen) menuScrollScreen.addEventListener("scroll", syncMenuScrollHint, { passive: true });
 window.addEventListener("resize", syncMenuScrollHint);
+// Keyboard activation for clickable divs that cannot be native buttons.
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  const target = event.target && event.target.closest ? event.target.closest('[role="button"][data-kbd="1"]') : null;
+  if (!target) return;
+  event.preventDefault();
+  event.stopPropagation();
+  target.click();
+}, true);
+document.querySelectorAll(".modal").forEach((modal) => {
+  if (!modal.hasAttribute("role")) modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+});
 updateContinueButton();
 window.addEventListener("beforeunload", saveRunProgress);
 document.addEventListener("visibilitychange", () => {

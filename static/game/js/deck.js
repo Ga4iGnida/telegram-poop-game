@@ -113,6 +113,9 @@ function buildRunSavePayload() {
 
 function saveRunProgress(localOnly) {
   if (!state || !state.hero || state.hero.hp <= 0) return;
+  // A turn in progress has already changed hand/HP/boss state. Persisting it
+  // without the pending enemy phase lets a reload skip damage or replay it.
+  if (state.busy) return;
   if (state.mode === "raid") {
     // Отдельный ключ: серверный сейв истории не должен затирать рейд на загрузке.
     try {
@@ -134,7 +137,11 @@ function saveRunProgress(localOnly) {
         keepalive: true,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token: TOKEN, save: payload })
-      }).catch(() => {});
+      }).then((resp) => {
+        if (!resp.ok) console.warn("save HTTP", resp.status);
+      }).catch((err) => {
+        console.warn("save failed", err);
+      });
     }
   } catch (_) {}
 }
@@ -169,12 +176,18 @@ function loadRaidSavedRun() {
   }
 }
 
+function clearRaidSavedRun() {
+  try {
+    localStorage.removeItem(getRaidSaveKey());
+  } catch (_) {}
+}
+
 function clearSavedRun() {
   SERVER_SAVED_RUN = null;
   try {
     localStorage.removeItem(getRunSaveKey());
-    localStorage.removeItem(getRaidSaveKey());
   } catch (_) {}
+  clearRaidSavedRun();
   if (TOKEN && typeof fetch === "function") {
     try {
       fetch("/api/game/save", {
@@ -300,13 +313,19 @@ function showResumedBattle() {
 
 async function resumeSavedRun() {
   const raidSaved = loadRaidSavedRun();
-  if (raidSaved) {
+  // A raid save from a finished/replaced event must not shadow the story save.
+  // Only resume a raid when the live event matches; otherwise drop just the raid key.
+  const raidActive = Boolean(raidSaved && RAID_STATE && RAID_STATE.active !== false
+    && String(raidSaved.raid && raidSaved.raid.eventId || "") === String(RAID_STATE.event_id || ""));
+  if (raidSaved && !raidActive) clearRaidSavedRun();
+  if (raidActive) {
     applySavedRunState(raidSaved);
     state.raid.bonuses = state.raid.bonuses || {};
     await refreshRaidStateFromServer();
     if (!RAID_STATE || RAID_STATE.active === false || (RAID_STATE.current_hp ?? 1) <= 0
       || RAID_STATE.event_id !== raidSaved.raid.eventId) {
-      clearSavedRun();
+      clearRaidSavedRun();
+      updateContinueButton();
       return;
     }
     // Пул идёт за сутки UTC+7: вчерашний урон сервер не зачтёт (max(0, run_damage - prev_daily)).
