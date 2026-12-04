@@ -403,6 +403,22 @@ describe("achievements", () => {
     expect(claimed.ok).toBe(true);
     expect(claimed.profile.owned_cosmetics).toContain("title_archive");
   });
+
+  it("backfills the archive achievement for existing 12/12 profiles", async () => {
+    const env = createTestEnv();
+    const prof = await getOrCreateMetaProfile(env, 533);
+    const clears: Record<string, number> = {};
+    for (let stage = 1; stage <= 12; stage += 1) clears[String(stage)] = 1;
+    env.__db
+      .prepare("UPDATE player_meta SET stats = ? WHERE user_id = ?")
+      .run(JSON.stringify({ ...prof.stats, story_stage_clears: clears }), 533);
+
+    const list = await getPlayerAchievements(env, 533);
+    const archive = list.find((a) => a.id === "ach_archive_12")!;
+    expect(archive.progress).toBe(12);
+    expect(archive.ready).toBe(true);
+    expect((await claimAchievement(env, 533, "ach_archive_12")).ok).toBe(true);
+  });
 });
 
 describe("public profile", () => {

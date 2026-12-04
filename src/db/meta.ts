@@ -51,6 +51,13 @@ function intMap(raw: unknown): Record<string, number> {
   return raw as Record<string, number>;
 }
 
+function countClosedCases(stats: AnyObj): number {
+  return Object.keys(intMap(stats.story_stage_clears)).filter((key) => {
+    const stageNum = Number(key);
+    return stageNum >= 1 && stageNum <= 12;
+  }).length;
+}
+
 // game_data/heroes.py — not exported into config.json.
 const MAX_ALLY_LEVEL = 10;
 const ALLY_XP_REQ = [30, 50, 80, 120, 170, 230, 300, 390, 500];
@@ -795,10 +802,7 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
 
   const inc: Record<string, number> = { total_damage: Math.max(0, damage) };
   inc.tugriki_earned = gainedTugriki + firstClearBonus + bonusTugriki;
-  const closedCases = Object.keys(intMap(stats.story_stage_clears)).filter((key) => {
-    const stageNum = Number(key);
-    return stageNum >= 1 && stageNum <= 12;
-  }).length;
+  const closedCases = countClosedCases(stats);
   const mx: Record<string, number> = {
     max_endless_wave: int(stats.max_endless_wave),
     hardmode_best_tier: Math.max(0, int(stats.hardmode_best_tier)),
@@ -1213,12 +1217,19 @@ export async function setActiveLoadout(
 
 export async function getPlayerAchievements(env: Env, userId: number): Promise<AnyObj[]> {
   const uid = int(userId);
+  const metaRow = await first<{ stats: unknown }>(env, "SELECT stats FROM player_meta WHERE user_id=?", uid);
   const rows = await all<{ achievement_id: string; progress: number; claimed: number }>(
     env,
     "SELECT achievement_id, progress, claimed FROM player_achievements WHERE user_id=?",
     uid,
   );
   const rowMap = new Map(rows.map((r) => [String(r.achievement_id), { progress: int(r.progress), claimed: Boolean(r.claimed) }]));
+  const closedCases = metaRow ? countClosedCases(jval<AnyObj>(metaRow.stats, {})) : 0;
+  const archiveRow = rowMap.get("ach_archive_12");
+  if (closedCases >= 12 && (!archiveRow || archiveRow.progress < 12)) {
+    await syncAchievementMetrics(env, uid, {}, { story_cases_closed: closedCases });
+    rowMap.set("ach_archive_12", { progress: 12, claimed: Boolean(archiveRow?.claimed) });
+  }
   return ACHIEVEMENTS.map((ach) => {
     const row = rowMap.get(String(ach.id));
     const target = int(ach.target);

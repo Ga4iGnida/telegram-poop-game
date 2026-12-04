@@ -3718,12 +3718,17 @@ async function finishRun(won) {
     const ending = (tier >= 8 && CONFIG.story.epilogue_hardcore)
       || (tier >= 1 && CONFIG.story.epilogue_hard)
       || CONFIG.story.epilogue;
-    const archiveScene = archiveClosed ? CONFIG.story.epilogue_archive : null;
+    const showArchive = archiveClosed
+      && (typeof shouldShowArchiveEpilogue !== "function" || shouldShowArchiveEpilogue());
+    const archiveScene = showArchive ? CONFIG.story.epilogue_archive : null;
+    const markArchive = () => {
+      if (typeof markArchiveEpilogueSeen === "function") markArchiveEpilogueSeen();
+    };
     const afterEnding = archiveScene
-      ? () => openStoryScene(archiveScene, "К ИТОГАМ!")
+      ? () => openStoryScene(archiveScene, "К ИТОГАМ!", markArchive)
       : null;
     if (ending) openStoryScene(ending, "К ИТОГАМ!", afterEnding);
-    else if (archiveScene) openStoryScene(archiveScene, "К ИТОГАМ!");
+    else if (archiveScene) openStoryScene(archiveScene, "К ИТОГАМ!", markArchive);
   }
 }
 

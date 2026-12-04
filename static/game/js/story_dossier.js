@@ -798,6 +798,25 @@ function announceCaseClosure(stage) {
   return true;
 }
 
+function archiveEpilogueKey() {
+  const uid = (typeof PLAYER !== "undefined" && PLAYER && PLAYER.user_id) || "guest";
+  return `tanya_archive_epilogue_seen_${uid}`;
+}
+
+function shouldShowArchiveEpilogue() {
+  try {
+    return localStorage.getItem(archiveEpilogueKey()) !== "1";
+  } catch (_) {
+    return true;
+  }
+}
+
+function markArchiveEpilogueSeen() {
+  try {
+    localStorage.setItem(archiveEpilogueKey(), "1");
+  } catch (_) {}
+}
+
 function getArchiveBonuses() {
   const { closed, evidence } = getCaseProgress();
   return {
