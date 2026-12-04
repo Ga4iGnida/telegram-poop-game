@@ -297,6 +297,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     hero_dmg_buff_turns: Math.max(0, int(setup.hero.hero_dmg_buff_turns)),
     pohuism: Math.max(0, int(setup.hero.pohuism)),
     card_tax: Math.max(0, int(setup.hero.card_tax)),
+    heal_cut: false,
     poison: 0,
     burn: 0,
     burn_turns: 0,
@@ -336,6 +337,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     vuln_turns: 0,
     stun_turns: 0,
     reflect: 0,
+    poison_on_hit_used: false,
     mechanic: setup.boss.mechanic || null,
   };
   const state = {
@@ -413,15 +415,17 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
 
   const healHero = (amount: number) => {
     let value = Math.max(0, Math.round(amount));
+    if (hero.heal_cut) value = Math.floor(value * 0.5);
     if (value > 0 && boss.mechanic?.id === "anti_heal") {
       value = Math.max(1, Math.floor(value * (1 - Number(boss.mechanic.val || 0.3))));
     }
+    hero.heal_cut = false;
     const before = hero.hp;
     hero.hp = Math.min(hero.max_hp, hero.hp + value);
     return hero.hp - before;
   };
 
-  const takeHeroDamage = (raw: number, addBossAtk = true) => {
+  const takeHeroDamage = (raw: number, addBossAtk = true, pierce = false) => {
     let dmg = Math.max(0, int(raw) + (addBossAtk ? boss.atk_bonus + boss.temp_atk_bonus : 0));
     if (boss.weak_turns > 0) dmg = Math.round(dmg * 0.65);
     if (boss.frost_turns > 0) dmg = Math.round(dmg * 0.75);
@@ -440,10 +444,18 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       return 0;
     }
 
-    const absorbed = Math.min(hero.block, dmg);
-    hero.block -= absorbed;
-    dmg -= absorbed;
+    if (!pierce) {
+      const absorbed = Math.min(hero.block, dmg);
+      hero.block -= absorbed;
+      dmg -= absorbed;
+    }
     hero.hp = Math.max(0, hero.hp - dmg);
+    if (dmg > 0) {
+      hero.rage = Math.min(100, hero.rage + Math.round(Math.min(25, Math.ceil(dmg * 1.2))));
+      if (boss.mechanic?.id === "rage_drain_hit") {
+        hero.rage = Math.max(0, hero.rage - Math.max(0, int(boss.mechanic.val, 8)));
+      }
+    }
     if (dmg > 0 && hero.block > 0 && state.items.includes("kassovyy_shchit") && boss.hp > 0) {
       dealBossDamage(4, true, false);
     }
@@ -518,6 +530,11 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     }
     if (hero.id === "tanya" && (crit || (wasBlock > 0 && boss.block === 0))) {
       hero.rage = Math.min(100, hero.rage + 6);
+    }
+    if (direct && boss.mechanic?.id === "poison_on_hit" && boss.hp > 0
+      && hero.block === 0 && !boss.poison_on_hit_used) {
+      boss.poison_on_hit_used = true;
+      applyHeroDebuff("poison", Math.max(0, int(boss.mechanic.val, 1)));
     }
     triggerPhase2();
     return dmg;
@@ -831,11 +848,20 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
         if (Number(move.dmg) > 0) takeHeroDamage(int(move.dmg));
         if (hero.hp <= 0) break;
       }
-    } else if (Number(move.dmg) > 0 || kind === "lightning") {
+    } else if (kind === "lightning") {
+      const hit = Math.max(0, int(move.dmg));
+      takeHeroDamage(hit + hero.block, true, true);
+      for (const summon of state.summons.slice()) {
+        if (summon.hp <= 0) continue;
+        summon.hp -= Math.max(1, hit);
+        if (summon.hp <= 0) summonDeath(summon);
+      }
+    } else if (Number(move.dmg) > 0) {
       takeHeroDamage(int(move.dmg));
     }
     if (hero.hp > 0) {
       if (Number(move.poison) > 0) applyHeroDebuff("poison", int(move.poison));
+      if (kind === "poison" && (move.id === "chips" || move.id === "crunch_mic")) hero.heal_cut = true;
       if (Number(move.burn) > 0) applyHeroDebuff("burn", int(move.burn));
       if (Number(move.weak) > 0) applyHeroDebuff("weak", int(move.weak));
       if (Number(move.vuln) > 0) applyHeroDebuff("vuln", int(move.vuln));
@@ -876,6 +902,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       boss.atk_bonus = Math.max(-4, boss.atk_bonus - 4);
     }
     boss.temp_atk_bonus = 0;
+    boss.poison_on_hit_used = false;
   };
 
   const endTurn = () => {

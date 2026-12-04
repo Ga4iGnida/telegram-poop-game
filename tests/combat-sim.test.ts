@@ -312,6 +312,72 @@ describe("server combat simulator", () => {
     expect(result.reason).toBe("not_enough_energy");
   });
 
+  it("applies Denis lightning through shield without consuming it", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "denis",
+        hp: 1000,
+        max_hp: 1000,
+        block: 0,
+        atk: 0,
+        moves: [{ type: "lightning", dmg: 8 }],
+      },
+      hero: { id: "tanya", hp: 100, max_hp: 100, energy: 3, energy_per_turn: 3, block: 20, rage: 0 },
+      hand: [],
+    }), [{ action: { type: "end" }, rolls: [] }]);
+    expect(result.supported).toBe(false);
+    expect(result.hero_hp).toBe(72);
+  });
+
+  it("halves the next heal after chips or crumbs", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "denis",
+        hp: 1000,
+        max_hp: 1000,
+        block: 0,
+        atk: 0,
+        moves: [{ id: "chips", type: "poison", dmg: 22, poison: 4 }],
+      },
+      hero: { id: "tanya", hp: 50, max_hp: 100, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: [],
+      draw_pile: ["support_tea"],
+      card_levels: { support_tea: 1 },
+    }), [
+      { action: { type: "end" }, rolls: [] },
+      { action: { type: "play", card: "support_tea" }, rolls: [] },
+    ]);
+    expect(result.supported).toBe(false);
+    expect(result.hero_hp).toBe(31);
+  });
+
+  it("applies Denis crumb poison once per turn on an unshielded hit", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "creep_denis_2",
+        hp: 1000,
+        max_hp: 1000,
+        block: 0,
+        atk: 0,
+        is_creep: true,
+        stage: 4,
+        mechanic: { id: "poison_on_hit", val: 1 },
+        moves: [{ type: "attack", dmg: 1 }],
+      },
+      hero: { id: "tanya", hp: 100, max_hp: 100, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: ["chair_pgvgv"],
+      card_levels: { chair_pgvgv: 1 },
+      deck: [],
+      draw_pile: [],
+      discard_pile: [],
+    }), [
+      { action: { type: "play", card: "chair_pgvgv" }, rolls: [0.9, 0.9], has_rolls: true },
+      { action: { type: "end" }, rolls: [] },
+    ]);
+    expect(result.supported).toBe(false);
+    expect(result.hero_hp).toBe(98);
+  });
+
   it("compares battle damage, turns and winner", () => {
     const result = simulateBattle(setup(), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [] }]);
     expect(compareBattleClaim(result, { battle_damage: 22, battle_turns: 1, won: true })).toEqual({ ok: true });
