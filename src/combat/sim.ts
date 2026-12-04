@@ -89,6 +89,7 @@ export interface CombatSetup {
       anti_crit?: number;
       rage_drain?: number;
       shield_steal?: number;
+      pierce_all?: boolean;
       auto_evade?: boolean;
       extra_move?: CombatBossMove | null;
     } | null;
@@ -451,8 +452,13 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     }
 
     if (!pierce) {
+      let shieldKeep = 1;
+      if (boss.mechanic?.id === "pierce_30") shieldKeep = 0.7;
+      if (boss.phase2_done && boss.phase2?.pierce_all && boss.weak_turns === 0) {
+        shieldKeep = Math.min(shieldKeep, 0.5);
+      }
       const available = pierceHalf ? Math.floor(hero.block / 2) : hero.block;
-      const absorbed = Math.min(available, dmg);
+      const absorbed = Math.min(Math.floor(available * shieldKeep), dmg);
       hero.block -= absorbed;
       dmg -= absorbed;
     }
@@ -507,6 +513,9 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (crit) {
       dmg = Math.round(dmg * ((hero.id === "jenya" ? 1.75 : 1.55) + hero.crit_dmg_bonus
         + (state.items.includes("zolotoy_kastet_94") ? 0.35 : 0)));
+    }
+    if (direct && boss.mechanic?.id === "heavy_armor") {
+      dmg = Math.max(1, dmg - Math.max(0, int(boss.mechanic.val, 4)));
     }
     const wasBlock = boss.block;
     if (!pierce && boss.block > 0) {
@@ -932,6 +941,9 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       }
       if (boss.mechanic?.id === "no_shield_ping" && hero.block <= 0) {
         hero.hp = Math.max(0, hero.hp - Math.max(0, int(boss.mechanic.val, 2)));
+      }
+      if (boss.mechanic?.id === "enrage_turn" && boss.weak_turns === 0) {
+        boss.atk_bonus += Math.max(0, int(boss.mechanic.val, 2));
       }
     }
     if (boss.id === "vova" && state.turns === 2) {

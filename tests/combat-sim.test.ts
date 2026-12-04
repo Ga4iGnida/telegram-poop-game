@@ -492,6 +492,72 @@ describe("server combat simulator", () => {
     expect(result.hero_hp).toBe(99);
   });
 
+  it("grows Vlad-2 attack at the end of a non-stunned turn", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "vlad2",
+        hp: 1000,
+        max_hp: 1000,
+        block: 0,
+        atk: 0,
+        mechanic: { id: "enrage_turn", val: 2 },
+        moves: [{ type: "attack", dmg: 0 }, { type: "attack", dmg: 10 }],
+      },
+      hero: { id: "tanya", hp: 100, max_hp: 100, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: [],
+    }), [
+      { action: { type: "end" }, rolls: [] },
+      { action: { type: "end" }, rolls: [] },
+    ]);
+    expect(result.supported).toBe(false);
+    expect(result.hero_hp).toBe(88);
+  });
+
+  it("reduces direct card damage with the bouncer's heavy armor", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "creep_vlad2_1",
+        hp: 100,
+        max_hp: 100,
+        block: 0,
+        atk: 0,
+        is_creep: true,
+        stage: 7,
+        mechanic: { id: "heavy_armor", val: 4 },
+        moves: [{ type: "attack", dmg: 1 }],
+      },
+      hero: { id: "tanya", hp: 100, max_hp: 100, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: ["chair_pgvgv"],
+      card_levels: { chair_pgvgv: 1 },
+      deck: [],
+      draw_pile: [],
+      discard_pile: [],
+    }), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [0.9, 0.9], has_rolls: true }]);
+    expect(result.supported).toBe(false);
+    expect(result.damage).toBe(10);
+    expect(result.boss_hp).toBe(90);
+  });
+
+  it("lets the broken door pierce a third of the shield", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "creep_vlad2_2",
+        hp: 1000,
+        max_hp: 1000,
+        block: 0,
+        atk: 0,
+        is_creep: true,
+        stage: 7,
+        mechanic: { id: "pierce_30", val: 0.3 },
+        moves: [{ type: "attack", dmg: 19 }],
+      },
+      hero: { id: "tanya", hp: 100, max_hp: 100, energy: 3, energy_per_turn: 3, block: 20, rage: 0 },
+      hand: [],
+    }), [{ action: { type: "end" }, rolls: [] }]);
+    expect(result.supported).toBe(false);
+    expect(result.hero_hp).toBe(95);
+  });
+
   it("compares battle damage, turns and winner", () => {
     const result = simulateBattle(setup(), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [] }]);
     expect(compareBattleClaim(result, { battle_damage: 22, battle_turns: 1, won: true })).toEqual({ ok: true });
