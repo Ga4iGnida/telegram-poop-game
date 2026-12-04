@@ -1,9 +1,9 @@
-# Таня vs Бывшие (90s Edition) — GDD v4.14
+# Таня vs Бывшие (90s Edition) — GDD v4.15
 
-> **Базовая точка аудита:** `32bd29c` (master до правок v4) → статический аудит AntiGravity v4.2 от `02.12.2026` → второй продуктовый аудит v4.6 → P1-полировка v4.8 → swipe v4.9 → art CSS v4.10 → P2-волна v4.11 → фикс выбора героя v4.11.1 → shadow-combat v4.12 → ally replay v4.13 → menu polish + retention v4.14.
-> **Проверка после правок v4.14:** `npm test` — **21 файл / 227 тестов passed**, `npm run typecheck` — 0 ошибок, `build:client` — 16 JS / **554.9 KB min**, `style.min.css` — **162.8 KB min**, client `v0e12285cdb`. Playwright 390×844: меню, интро (кнопки 44px, без horizontal overflow), бой, туториал, развилка, награда, end-screen, дневная кассета, aftermath, result card; console/pageerror 0.
+> **Базовая точка аудита:** `32bd29c` (master до правок v4) → статический аудит AntiGravity v4.2 от `02.12.2026` → второй продуктовый аудит v4.6 → P1-полировка v4.8 → swipe v4.9 → art CSS v4.10 → P2-волна v4.11 → фикс выбора героя v4.11.1 → shadow-combat v4.12 → ally replay v4.13 → menu polish + retention v4.14 → архив дел v4.15.
+> **Проверка после правок v4.15:** `npm test` — **21 файл / 227 тестов passed**, `npm run typecheck` — 0 ошибок, `build:client` — 16 JS / **570.2 KB min**, `style.min.css` — **163.6 KB min**, client `v6e105f9b08`. Playwright 390×844: меню, интро (кнопки 44px, без horizontal overflow), досье (12 дел, улики, архивный бонус), бой, туториал, развилка, награда, end-screen, дневная кассета, aftermath, result card; console/pageerror 0.
 > **Сборка сейчас:** `build:client` рекурсивно собирает JS (включая `js/combat/combat-core.js`) и пишет `style.min.css`; cache-bust считается из SHA-256 содержимого.
-> **Production v4.14:** worker `a0edd913-b98d-4753-bb2f-e25a525f0573`, client `v0e12285cdb`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003`–`0010` применены (`0006` — analytics, `0007` — raid watermark, `0008` — battle-log dedupe, `0009` — combat shadow, `0010` — combat setup).
+> **Production v4.15:** worker `63c81f12-b055-4a37-8c80-1d430b1243a3`, client `v6e105f9b08`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003`–`0010` применены (`0006` — analytics, `0007` — raid watermark, `0008` — battle-log dedupe, `0009` — combat shadow, `0010` — combat setup).
 > **P2-статус:** Login Widget, аналитика FTUE/D1/D7, result card, реакции напарниц, achievements-from-log и split combat-core готовы; deterministic replay идёт как shadow-симулятор stages 1-12, все 26 предметов, endless и действия напарниц (6 героинь, 24 навыка + 6 ульт; запись `combat_runs`, без влияния на награды), полный паритет и монетизация — не сделаны (§11).
 > **Стори-референсы:** `STORY_REFERENCES.md` — локальная сводка по приватным чатам, в git не коммитится.
 
@@ -99,6 +99,14 @@
 - В строке лидерборда видно: `Акт I · +N: очки` и `Акт II · +N: очки` (или «не начат»), справа — сумма.
 - Старые строки при миграции получают `act1_best_score = best_score`, чтобы не пропасть из таблицы.
 - Ранг игрока и Telegram `setGameScore` используют ту же сумму.
+
+### 4.4. Архив дел (v4.15)
+
+- 12 сюжетных боссов = 12 дел; у каждого две улики: первая открывается встречей с боссом, вторая — победой.
+- Прогресс выводится из уже существующих серверных `story_stage_seen`/`story_stage_clears`; отдельная таблица и миграция не нужны.
+- Закрытое дело даёт архивный бонус: +2 HP за дело (макс. +24), +2 стартового щита с 6 закрытых дел, +1 ОД на старте с 9.
+- Бонус применяется в `startNewRun`; сохранённый забег не получает его повторно.
+- Досье показывает сводку `N/12`, `Улик: N/24`, статус каждого дела и обе улики; текст не раскрывает механику босса, а фиксирует сюжетную версию событий.
 
 ---
 
