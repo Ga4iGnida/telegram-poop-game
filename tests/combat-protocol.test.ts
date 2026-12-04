@@ -183,6 +183,28 @@ describe("combat protocol", () => {
     expect(result).toEqual({ verdict: "verified", reason: "ok" });
   });
 
+  it("rejects implausible client-supplied setup stats", () => {
+    const base = {
+      ticket: "x.y",
+      run_id: "run-1",
+      battle_id: "battle-1",
+      setup: setup(1),
+      actions: [{ type: "play", card: "chair_pgvgv" }],
+      claimed: { battle_damage: 10, battle_turns: 1, won: true },
+    };
+    expect(parseCombatPayload(base).ok).toBe(true);
+    const invalid = [
+      { ...base, setup: { ...base.setup, hero: { ...base.setup.hero, hp: 999999, max_hp: 1 } } },
+      { ...base, setup: { ...base.setup, hero: { ...base.setup.hero, energy: 101 } } },
+      { ...base, setup: { ...base.setup, boss: { ...base.setup.boss, hp: 2, max_hp: 1 } } },
+      { ...base, setup: { ...base.setup, hand: ["chair_pgvgv", "chair_pgvgv", "chair_pgvgv", "chair_pgvgv", "chair_pgvgv", "chair_pgvgv", "chair_pgvgv"] } },
+      { ...base, setup: { ...base.setup, items: Array.from({ length: 15 }, () => "zolotoy_kastet_94") } },
+    ];
+    for (const payload of invalid) {
+      expect(parseCombatPayload(payload)).toEqual({ ok: false, reason: "malformed" });
+    }
+  });
+
   it("marks a forged claim as a mismatch", async () => {
     const issued = await issueCombatTicket(env, {
       userId: 42,

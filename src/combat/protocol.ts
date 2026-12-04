@@ -10,6 +10,10 @@ export const COMBAT_SIM_VERSION = 18;
 const TICKET_TYPE = "combat_ticket";
 const TICKET_MAX_AGE_SEC = 6 * 60 * 60;
 const MAX_ACTIONS = 300;
+const MAX_STAT = 1_000_000;
+const MAX_ENERGY = 100;
+const MAX_HAND = 6;
+const MAX_ITEMS = 14;
 
 export interface CombatTicket {
   typ: typeof TICKET_TYPE;
@@ -62,6 +66,11 @@ function int(raw: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function bounded(raw: unknown, min: number, max: number): number | null {
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
+}
+
 export async function issueCombatTicket(
   env: Env,
   args: {
@@ -111,6 +120,42 @@ function parseSetup(raw: unknown): CombatSetup | null {
   const boss = s.boss as Record<string, any>;
   if (!cleanId(hero.id || "tanya")) return null;
   if (!cleanId(boss.id)) return null;
+  // These are client-supplied, so reject values that could turn a replay into a
+  // free damage engine (negative HP, 1000 energy, million-HP cards, etc.).
+  const heroHp = bounded(hero.hp, 0, MAX_STAT);
+  const heroMaxHp = bounded(hero.max_hp, 1, MAX_STAT);
+  const bossHp = bounded(boss.hp, 0, MAX_STAT);
+  const bossMaxHp = bounded(boss.max_hp, 1, MAX_STAT);
+  if (heroHp === null || heroMaxHp === null || heroHp > heroMaxHp) return null;
+  if (bossHp === null || bossMaxHp === null || bossHp > bossMaxHp) return null;
+  const heroEnergy = bounded(hero.energy, 0, MAX_ENERGY);
+  const heroEnergyPerTurn = bounded(hero.energy_per_turn, 0, 20);
+  const heroBlock = bounded(hero.block ?? 0, 0, MAX_STAT);
+  const heroRage = bounded(hero.rage ?? 0, 0, 100);
+  const heroCombo = bounded(hero.combo ?? 0, 0, 50);
+  const heroCritNext = bounded(hero.crit_next ?? 0, 0, 1);
+  const heroCritBuffTurns = bounded(hero.crit_buff_turns ?? 0, 0, 100);
+  const heroCritBuffPct = bounded(hero.crit_buff_pct ?? 0, 0, 2);
+  const heroCritChance = bounded(hero.crit_chance_bonus ?? 0, 0, 1);
+  const heroCritDamage = bounded(hero.crit_dmg_bonus ?? 0, 0, 5);
+  const heroAtkTransfer = bounded(hero.atk_transfer ?? 0, 0, MAX_STAT);
+  const heroSkip = bounded(hero.skip_enemy_turn ?? 0, 0, 10);
+  const heroDmgBuffPct = bounded(hero.hero_dmg_buff_pct ?? 0, 0, 2);
+  const heroDmgBuffTurns = bounded(hero.hero_dmg_buff_turns ?? 0, 0, 100);
+  const heroPohuism = bounded(hero.pohuism ?? 0, 0, 100);
+  if ([heroEnergy, heroEnergyPerTurn, heroBlock, heroRage, heroCombo, heroCritNext,
+    heroCritBuffTurns, heroCritBuffPct, heroCritChance, heroCritDamage, heroAtkTransfer,
+    heroSkip, heroDmgBuffPct, heroDmgBuffTurns, heroPohuism].some((value) => value === null)) return null;
+  const bossBlock = bounded(boss.block ?? 0, 0, MAX_STAT);
+  const bossAtk = bounded(boss.atk ?? 0, 0, MAX_STAT);
+  const bossAtkBonus = bounded(boss.atk_bonus ?? 0, -MAX_STAT, MAX_STAT);
+  const bossTempAtk = bounded(boss.temp_atk_bonus ?? 0, -MAX_STAT, MAX_STAT);
+  const bossRating = bounded(boss.rating ?? 0, 0, 12);
+  const bossStage = bounded(boss.stage ?? 0, 0, 12);
+  const bossStunResist = bounded(boss.stun_resist ?? 0, 0, 1);
+  if ([bossBlock, bossAtk, bossAtkBonus, bossTempAtk, bossRating, bossStage, bossStunResist]
+    .some((value) => value === null)) return null;
+  if (!Array.isArray(boss.moves) || boss.moves.length > 12) return null;
   const list = (value: unknown, max: number): string[] | null => {
     if (!Array.isArray(value) || value.length > max) return null;
     const out = value.map((item) => cleanId(item));
@@ -172,10 +217,10 @@ function parseSetup(raw: unknown): CombatSetup | null {
     }
   }
   const deck = list(s.deck, 40);
-  const hand = list(s.hand, 10);
+  const hand = list(s.hand, MAX_HAND);
   const drawPile = list(s.draw_pile, 40);
   const discardPile = list(s.discard_pile, 40);
-  const items = list(s.items ?? [], 10);
+  const items = list(s.items ?? [], MAX_ITEMS);
   if (!deck || !hand || !drawPile || !discardPile || !items) return null;
   if (!s.card_levels || typeof s.card_levels !== "object" || Array.isArray(s.card_levels)) return null;
   const levels: Record<string, number> = {};
