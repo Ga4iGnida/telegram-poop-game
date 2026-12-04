@@ -23,6 +23,12 @@ export interface CombatSetup {
     crit_next?: number;
     crit_buff_turns?: number;
     crit_buff_pct?: number;
+    frost_turns?: number;
+    evade_turns?: number;
+    block_retain_next?: number;
+    bonus_energy_next?: number;
+    debuff_immune_turns?: number;
+    reflect_pct?: number;
   };
   boss: {
     id: string;
@@ -32,6 +38,9 @@ export interface CombatSetup {
     block: number;
     atk: number;
     atk_bonus?: number;
+    frost_turns?: number;
+    penalty?: number;
+    evade_turns?: number;
     moves: Array<{ dmg?: number; block?: number; type?: string; self_dmg?: number }>;
     phase2?: { threshold: number; shield?: number; reflect?: number } | null;
     mechanic?: { id?: string; val?: number } | null;
@@ -49,6 +58,16 @@ export interface CombatActionRecord {
   rolls: number[];
 }
 
+interface CombatSummon {
+  id: string;
+  name: string;
+  atk: number;
+  hp: number;
+  max_hp: number;
+  tags: string[];
+  value: number;
+}
+
 export interface CombatResult {
   supported: boolean;
   reason?: string;
@@ -64,7 +83,13 @@ const SUPPORTED_KEYS = new Set([
   "dmg", "block", "heal", "poison", "burn", "weak", "vuln", "stun", "draw",
   "energy", "self_dmg", "rage", "atk_strip", "shield_steal", "crit_next",
   "crit_turns", "crit_pct", "crit", "crit_if_no_shield", "hp_pct", "pierce",
-  "hits", "cooldown",
+  "hits", "cooldown", "base", "mult", "summon", "summon_buff", "summon_attack",
+  "heal_summons", "frost", "lightning", "burn_bonus_if_shield", "burn_double",
+  "tick_dots", "cleanse", "guaranteed_crit", "cd_reduce", "cd_reduce_all",
+  "ally_cd_reduce", "energy_next", "block_retain", "debuff_immune", "evade",
+  "penalty", "reflect", "strip_pct", "strip_all_shield", "shield_to_dmg_pct",
+  "dmg_per_played", "dmg_from_dots", "atk_strip_total", "energy_if_debuff",
+  "repeat_if_synergy",
   // Descriptive fields are not mechanics.
   "short_desc", "desc", "flavor", "note",
 ]);
@@ -99,7 +124,14 @@ function cardDef(id: string): Record<string, any> | null {
   return CARD_CACHE.get(id) || null;
 }
 
+const CARD_SUPPORT_OVERRIDES: Record<string, string> = {
+  threat_contract: "rating_scaled_damage_not_supported",
+  leg_akula_pirat_156: "summon_deathrattle_not_supported",
+  patchout_zhirlione: "synergy_repeat_not_supported",
+};
+
 export function combatCardSupport(id: string, level = 1): { supported: boolean; reason?: string } {
+  if (CARD_SUPPORT_OVERRIDES[id]) return { supported: false, reason: CARD_SUPPORT_OVERRIDES[id] };
   const def = cardDef(id);
   if (!def) return { supported: false, reason: "unknown_card" };
   const levels = Array.isArray(def.levels) ? def.levels : [];
@@ -169,6 +201,12 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     crit_next: Math.max(0, Number(setup.hero.crit_next || 0)),
     crit_buff_turns: Math.max(0, int(setup.hero.crit_buff_turns)),
     crit_buff_pct: Math.max(0, Number(setup.hero.crit_buff_pct || 0)),
+    frost_turns: Math.max(0, int(setup.hero.frost_turns)),
+    evade_turns: Math.max(0, int(setup.hero.evade_turns)),
+    block_retain_next: Math.max(0, int(setup.hero.block_retain_next)),
+    bonus_energy_next: Math.max(0, int(setup.hero.bonus_energy_next)),
+    debuff_immune_turns: Math.max(0, int(setup.hero.debuff_immune_turns)),
+    reflect_pct: Math.max(0, Number(setup.hero.reflect_pct || 0)),
   };
   const boss = {
     id: String(setup.boss.id || "boss"),
@@ -177,7 +215,10 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     max_hp: Math.max(1, int(setup.boss.max_hp)),
     block: Math.max(0, int(setup.boss.block)),
     atk: Math.max(0, int(setup.boss.atk)),
-    atk_bonus: Math.max(0, int(setup.boss.atk_bonus)),
+    atk_bonus: int(setup.boss.atk_bonus),
+    frost_turns: Math.max(0, int(setup.boss.frost_turns)),
+    penalty: Math.max(0, int(setup.boss.penalty)),
+    evade_turns: Math.max(0, int(setup.boss.evade_turns)),
     moves: Array.isArray(setup.boss.moves) && setup.boss.moves.length
       ? setup.boss.moves
       : [{ dmg: Math.max(1, int(setup.boss.atk)), type: "attack" }],
@@ -199,6 +240,8 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     discard_pile: setup.discard_pile.slice(),
     card_levels: setup.card_levels || {},
     items: setup.items || [],
+    summons: [] as CombatSummon[],
+    enemy_summons: [] as CombatSummon[],
     cooldowns: {} as Record<string, number>,
     turns: 0,
     damage: 0,
@@ -238,6 +281,12 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
   const takeHeroDamage = (raw: number, addBossAtk = true) => {
     let dmg = Math.max(0, int(raw) + (addBossAtk ? boss.atk_bonus : 0));
     if (boss.weak_turns > 0) dmg = Math.round(dmg * 0.65);
+    if (boss.frost_turns > 0) dmg = Math.round(dmg * 0.75);
+    if (hero.frost_turns > 0) dmg = Math.round(dmg * 0.75);
+    if (dmg > 0 && hero.evade_turns > 0 && rng() < 0.7) dmg = 0;
+    if (dmg > 0 && hero.reflect_pct > 0) {
+      dealBossDamage(Math.max(1, Math.round(dmg * hero.reflect_pct)), true, false);
+    }
     const absorbed = Math.min(hero.block, dmg);
     hero.block -= absorbed;
     dmg -= absorbed;
@@ -270,6 +319,127 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     return dmg;
   };
 
+  const applyPoison = (stacks: number) => {
+    boss.poison += Math.max(0, int(stacks));
+  };
+
+  const applyBurn = (stacks: number) => {
+    const value = Math.max(boss.burn, Math.max(0, int(stacks)));
+    boss.burn = value;
+    boss.burn_turns = value > 0 ? 2 + Math.floor(value / 5) : 0;
+  };
+
+  const applyFrost = (turns: number) => {
+    if (int(turns) > 0) boss.frost_turns = Math.max(boss.frost_turns, int(turns));
+  };
+
+  const tickPoison = (decay = true): number => {
+    if (boss.poison <= 0) return 0;
+    const dmg = Math.max(1, Math.round(boss.poison * (1 + Number((baseGameConfig().balance || {}).poison_pct || 0))));
+    boss.hp = Math.max(0, boss.hp - dmg);
+    state.damage += dmg;
+    if (decay) boss.poison = boss.poison > 1 ? Math.ceil(boss.poison / 2) : 0;
+    return dmg;
+  };
+
+  const tickBurn = (tickDown = true): number => {
+    if (boss.burn <= 0 || boss.burn_turns <= 0) return 0;
+    let dmg = Math.max(0, Math.round(boss.burn));
+    const absorbed = Math.min(boss.block, dmg);
+    boss.block -= absorbed;
+    dmg -= absorbed;
+    boss.hp = Math.max(0, boss.hp - dmg);
+    state.damage += dmg;
+    if (tickDown) boss.burn_turns = Math.max(0, boss.burn_turns - 1);
+    if (boss.burn_turns <= 0) boss.burn = 0;
+    return dmg + absorbed;
+  };
+
+  const cleanseHero = () => {
+    hero.frost_turns = 0;
+    hero.debuff_immune_turns = Math.max(hero.debuff_immune_turns, 0);
+  };
+
+  const summonTag = (summon: CombatSummon, tag: string): boolean => summon.tags.includes(tag);
+
+  const spawnSummon = (raw: unknown) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
+    const info = raw as Record<string, any>;
+    const id = String(info.id || "summon").slice(0, 64);
+    const existing = state.summons.find((summon) => summon.id === id);
+    const atk = Math.max(0, int(info.atk));
+    const hp = Math.max(1, int(info.hp, 1));
+    if (existing) {
+      existing.atk += atk;
+      existing.hp += hp;
+      existing.max_hp += hp;
+      return;
+    }
+    if (state.summons.length >= 2) state.summons.shift();
+    state.summons.push({
+      id,
+      name: String(info.name || id).slice(0, 120),
+      atk,
+      hp,
+      max_hp: hp,
+      tags: Array.isArray(info.tags) ? info.tags.map((tag: unknown) => String(tag)) : [],
+      value: Math.max(0, int(info.value)),
+    });
+  };
+
+  const healSummons = (amount: number) => {
+    for (const summon of state.summons) {
+      summon.hp = Math.min(summon.max_hp, summon.hp + Math.max(0, int(amount)));
+    }
+  };
+
+  const buffSummons = (raw: unknown) => {
+    const value = raw && typeof raw === "object" ? raw as Record<string, any> : { atk: raw, hp: raw };
+    const atk = Math.max(0, int(value.atk));
+    const hp = Math.max(0, int(value.hp));
+    for (const summon of state.summons) {
+      summon.atk += atk;
+      summon.hp += hp;
+      summon.max_hp += hp;
+    }
+  };
+
+  const attackSummons = () => {
+    for (const summon of state.summons.slice()) {
+      if (summon.hp <= 0) continue;
+      if (summon.atk > 0) {
+        dealBossDamage(summon.atk, summonTag(summon, "pierce"), false);
+      }
+      if (summonTag(summon, "poison")) applyPoison(summon.value || 1);
+      if (summonTag(summon, "burn")) applyBurn(summon.value || 1);
+      if (summonTag(summon, "heal")) hero.hp = Math.min(hero.max_hp, hero.hp + (summon.value || 1));
+      if (summonTag(summon, "block")) hero.block += summon.value || 1;
+      if (summonTag(summon, "steal_shield")) {
+        const stolen = Math.min(boss.block, summon.value || 1);
+        boss.block -= stolen;
+        hero.block += stolen;
+      }
+    }
+  };
+
+  const lightningDamage = (raw: number): number => {
+    const hit = Math.max(1, int(raw));
+    return dealBossDamage(hit + boss.block, true, false);
+  };
+
+  const reduceCooldowns = (amount: number, all = false) => {
+    const value = Math.max(0, int(amount));
+    if (!value) return;
+    for (const key of Object.keys(state.cooldowns)) {
+      if (!all && !state.hand.includes(key)) continue;
+      state.cooldowns[key] = Math.max(0, state.cooldowns[key] - value);
+      if (!state.cooldowns[key]) delete state.cooldowns[key];
+    }
+  };
+
+  const bossIsDebuffed = () => boss.poison > 0 || boss.burn > 0 || boss.frost_turns > 0
+    || boss.weak_turns > 0 || boss.vuln_turns > 0 || boss.penalty > 0;
+
   const bossTurn = () => {
     if (boss.stun_turns > 0) {
       boss.stun_turns -= 1;
@@ -285,6 +455,9 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (move.type === "attack_self" && Number(move.self_dmg) > 0) {
       boss.hp = Math.max(0, boss.hp - Math.max(0, int(move.self_dmg)));
       state.damage += Math.max(0, int(move.self_dmg));
+    }
+    if (boss.penalty > 0 && boss.hp > 0) {
+      dealBossDamage(boss.penalty, true, false);
     }
   };
 
@@ -306,28 +479,22 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       if (!state.cooldowns[key]) delete state.cooldowns[key];
     }
     if (hero.crit_buff_turns > 0) hero.crit_buff_turns -= 1;
-    if (boss.poison > 0) {
-      const dmg = Math.max(1, boss.poison);
-      boss.hp = Math.max(0, boss.hp - dmg);
-      state.damage += dmg;
-      boss.poison = Math.ceil(boss.poison / 2);
-      if (boss.poison <= 1) boss.poison = 0;
-    }
-    if (boss.burn > 0 && boss.burn_turns > 0) {
-      let dmg = boss.burn;
-      const absorbed = Math.min(boss.block, dmg);
-      boss.block -= absorbed;
-      dmg -= absorbed;
-      boss.hp = Math.max(0, boss.hp - dmg);
-      state.damage += dmg;
-      boss.burn_turns -= 1;
-      if (boss.burn_turns <= 0) boss.burn = 0;
-    }
+    if (boss.poison > 0) tickPoison();
+    if (boss.burn > 0 && boss.burn_turns > 0) tickBurn();
+    if (boss.hp <= 0 || hero.hp <= 0) return;
+    attackSummons();
     if (boss.hp <= 0 || hero.hp <= 0) return;
     bossTurn();
-    hero.energy = hero.energy_per_turn;
+    if (boss.hp <= 0 || hero.hp <= 0) return;
+    hero.energy = hero.energy_per_turn + hero.bonus_energy_next;
+    hero.bonus_energy_next = 0;
     hero.combo = 0;
-    hero.block = 0;
+    if (hero.block_retain_next > 0) hero.block_retain_next = 0;
+    else hero.block = 0;
+    if (hero.frost_turns > 0) hero.frost_turns -= 1;
+    if (hero.evade_turns > 0) hero.evade_turns -= 1;
+    if (hero.debuff_immune_turns > 0) hero.debuff_immune_turns -= 1;
+    if (boss.frost_turns > 0) boss.frost_turns -= 1;
     drawCards(state, 4, rng);
     if (boss.weak_turns > 0) boss.weak_turns -= 1;
     if (boss.vuln_turns > 0) boss.vuln_turns -= 1;
@@ -366,37 +533,69 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (cd > 0) state.cooldowns[card] = cd;
     state.last_played = card;
 
+    const hadShield = boss.block > 0;
+    if (st.strip_all_shield) boss.block = 0;
+    if (Number(st.strip_pct) > 0) boss.block = Math.max(0, boss.block - Math.ceil(boss.block * Number(st.strip_pct)));
     if (Number(st.block) > 0) hero.block += Math.max(0, int(st.block));
     if (Number(st.heal) > 0) hero.hp = Math.min(hero.max_hp, hero.hp + Math.max(0, int(st.heal)));
     if (Number(st.rage) > 0) hero.rage = Math.min(100, hero.rage + int(st.rage));
     if (Number(st.energy) > 0) hero.energy += int(st.energy);
     if (Number(st.self_dmg) > 0) hero.hp = Math.max(0, hero.hp - int(st.self_dmg));
     if (Number(st.draw) > 0) drawCards(state, int(st.draw), rng);
-    if (Number(st.poison) > 0) boss.poison += int(st.poison);
+    if (Number(st.poison) > 0) applyPoison(int(st.poison));
     if (Number(st.burn) > 0) {
-      boss.burn = Math.max(boss.burn, int(st.burn));
-      boss.burn_turns = 2 + Math.floor(boss.burn / 5);
+      applyBurn(int(st.burn) + (hadShield ? Number(st.burn_bonus_if_shield || 0) : 0));
     }
+    if (st.burn_double && boss.burn > 0) applyBurn(boss.burn * 2);
+    if (Number(st.tick_dots) > 0) {
+      for (let i = 0; i < Math.max(1, int(st.tick_dots)); i += 1) {
+        tickPoison(false);
+        tickBurn(false);
+      }
+    }
+    if (Number(st.frost) > 0) applyFrost(int(st.frost));
     if (Number(st.weak) > 0) boss.weak_turns = Math.max(boss.weak_turns, int(st.weak));
     if (Number(st.vuln) > 0) boss.vuln_turns = Math.max(boss.vuln_turns, int(st.vuln));
     if (Number(st.crit_next) > 0) hero.crit_next = Math.max(hero.crit_next, Number(st.crit_next));
+    if (st.guaranteed_crit) hero.crit_next = 1;
     if (Number(st.crit_turns) > 0) {
       hero.crit_buff_turns = Math.max(hero.crit_buff_turns, int(st.crit_turns));
       hero.crit_buff_pct = Math.max(hero.crit_buff_pct, Number(st.crit_pct || 0.2));
     }
     if (Number(st.stun) > 0 && rng() < Number(st.stun)) boss.stun_turns = Math.max(boss.stun_turns, 1);
     if (Number(st.atk_strip) > 0) boss.atk_bonus = Math.max(0, boss.atk_bonus - int(st.atk_strip));
+    if (st.atk_strip_total) boss.atk_bonus = 0;
+    if (Number(st.penalty) > 0) boss.penalty += int(st.penalty);
     if (Number(st.shield_steal) > 0) {
       const stolen = Math.min(boss.block, int(st.shield_steal));
       boss.block -= stolen;
       hero.block += stolen;
     }
-    if (Number(st.dmg) > 0) {
+    if (Number(st.energy_next) > 0) hero.bonus_energy_next += int(st.energy_next);
+    if (st.block_retain) hero.block_retain_next = 1;
+    if (Number(st.debuff_immune) > 0) hero.debuff_immune_turns = Math.max(hero.debuff_immune_turns, int(st.debuff_immune));
+    if (Number(st.evade) > 0) hero.evade_turns = Math.max(hero.evade_turns, int(st.evade));
+    if (st.cleanse) cleanseHero();
+    if (Number(st.reflect) > 0) hero.reflect_pct = Math.max(hero.reflect_pct, 0.5);
+    if (Number(st.cd_reduce) > 0) reduceCooldowns(int(st.cd_reduce), false);
+    if (Number(st.cd_reduce_all) > 0) reduceCooldowns(int(st.cd_reduce_all), true);
+    if (st.summon) spawnSummon(st.summon);
+    if (st.summon_buff) buffSummons(st.summon_buff);
+    if (st.summon_attack) attackSummons();
+    if (Number(st.heal_summons) > 0) healSummons(int(st.heal_summons));
+    if (Number(st.energy_if_debuff) > 0 && bossIsDebuffed()) hero.energy += int(st.energy_if_debuff);
+    if (Number(st.dmg) > 0 || Number(st.dmg_per_played) > 0 || Number(st.dmg_from_dots) > 0 || Number(st.shield_to_dmg_pct) > 0 || st.base) {
+      let raw = Number(st.dmg || 0);
+      raw += Math.round(Number(st.shield_to_dmg_pct || 0) * hero.block);
+      raw += Math.round(Number(st.dmg_per_played || 0) * Math.max(0, hero.combo - 1));
+      raw += Number(st.dmg_from_dots || 0) ? boss.poison + boss.burn : 0;
+      if (st.base) raw = Number(st.base) + Math.round(Number(st.mult || 1) * (boss.max_hp > 0 ? 1 : 1));
       const hits = Math.max(1, int(st.hits, 1));
       const pierce = Boolean(st.pierce) || card === "fact" || card === "tarelochnitsa";
       for (let i = 0; i < hits; i += 1) {
-        dealBossDamage(
-          int(st.dmg),
+        if (st.lightning) lightningDamage(raw);
+        else dealBossDamage(
+          raw,
           pierce,
           true,
           Boolean(st.crit_if_no_shield && boss.block === 0),
