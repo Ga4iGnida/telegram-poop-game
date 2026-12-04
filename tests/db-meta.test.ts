@@ -367,7 +367,7 @@ describe("achievements", () => {
     await awardRunRewards(env, { user_id: 515, damage: 6000, mode: "story", won: true, stage: 8 });
 
     const list = await getPlayerAchievements(env, 515);
-    expect(list.length).toBe(25);
+    expect(list.length).toBe(26);
     expect(list.find((a) => a.id === "ach_dmg_5k")!.ready).toBe(true);
 
     const before = (await getOrCreateMetaProfile(env, 515)).tugriki;
@@ -385,6 +385,23 @@ describe("achievements", () => {
     const notDone = await claimAchievement(env, 515, "ach_heroes_all");
     expect(notDone.ok).toBe(false);
     expect((await claimAchievement(env, 515, "missing")).ok).toBe(false);
+  });
+
+  it("tracks closed case files and unlocks the archive title", async () => {
+    const env = createTestEnv();
+    for (let stage = 1; stage <= 12; stage += 1) {
+      await awardRunRewards(env, { user_id: 530, damage: 100, mode: "story", won: true, stage });
+    }
+
+    const list = await getPlayerAchievements(env, 530);
+    const archive = list.find((a) => a.id === "ach_archive_12")!;
+    expect(archive.progress).toBe(12);
+    expect(archive.ready).toBe(true);
+    expect((await handleCosmeticAction(env, 530, "titles", "title_archive")).ok).toBe(false);
+
+    const claimed = await claimAchievement(env, 530, "ach_archive_12");
+    expect(claimed.ok).toBe(true);
+    expect(claimed.profile.owned_cosmetics).toContain("title_archive");
   });
 });
 
@@ -416,7 +433,7 @@ describe("public profile", () => {
     const pub = await getPublicPlayerProfile(env, 517);
     expect(pub!.display_name).toBe("Игрок #517");
     expect(pub!.difficulty).toBe(0);
-    expect(pub!.achievements_total).toBe(25);
+    expect(pub!.achievements_total).toBe(26);
     expect(pub!.achievements_done).toBe(0);
   });
 });

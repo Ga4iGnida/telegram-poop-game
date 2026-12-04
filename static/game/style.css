@@ -7078,3 +7078,5 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
 .dossier-creep-btn { min-height: 44px; }
 .ally-btn { min-height: 44px; }
 .ult-btn { min-height: 44px; }
+
+.profile-title-badge.title-archive { color: #d8b870; border-color: #6ae08c; background: #1c241d; animation: title-shimmer 3.2s steps(3) infinite; }

@@ -17372,6 +17372,18 @@
         "reward_cosmetic": "frame_biysk"
       },
       {
+        "id": "ach_archive_12",
+        "cat": "story",
+        "icon": "/game/assets/ach/ach_story_clear.webp",
+        "name": "Дело всей жизни",
+        "desc": "Закрыть все 12 дел архива.",
+        "metric": "story_cases_closed",
+        "target": 12,
+        "reward_tugriki": 1200,
+        "reward_cases": 2,
+        "reward_cosmetic": "title_archive"
+      },
+      {
         "id": "ach_starter_lv1",
         "cat": "story",
         "icon": "/game/assets/ach/ach_starter_lv1.webp",
@@ -17584,6 +17596,14 @@
           "price": 700,
           "desc": "Мастер коллекции 10 уровня.",
           "css_class": "title-auditor"
+        },
+        {
+          "id": "title_archive",
+          "name": "Хранитель архива",
+          "price": 0,
+          "achievement_only": true,
+          "desc": "Все 12 дел архива закрыты.",
+          "css_class": "title-archive"
         },
         {
           "id": "title_top1_raid",

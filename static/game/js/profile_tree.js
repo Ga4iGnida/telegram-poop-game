@@ -700,6 +700,7 @@ function renderProfileWardrobe(body, p, mc) {
         : it.icon ? `<img class="px-ico-sm" src="${escHtml(it.icon)}" alt="" />` : "";
       const actBtn = isSel ? `<button class="btn-small btn-cos-act" data-slot="${slot}" data-cid="${it.id}">НАДЕТО</button>`
         : isOwned ? `<button class="btn-small btn-cos-act" data-slot="${slot}" data-cid="${it.id}">НАДЕТЬ</button>`
+        : it.achievement_only ? `<span class="meta-chip meta-chip-tug">ЗА ДОСТИЖЕНИЕ</span>`
         : it.event_top ? `<span class="meta-chip meta-chip-tug">${escHtml(it.event_label || `ТОП-${it.event_top} ИВЕНТА`)}</span>`
         : `<button class="btn-small btn-cos-act" data-slot="${slot}" data-cid="${it.id}">КУПИТЬ (${it.price})</button>`;
       html += `<div class="cosmetic-card ${isSel ? "is-selected" : ""}">

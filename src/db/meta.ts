@@ -563,6 +563,7 @@ export async function handleCosmeticAction(
   const owned = [...prof.owned_cosmetics];
   const slotPath = "$." + JSON.stringify(slot);
   if (!owned.includes(cid)) {
+    if (item.achievement_only) return { ok: false, error: "Открывается за достижение" };
     if (item.event_top) return { ok: false, error: `Эксклюзив Топ-${item.event_top} по итогам ивента` };
     const price = int(item.price);
     if (prof.tugriki < price) return { ok: false, error: `Нужно ${price} Тугриков` };
@@ -791,10 +792,15 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
 
   const inc: Record<string, number> = { total_damage: Math.max(0, damage) };
   inc.tugriki_earned = gainedTugriki + firstClearBonus + bonusTugriki;
+  const closedCases = Object.keys(intMap(stats.story_stage_clears)).filter((key) => {
+    const stageNum = Number(key);
+    return stageNum >= 1 && stageNum <= 12;
+  }).length;
   const mx: Record<string, number> = {
     max_endless_wave: int(stats.max_endless_wave),
     hardmode_best_tier: Math.max(0, int(stats.hardmode_best_tier)),
     hardmode_ap: Math.max(0, int(stats.hardmode_ap)),
+    story_cases_closed: closedCases,
   };
   if (synergiesTriggered && combatMetricsFromLog) inc.synergies_triggered = synergiesTriggered;
   if (summonsSpawned && combatMetricsFromLog) inc.summons_spawned = summonsSpawned;
