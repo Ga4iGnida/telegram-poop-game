@@ -993,6 +993,9 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
         boss.poison = Math.max(0, boss.poison - Math.max(0, int(boss.mechanic.val, 1)));
         boss.vuln_turns = Math.max(0, boss.vuln_turns - Math.max(0, int(boss.mechanic.val, 1)));
       }
+      if (boss.mechanic?.id === "debt_tax") {
+        hero.card_tax = Math.max(hero.card_tax, Math.max(0, int(boss.mechanic.val, 1)));
+      }
       if (boss.mechanic?.id === "no_shield_ping" && hero.block <= 0) {
         hero.hp = Math.max(0, hero.hp - Math.max(0, int(boss.mechanic.val, 2)));
       }
