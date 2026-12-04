@@ -6,7 +6,7 @@ import type { CombatAction, CombatSetup } from "./sim";
 export const COMBAT_PROTOCOL_VERSION = 1;
 // Bump whenever reducer semantics change so old tickets cannot be scored under
 // a different implementation.
-export const COMBAT_SIM_VERSION = 17;
+export const COMBAT_SIM_VERSION = 18;
 const TICKET_TYPE = "combat_ticket";
 const TICKET_MAX_AGE_SEC = 6 * 60 * 60;
 const MAX_ACTIONS = 300;
@@ -187,6 +187,18 @@ function parseSetup(raw: unknown): CombatSetup | null {
     if (!key || n < 1 || n > 10) return null;
     levels[key] = n;
   }
+  const allyLevels: Record<string, number> = {};
+  if (s.ally_levels != null) {
+    if (typeof s.ally_levels !== "object" || Array.isArray(s.ally_levels)) return null;
+    const entries = Object.entries(s.ally_levels as Record<string, unknown>);
+    if (entries.length > 6) return null;
+    for (const [id, level] of entries) {
+      const key = cleanId(id);
+      const n = int(level, 0);
+      if (!key || n < 1 || n > 10) return null;
+      allyLevels[key] = n;
+    }
+  }
   const moves = Array.isArray(boss.moves) ? boss.moves.slice(0, 12) : [];
   return {
     seed: 0,
@@ -236,6 +248,7 @@ function parseSetup(raw: unknown): CombatSetup | null {
     enemy_summons: enemySummons,
     start_summons: startSummons,
     last_played: cleanId(s.last_played) || null,
+    ally_levels: allyLevels,
     tutorial: Boolean(s.tutorial),
   };
 }
@@ -255,7 +268,9 @@ export function parseCombatPayload(raw: unknown): { ok: true; payload: CombatPay
     if (!item || typeof item !== "object" || Array.isArray(item)) return { ok: false, reason: "malformed" };
     const row = item as Record<string, any>;
     const type = String(row.type || "");
-    if (type !== "play" && type !== "end" && type !== "ult") return { ok: false, reason: "unsupported_action" };
+    if (type !== "play" && type !== "end" && type !== "ult" && type !== "ally") {
+      return { ok: false, reason: "unsupported_action" };
+    }
     let rolls: number[] = [];
     let hasRolls = false;
     if (row.rolls !== undefined) {
@@ -272,8 +287,11 @@ export function parseCombatPayload(raw: unknown): { ok: true; payload: CombatPay
       ? { type: "play", card: cleanId(row.card) }
       : type === "ult"
         ? { type: "ult" }
-        : { type: "end" };
+        : type === "ally"
+          ? { type: "ally", ally: cleanId(row.ally), skill: cleanId(row.skill) }
+          : { type: "end" };
     if (action.type === "play" && !action.card) return { ok: false, reason: "malformed" };
+    if (action.type === "ally" && (!action.ally || !action.skill)) return { ok: false, reason: "malformed" };
     const tutorial = row.tutorial === true ? true : row.tutorial === false ? false : undefined;
     actions.push({ action, rolls, has_rolls: hasRolls, ...(tutorial === undefined ? {} : { tutorial }) });
   }

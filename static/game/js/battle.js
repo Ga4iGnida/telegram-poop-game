@@ -1934,6 +1934,7 @@ function openAllyModal(allyId, previewOnly = false) {
 function executeAllySkill(allyId, skillId) {
   $("modal-ally").classList.add("hidden");
   previewingUlt = false;
+  recordCombatAction({ type: "ally", ally: allyId, skill: skillId });
   if (state.mode === "raid" && state.raid) {
     if (!state.raid.allyUsedThisTurn) state.raid.allyUsedThisTurn = {};
     state.raid.allyUsedThisTurn[allyId] = true;
@@ -3402,6 +3403,14 @@ function ensureCombatCapture() {
       deathrattle_dmg: Number(s.deathrattle_dmg) || 0,
     })) : [],
     last_played: state.lastPlayedCardId || null,
+    ally_levels: (() => {
+      const out = {};
+      const source = (typeof META !== "undefined" && META && META.allies) || {};
+      for (const id of Object.keys(source)) {
+        out[id] = Math.max(1, Math.min(10, Number(source[id] && source[id].level) || 1));
+      }
+      return out;
+    })(),
     tutorial: Boolean(typeof tutActive !== "undefined" && tutActive)
   };
   const battleId = `s${Number(state.stageIndex) + 1}w${Number(state.waveIndex) || 0}-${runId}-${Date.now()}`.slice(0, 64);

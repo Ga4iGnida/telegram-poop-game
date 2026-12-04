@@ -66,6 +66,15 @@ export const COMBAT_BOSS_COVERAGE: Record<string, CombatCoverage> = {
   elite_pyatiletnyaya: "simulated",
 };
 
+export const COMBAT_ALLY_COVERAGE: Record<string, CombatCoverage> = {
+  liza: "simulated",
+  rita: "simulated",
+  tanya: "simulated",
+  artem: "simulated",
+  jenya: "simulated",
+  ruslan: "simulated",
+};
+
 export const COMBAT_ITEM_COVERAGE: Record<string, CombatCoverage> = {
   "prokisshiy_balzam": 'simulated',
   "probityy_ballonchik": 'simulated',

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { baseGameConfig } from "../src/game/config";
-import { COMBAT_BOSS_COVERAGE, COMBAT_CARD_COVERAGE, COMBAT_HERO_COVERAGE, COMBAT_ITEM_COVERAGE, bossCoverageSummary, cardCoverageSummary } from "../src/combat/coverage";
-import { combatBossSupport, combatCardSupport, combatHeroSupport, combatItemSupport } from "../src/combat/sim";
+import { COMBAT_ALLY_COVERAGE, COMBAT_BOSS_COVERAGE, COMBAT_CARD_COVERAGE, COMBAT_HERO_COVERAGE, COMBAT_ITEM_COVERAGE, bossCoverageSummary, cardCoverageSummary } from "../src/combat/coverage";
+import { combatAllySupport, combatBossSupport, combatCardSupport, combatHeroSupport, combatItemSupport } from "../src/combat/sim";
 
 function configuredCardIds(): string[] {
   const cfg = baseGameConfig();
@@ -41,6 +41,7 @@ describe("combat coverage manifest", () => {
     expect(Object.keys(COMBAT_HERO_COVERAGE).sort()).toEqual(Object.keys((cfg.heroes || {}) as Record<string, unknown>).sort());
     expect(Object.keys(COMBAT_CARD_COVERAGE).sort()).toEqual(configuredCardIds());
     expect(Object.keys(COMBAT_ITEM_COVERAGE).sort()).toEqual(configuredItemIds());
+    expect(Object.keys(COMBAT_ALLY_COVERAGE).sort()).toEqual(Object.keys((cfg.allies || {}) as Record<string, unknown>).sort());
     expect(cardCoverageSummary().total).toBe(80);
     expect(Object.keys(COMBAT_BOSS_COVERAGE).sort()).toEqual(configuredBossIds());
     expect(bossCoverageSummary()).toEqual({ simulated: 48, pending: 0, total: 48 });
@@ -56,6 +57,9 @@ describe("combat coverage manifest", () => {
     }
     for (const [id, status] of Object.entries(COMBAT_ITEM_COVERAGE)) {
       expect(combatItemSupport(id).supported, id).toBe(status === "simulated");
+    }
+    for (const [id, status] of Object.entries(COMBAT_ALLY_COVERAGE)) {
+      expect(combatAllySupport(id).supported, id).toBe(status === "simulated");
     }
     for (const [id, status] of Object.entries(COMBAT_BOSS_COVERAGE)) {
       expect(combatBossSupport(id).supported, id).toBe(status === "simulated");

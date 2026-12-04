@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { baseGameConfig } from "../src/game/config";
 import { compareBattleClaim, simulateBattle, type CombatSetup } from "../src/combat/sim";
 
 function setup(overrides: Partial<CombatSetup> = {}): CombatSetup {
@@ -132,6 +133,61 @@ describe("server combat simulator", () => {
     expect(result.reason).toBe("battle_not_finished");
     expect(result.damage).toBe(4);
     expect(result.boss_hp).toBe(26);
+  });
+
+  it("replays an ally skill and an ally ultimate", () => {
+    const skill = simulateBattle(setup({
+      boss: { id: "vanya", hp: 10, max_hp: 78, block: 0, atk: 10, moves: [{ type: "attack", dmg: 10 }] },
+    }), [{ action: { type: "ally", ally: "tanya", skill: "tanya_chair_hit" }, rolls: [] }]);
+    expect(skill.supported).toBe(true);
+    expect(skill.winner).toBe("hero");
+    expect(skill.damage).toBe(14);
+
+    const ult = simulateBattle(setup({
+      boss: { id: "vanya", hp: 100, max_hp: 100, block: 0, atk: 10, moves: [{ type: "attack", dmg: 10 }] },
+      ally_levels: { rita: 5 },
+      enemy_summons: [{ id: "add", name: "Суммон", atk: 0, hp: 12, tags: {} }],
+    }), [{ action: { type: "ally", ally: "rita", skill: "rita_ult" }, rolls: [] }]);
+    expect(ult.supported).toBe(false);
+    expect(ult.reason).toBe("battle_not_finished");
+    expect(ult.damage).toBe(12);
+  });
+
+  it("applies Liza's shield and Rita's cleanse semantics", () => {
+    const shield = simulateBattle(setup({
+      boss: { id: "vanya", hp: 100, max_hp: 100, block: 0, atk: 10, moves: [{ type: "attack", dmg: 10 }] },
+    }), [
+      { action: { type: "ally", ally: "liza", skill: "liza_shield" }, rolls: [] },
+      { action: { type: "end" }, rolls: [] },
+    ]);
+    expect(shield.supported).toBe(false);
+    expect(shield.reason).toBe("battle_not_finished");
+    expect(shield.damage).toBe(10);
+    expect(shield.hero_hp).toBe(84); // the 11 shield absorbs the hit; reflect adds 5.
+
+    const cleanse = simulateBattle(setup({
+      boss: { id: "vanya", hp: 100, max_hp: 100, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
+      hero: { id: "tanya", hp: 50, max_hp: 84, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+    }), [{ action: { type: "ally", ally: "rita", skill: "rita_carbonara" }, rolls: [] }]);
+    expect(cleanse.supported).toBe(false);
+    expect(cleanse.reason).toBe("battle_not_finished");
+    expect(cleanse.hero_hp).toBe(64);
+  });
+
+  it("accepts every configured ally skill and ultimate", () => {
+    const allies = (baseGameConfig().allies || {}) as Record<string, any>;
+    for (const [allyId, ally] of Object.entries(allies)) {
+      const skills = [...(ally.skills || []).map((skill: Record<string, any>) => skill.id), ally.ult?.id].filter(Boolean);
+      for (const skill of skills) {
+        const result = simulateBattle(setup({
+          boss: { id: "vanya", hp: 1000, max_hp: 1000, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
+          hero: { id: "tanya", hp: 999, max_hp: 999, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+          hand: [],
+          ally_levels: { [allyId]: 10 },
+        }), [{ action: { type: "ally", ally: allyId, skill }, rolls: [] }]);
+        expect(result.reason, `${allyId}/${skill}`).not.toMatch(/^ally_|action_not_supported|rng_rolls_missing/);
+      }
+    }
   });
 
   it("applies the gold fist crit damage item", () => {

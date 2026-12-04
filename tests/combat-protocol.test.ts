@@ -77,6 +77,17 @@ describe("combat protocol", () => {
     expect(parseCombatPayload({ ...base, actions: [{ type: "play", card: "chair_pgvgv", rolls: [2] }] })).toEqual({ ok: false, reason: "malformed" });
     expect(parseCombatPayload({ ...base, actions: [{ type: "cast" }] })).toEqual({ ok: false, reason: "unsupported_action" });
     expect(parseCombatPayload({ ...base, actions: [{ type: "ult" }] }).ok).toBe(true);
+    const ally = parseCombatPayload({
+      ...base,
+      setup: { ...setup(issued.seed), ally_levels: { liza: 3 } },
+      actions: [{ type: "ally", ally: "liza", skill: "liza_shield" }],
+    });
+    expect(ally.ok).toBe(true);
+    if (ally.ok) {
+      expect(ally.payload.actions[0].action).toEqual({ type: "ally", ally: "liza", skill: "liza_shield" });
+      expect(ally.payload.setup.ally_levels).toEqual({ liza: 3 });
+    }
+    expect(parseCombatPayload({ ...base, actions: [{ type: "ally", ally: "liza" }] })).toEqual({ ok: false, reason: "malformed" });
     expect(parseCombatPayload({ ...base, run_id: "" })).toEqual({ ok: false, reason: "malformed" });
   });
 
