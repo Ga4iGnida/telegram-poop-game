@@ -369,11 +369,11 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     return dmg;
   };
 
-  const dealBossDamage = (raw: number, pierce: boolean, canCrit: boolean, guaranteedCrit = false, critBonus = 0): number => {
+  const dealBossDamage = (raw: number, pierce: boolean, canCrit: boolean, guaranteedCrit = false, critBonus = 0, direct = canCrit): number => {
     if (boss.hp <= 0) return 0;
     let dmg = Math.max(0, Math.round(raw));
     if (!dmg) return 0;
-    if (canCrit) {
+    if (canCrit && direct) {
       dmg = Math.round(dmg * (1 + Math.min(0.2, Math.max(0, hero.combo - 1) * 0.05)));
       dmg += hero.atk_transfer;
       if (hero.hero_dmg_buff_turns > 0) dmg = Math.round(dmg * (1 + hero.hero_dmg_buff_pct));
@@ -586,7 +586,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     const ultMult = 1 + (hero.hero_dmg_buff_turns > 0 ? hero.hero_dmg_buff_pct : 0);
     if (hero.id === "tanya") {
       for (let i = 0; i < Math.max(1, int(ult.hits, 4)); i += 1) {
-        dealBossDamage(Math.max(1, Math.round((int(ult.dmg, 9) + i * 3) * ultMult)), true, true);
+        dealBossDamage(Math.max(1, Math.round((int(ult.dmg, 9) + i * 3) * ultMult)), true, true, false, 0, false);
         if (boss.hp <= 0) break;
         if (roll() < Number(ult.effect_chance || 0.33)) {
           const fx = ["stun", "burn", "vuln", "shred"][Math.floor(roll() * 4)];
@@ -770,6 +770,11 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     const hadShield = boss.block > 0;
     if (st.strip_all_shield) boss.block = 0;
     if (Number(st.strip_pct) > 0) boss.block = Math.max(0, boss.block - Math.ceil(boss.block * Number(st.strip_pct)));
+    if (card === "steal_plates") {
+      const stolen = boss.block;
+      boss.block = 0;
+      hero.block += stolen;
+    }
     let mainDealt = 0;
     if (Number(st.dmg) > 0 || Number(st.dmg_per_played) > 0 || Number(st.dmg_from_dots) > 0 || Number(st.shield_to_dmg_pct) > 0 || st.base) {
       let raw = Number(st.dmg || 0);
@@ -848,11 +853,6 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (st.summon_attack) attackSummons();
     if (Number(st.heal_summons) > 0) healSummons(int(st.heal_summons));
     state.last_played = card;
-    if (card === "steal_plates") {
-      const stolen = boss.block;
-      boss.block = 0;
-      hero.block += stolen;
-    }
     if (card === "fact" && Number(st.hp_pct) > 0 && boss.hp <= boss.max_hp * Number(st.hp_pct)) {
       hero.crit_next = Math.max(hero.crit_next, Number(st.crit_next || 0.6));
     }

@@ -50,4 +50,18 @@ describe("combat RNG replay", () => {
     ]);
     expect(result.reason).not.toBe("rng_rolls_missing");
   });
+
+  it("steals shield before dealing steal_plates damage", () => {
+    const state = setup();
+    state.boss.hp = 30;
+    state.boss.max_hp = 30;
+    state.boss.block = 6;
+    state.deck = ["steal_plates"];
+    state.hand = ["steal_plates"];
+    state.card_levels = { steal_plates: 1 };
+    const result = simulateBattle(state, [
+      { action: { type: "play", card: "steal_plates" }, rolls: [1], has_rolls: true },
+    ]);
+    expect(result.boss_hp).toBe(21);
+  });
 });
