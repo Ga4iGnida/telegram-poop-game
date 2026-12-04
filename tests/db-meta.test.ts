@@ -479,13 +479,40 @@ describe("admin", () => {
       });
     }
     const after = await getOrCreateMetaProfile(env, 519);
-    const ready = ensureDailyQuests(after.stats).quests.find((q) => q.metric !== "cases");
+    const ready = ensureDailyQuests(after.stats).quests.find((q) => q.metric !== "cases" && q.metric !== "case_files");
     expect(ready?.progress).toBe(ready?.goal);
     const claim = await claimDailyQuest(env, 519, String(ready?.id));
     expect(claim.ok).toBe(true);
     expect(claim.reward).toBeGreaterThan(0);
     const twice = await claimDailyQuest(env, 519, String(ready?.id));
     expect(twice.ok).toBe(false);
+  });
+
+  it("progresses the daily case-file quest only on the first boss clear", async () => {
+    const env = createTestEnv();
+    const prof = await getOrCreateMetaProfile(env, 531);
+    const dq = ensureDailyQuests(prof.stats);
+    dq.quests[0] = {
+      id: "dq_case_file",
+      metric: "case_files",
+      title: "Закрой 1 дело",
+      goal: 1,
+      reward: 120,
+      progress: 0,
+      claimed: false,
+    };
+    env.__db
+      .prepare("UPDATE player_meta SET stats = ? WHERE user_id = ?")
+      .run(JSON.stringify({ ...prof.stats, daily_quests: dq }), 531);
+
+    const run = { user_id: 531, damage: 100, mode: "story", won: true, stage: 1, battle_won: true, enemy_kind: "boss" };
+    await awardRunRewards(env, run);
+    let after = await getOrCreateMetaProfile(env, 531);
+    expect((after.stats.daily_quests.quests as any[]).find((q) => q.id === "dq_case_file")?.progress).toBe(1);
+
+    await awardRunRewards(env, run);
+    after = await getOrCreateMetaProfile(env, 531);
+    expect((after.stats.daily_quests.quests as any[]).find((q) => q.id === "dq_case_file")?.progress).toBe(1);
   });
 
   it("keeps every claimed flag when quests are claimed one after another", async () => {

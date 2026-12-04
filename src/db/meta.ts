@@ -641,6 +641,7 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   let rawTug = 15;
   let storyRepeat = false;
   let repeatCapLeft = 0;
+  let caseFilesClosed = 0;
   if (mode === "story") {
     const battle = won || battleWon;
     const fullWin = won && stage >= 12;
@@ -649,6 +650,7 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
     const clears = intMap(stats.story_stage_clears);
     const firstSeen = !int(seen[stageKey]);
     const firstBossClear = battleWon && enemyKind === "boss" && !int(clears[stageKey]);
+    if (firstBossClear && damage > 0) caseFilesClosed = 1;
     const baseStageTug = battle ? (STORY_TUGRIKI_BY_STAGE[Math.max(1, stage)] ?? 80) : 0;
     const kindMult = fullWin || firstBossClear ? 1 : enemyKind === "creep" ? 0.25 : enemyKind === "elite" ? 0.4 : 1;
     const fullTug = Math.round(baseStageTug * kindMult);
@@ -766,6 +768,7 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
     summons: Math.max(0, summonsSpawned),
     damage: Math.max(0, damage),
     endless_waves: mode === "endless" && battleWon ? 1 : 0,
+    case_files: caseFilesClosed,
   });
 
   // Only changed top-level stats keys are written; heroes/cosmetics are left untouched.
@@ -1342,7 +1345,7 @@ export async function claimAchievement(
 
 interface DailyQuestDef {
   id: string;
-  metric: "bosses" | "synergies" | "summons" | "damage" | "endless_waves" | "cases";
+  metric: "bosses" | "synergies" | "summons" | "damage" | "endless_waves" | "cases" | "case_files";
   title: string;
   goal: number;
   reward: number;
@@ -1355,6 +1358,7 @@ const DAILY_QUEST_POOL: DailyQuestDef[] = [
   { id: "dq_dmg", metric: "damage", title: "Нанеси 1 500 урона", goal: 1500, reward: 110 },
   { id: "dq_endless", metric: "endless_waves", title: "Пройди 3 волны в Бесконечности", goal: 3, reward: 120 },
   { id: "dq_cases", metric: "cases", title: "Открой 1 кейс", goal: 1, reward: 80 },
+  { id: "dq_case_file", metric: "case_files", title: "Закрой 1 дело", goal: 1, reward: 120 },
 ];
 
 export function ensureDailyQuests(stats: AnyObj, day = utc7DayKey()): { date: string; quests: AnyObj[] } {
