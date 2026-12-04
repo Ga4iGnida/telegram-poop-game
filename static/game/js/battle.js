@@ -3678,6 +3678,8 @@ async function finishRun(won) {
       ? Math.max(1, state.endlessWave || 1)
       : (state.boss && state.boss.isCreep ? state.stageIndex : state.stageIndex + 1));
   state.runWon = !!won;
+  const archiveClosed = (typeof getCaseProgress === "function" ? getCaseProgress().closed : 0) >= 12
+    || Number(state.caseClosedNow) === 12;
   if (won) {
     const scoreMult = (CONFIG.multipliers && CONFIG.multipliers.score != null) ? CONFIG.multipliers.score : 1;
     state.score += Math.round(500 * scoreMult);
@@ -3688,6 +3690,7 @@ async function finishRun(won) {
     $("end-desc").textContent = state.boss && state.boss.stage >= 9
       ? "Пятилетняя Бывшая разъехалась, Хор Бывших умолк, а Акт II закрыт. +2 Очка Восхождения!"
       : "Никита 10/10 повержен, Лиза и Рита празднуют у Немировича, 147, а в Бийске снова спокойно.";
+    if (archiveClosed) $("end-desc").textContent += " Архив: 12/12 дел закрыто.";
   } else {
     window.GameSFX.lose();
     $("end-badge").textContent = "ЗАБЕГ ОКОНЧЕН";
@@ -3715,7 +3718,12 @@ async function finishRun(won) {
     const ending = (tier >= 8 && CONFIG.story.epilogue_hardcore)
       || (tier >= 1 && CONFIG.story.epilogue_hard)
       || CONFIG.story.epilogue;
-    if (ending) openStoryScene(ending, "К ИТОГАМ!");
+    const archiveScene = archiveClosed ? CONFIG.story.epilogue_archive : null;
+    const afterEnding = archiveScene
+      ? () => openStoryScene(archiveScene, "К ИТОГАМ!")
+      : null;
+    if (ending) openStoryScene(ending, "К ИТОГАМ!", afterEnding);
+    else if (archiveScene) openStoryScene(archiveScene, "К ИТОГАМ!");
   }
 }
 

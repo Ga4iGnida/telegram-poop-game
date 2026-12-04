@@ -2143,7 +2143,9 @@ function renderMenuProfile() {
   const dossierLbl = $("btn-dossier-label");
   if (dossierLbl && typeof getCaseProgress === "function") {
     const closedCases = getCaseProgress().closed;
-    dossierLbl.textContent = closedCases > 0 ? `ДЕЛА ${closedCases}/12` : "ДОСЬЕ (1–10)";
+    dossierLbl.textContent = closedCases >= 12
+      ? "АРХИВ 12/12"
+      : closedCases > 0 ? `ДЕЛА ${closedCases}/12` : "ДОСЬЕ (1–10)";
   }
 
   const banner = $("admin-event-banner");
