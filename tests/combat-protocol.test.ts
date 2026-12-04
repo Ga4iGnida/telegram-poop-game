@@ -197,7 +197,9 @@ describe("combat protocol", () => {
       { ...base, setup: { ...base.setup, hero: { ...base.setup.hero, hp: 999999, max_hp: 1 } } },
       { ...base, setup: { ...base.setup, hero: { ...base.setup.hero, energy: 101 } } },
       { ...base, setup: { ...base.setup, boss: { ...base.setup.boss, hp: 2, max_hp: 1 } } },
-      { ...base, setup: { ...base.setup, hand: ["chair_pgvgv", "chair_pgvgv", "chair_pgvgv", "chair_pgvgv", "chair_pgvgv", "chair_pgvgv", "chair_pgvgv"] } },
+      { ...base, setup: { ...base.setup, hand: ["chair_pgvgv", "chair_pgvgv"] } },
+      { ...base, setup: { ...base.setup, hand: ["chair_pgvgv", "fact"] } },
+      { ...base, setup: { ...base.setup, items: ["zolotoy_kastet_94", "zolotoy_kastet_94"] } },
       { ...base, setup: { ...base.setup, items: Array.from({ length: 15 }, () => "zolotoy_kastet_94") } },
     ];
     for (const payload of invalid) {

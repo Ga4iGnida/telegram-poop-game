@@ -222,6 +222,18 @@ function parseSetup(raw: unknown): CombatSetup | null {
   const discardPile = list(s.discard_pile, 40);
   const items = list(s.items ?? [], MAX_ITEMS);
   if (!deck || !hand || !drawPile || !discardPile || !items) return null;
+  // The client snapshot is taken at the start of a battle: hand, draw pile and
+  // discard pile must add up to the same deck, and an item list is a set.
+  const deckCounts = new Map<string, number>();
+  for (const id of deck) deckCounts.set(id, (deckCounts.get(id) || 0) + 1);
+  const seenCounts = new Map<string, number>();
+  for (const id of [...hand, ...drawPile, ...discardPile]) {
+    const count = (seenCounts.get(id) || 0) + 1;
+    if (count > (deckCounts.get(id) || 0)) return null;
+    seenCounts.set(id, count);
+  }
+  if (hand.length + drawPile.length + discardPile.length !== deck.length) return null;
+  if (new Set(items).size !== items.length) return null;
   if (!s.card_levels || typeof s.card_levels !== "object" || Array.isArray(s.card_levels)) return null;
   const levels: Record<string, number> = {};
   const levelEntries = Object.entries(s.card_levels as Record<string, unknown>);
