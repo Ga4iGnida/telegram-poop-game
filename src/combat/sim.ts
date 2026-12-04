@@ -99,6 +99,24 @@ function cardDef(id: string): Record<string, any> | null {
   return CARD_CACHE.get(id) || null;
 }
 
+export function combatCardSupport(id: string, level = 1): { supported: boolean; reason?: string } {
+  const def = cardDef(id);
+  if (!def) return { supported: false, reason: "unknown_card" };
+  const levels = Array.isArray(def.levels) ? def.levels : [];
+  if (!levels.length) return { supported: false, reason: "no_levels" };
+  const idx = Math.max(0, Math.min(levels.length - 1, int(level, 1) - 1));
+  const stats = levels[idx];
+  if (!stats || typeof stats !== "object") return { supported: false, reason: "no_stats" };
+  const unsupported = Object.keys(stats as Record<string, unknown>).filter((key) => !SUPPORTED_KEYS.has(key));
+  return unsupported.length
+    ? { supported: false, reason: `effect_not_supported:${unsupported.sort().join(",")}` }
+    : { supported: true };
+}
+
+export function combatHeroSupport(id: string): { supported: boolean; reason?: string } {
+  return String(id || "") === "tanya" ? { supported: true } : { supported: false, reason: "hero_not_supported" };
+}
+
 function cardStats(id: string, level: number): Record<string, any> | null {
   const def = cardDef(id);
   if (!def) return null;
