@@ -188,6 +188,15 @@ function clearSavedRun() {
   updateContinueButton();
 }
 
+function syncStartButtonPriority() {
+  const continueBtn = $("btn-continue-run");
+  const startBtn = $("btn-start-run");
+  if (!startBtn) return;
+  const hasContinue = Boolean(continueBtn && !continueBtn.classList.contains("hidden"));
+  startBtn.classList.toggle("btn-primary", !hasContinue);
+  startBtn.classList.toggle("btn-secondary", hasContinue);
+}
+
 function updateContinueButton() {
   const btn = $("btn-continue-run");
   const lbl = $("btn-continue-label");
@@ -200,11 +209,13 @@ function updateContinueButton() {
       const hpTxt = `${raidSaved.hero.hp}/${raidSaved.hero.maxHp} HP`;
       lbl.textContent = `ПРОДОЛЖИТЬ РЕЙД · ФАЗА ${ph}/5 · ${hpTxt}`;
     }
+    syncStartButtonPriority();
     return;
   }
   const saved = loadSavedRun();
   if (!saved) {
     btn.classList.add("hidden");
+    syncStartButtonPriority();
     return;
   }
   btn.classList.remove("hidden");
@@ -214,6 +225,7 @@ function updateContinueButton() {
       ? `ПРОДОЛЖИТЬ (БЕСКОНЕЧНЫЙ · ВОЛНА ${saved.endlessWave || 1} · ${hpTxt})`
       : `ПРОДОЛЖИТЬ (ЭТ. ${(saved.stageIndex || 0) + 1}/${(CONFIG && CONFIG.bosses) ? CONFIG.bosses.length : 12} · ${hpTxt})`;
   }
+  syncStartButtonPriority();
 }
 
 function applySavedRunState(saved) {

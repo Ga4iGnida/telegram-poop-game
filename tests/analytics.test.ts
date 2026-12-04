@@ -43,6 +43,32 @@ function seed(env: TestEnv, userId: number, event: string, day: string): void {
 }
 
 describe("analytics", () => {
+  it("cleans old audit data and keeps fresh rows", async () => {
+    const env = createTestEnv();
+    env.__db.exec(`
+      INSERT INTO game_analytics_events (user_id, event, props_json, day, created_at) VALUES
+        (1, 'app_open', '', '2020-01-01', datetime('now', '-91 days')),
+        (1, 'app_open', '', '2020-01-01', datetime('now'));
+      INSERT INTO game_battle_logs (user_id, run_id, mode, stage, battle_damage, log_json, created_at) VALUES
+        (1, 'old', 'story', 1, 1, '[]', datetime('now', '-31 days')),
+        (1, 'new', 'story', 1, 1, '[]', datetime('now'));
+      INSERT INTO combat_runs (user_id, run_id, battle_id, verdict, created_at) VALUES
+        (1, 'old', 'battle', 'verified', datetime('now', '-91 days')),
+        (1, 'new', 'battle', 'verified', datetime('now'));
+    `);
+    let pending: Promise<unknown> | null = null;
+    const scheduledCtx = {
+      waitUntil: (p: Promise<unknown>) => { pending = p; },
+      passThroughOnException: () => undefined,
+    } as unknown as ExecutionContext;
+    await worker.scheduled({} as ScheduledController, env, scheduledCtx);
+    expect(pending).not.toBeNull();
+    await pending;
+    expect(queryTestDb(env, "SELECT COUNT(*) AS n FROM game_analytics_events")[0]).toMatchObject({ n: 1 });
+    expect(queryTestDb(env, "SELECT COUNT(*) AS n FROM game_battle_logs")[0]).toMatchObject({ n: 1 });
+    expect(queryTestDb(env, "SELECT COUNT(*) AS n FROM combat_runs")[0]).toMatchObject({ n: 1 });
+  });
+
   let env: TestEnv;
   beforeEach(() => {
     env = createTestEnv();

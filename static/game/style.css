@@ -2984,8 +2984,9 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
   border: 2px solid var(--nicotine);
   color: var(--paper);
   font-size: calc(9px * var(--fs) * var(--pixel-adjust));
-  padding: 7px 10px;
-  min-height: 32px;
+  padding: 8px 10px;
+  min-height: 44px;
+  white-space: nowrap;
 }
 
 .intro-skip-btn {
@@ -6753,7 +6754,7 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
 .btn-support {
   align-self: center;
   width: auto;
-  min-height: 38px;
+  min-height: 44px;
   margin: 14px auto 4px;
   padding: 8px 18px;
   display: inline-flex;

@@ -25,12 +25,14 @@ export default {
     }
   },
 
-  // Daily retention: battle logs are 30-day audit data, analytics 90 days.
+  // Daily retention: battle logs are 30-day audit data; analytics and shadow
+  // combat transcripts are 90-day calibration data.
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(
       env.DB.batch([
         env.DB.prepare("DELETE FROM game_battle_logs WHERE created_at < datetime('now', '-30 days')"),
         env.DB.prepare("DELETE FROM game_analytics_events WHERE datetime(created_at) < datetime('now', '-90 days')"),
+        env.DB.prepare("DELETE FROM combat_runs WHERE datetime(created_at) < datetime('now', '-90 days')"),
       ]).then(() => undefined),
     );
   },
