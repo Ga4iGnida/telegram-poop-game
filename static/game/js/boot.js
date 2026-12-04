@@ -1,4 +1,28 @@
 // Module: boot.js
+function syncMenuScrollHint() {
+  const screen = $("screen-menu");
+  const hint = $("menu-scroll-hint");
+  if (!screen || !hint) return;
+  const active = screen.classList.contains("active");
+  const canScroll = screen.scrollHeight > screen.clientHeight + 2;
+  const atBottom = screen.scrollTop + screen.clientHeight >= screen.scrollHeight - 4;
+  hint.classList.toggle("hidden", !active || !canScroll || atBottom);
+}
+const menuScrollScreen = $("screen-menu");
+if (menuScrollScreen) menuScrollScreen.addEventListener("scroll", syncMenuScrollHint, { passive: true });
+window.addEventListener("resize", syncMenuScrollHint);
+const menuScrollHint = $("menu-scroll-hint");
+if (menuScrollHint) {
+  menuScrollHint.onclick = () => {
+    sfx("click");
+    if (!menuScrollScreen) return;
+    if (typeof menuScrollScreen.scrollBy === "function") {
+      menuScrollScreen.scrollBy({ top: Math.round(menuScrollScreen.clientHeight * 0.75), behavior: "smooth" });
+    } else {
+      menuScrollScreen.scrollTop += Math.round(menuScrollScreen.clientHeight * 0.75);
+    }
+  };
+}
 updateContinueButton();
 window.addEventListener("beforeunload", saveRunProgress);
 document.addEventListener("visibilitychange", () => {

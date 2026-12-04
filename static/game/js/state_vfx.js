@@ -668,6 +668,7 @@ function showScreen(name) {
       if (typeof tg?.isVersionAtLeast === "function" && tg.isVersionAtLeast("6.2") && typeof tg.disableClosingConfirmation === "function") tg.disableClosingConfirmation();
     } catch (_) {}
   }
+  if (typeof syncMenuScrollHint === "function") syncMenuScrollHint();
 }
 
 function shuffle(arr, rng = Math.random) {
