@@ -56,6 +56,7 @@ export interface CombatSetup {
     hero_dmg_buff_turns?: number;
     pohuism?: number;
     card_tax?: number;
+    hand_penalty_next?: number;
   };
   boss: {
     id: string;
@@ -87,6 +88,7 @@ export interface CombatSetup {
       passive_burn?: number;
       anti_crit?: number;
       rage_drain?: number;
+      shield_steal?: number;
       auto_evade?: boolean;
       extra_move?: CombatBossMove | null;
     } | null;
@@ -299,6 +301,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     hero_dmg_buff_turns: Math.max(0, int(setup.hero.hero_dmg_buff_turns)),
     pohuism: Math.max(0, int(setup.hero.pohuism)),
     card_tax: Math.max(0, int(setup.hero.card_tax)),
+    hand_penalty_next: Math.max(0, int(setup.hero.hand_penalty_next)),
     heal_cut: false,
     poison: 0,
     burn: 0,
@@ -879,6 +882,13 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       if (kind === "buff_atk" && Number(move.atk_up) > 0) boss.atk_bonus += int(move.atk_up);
       if (kind === "attack_discard") hero.rage = Math.min(100, hero.rage + 6);
       if (kind === "tax" || kind === "attack_tax") hero.card_tax = Math.max(hero.card_tax, int(move.tax, 1));
+      if (kind === "vulnerable" || kind === "debuff_vuln") {
+        hero.vuln_turns = Math.max(hero.vuln_turns, int(move.vuln, 2));
+      }
+      if (kind === "steal_card") {
+        boss.hp = Math.min(boss.max_hp, boss.hp + 10);
+        hero.hand_penalty_next = Math.max(hero.hand_penalty_next, 1);
+      }
       if (kind === "drain" && Number(move.heal) > 0) {
         boss.hp = Math.min(boss.max_hp, boss.hp + Math.max(0, int(move.heal)));
       }
@@ -899,6 +909,13 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       if (p2?.auto_evade && state.turns % 2 === 0) {
         boss.evade_turns = Math.max(boss.evade_turns, 1);
       }
+      if (Number(p2?.shield_steal) > 0 && hero.block >= 15) {
+        const stolen = Math.min(hero.block, Math.max(0, int(p2?.shield_steal)));
+        hero.block -= stolen;
+        boss.block += stolen;
+      } else if (Number(p2?.shield_steal) > 0) {
+        hero.vuln_turns = Math.max(hero.vuln_turns, 2);
+      }
       if (Number(p2?.regen_shield) > 0 && (boss.id !== "egor" || boss.block > 0)) {
         boss.block += Math.max(0, int(p2?.regen_shield));
       }
@@ -909,6 +926,9 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (boss.hp > 0) {
       if (boss.mechanic?.id === "shield_regen_hp" && boss.block > 0) {
         boss.hp = Math.min(boss.max_hp, boss.hp + Math.max(0, int(boss.mechanic.val, 6)));
+      }
+      if (boss.mechanic?.id === "regen_hp") {
+        boss.hp = Math.min(boss.max_hp, boss.hp + Math.max(0, int(boss.mechanic.val, 5)));
       }
       if (boss.mechanic?.id === "no_shield_ping" && hero.block <= 0) {
         hero.hp = Math.max(0, hero.hp - Math.max(0, int(boss.mechanic.val, 2)));
@@ -975,9 +995,11 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (hero.pohuism > 0) hero.pohuism -= 1;
     if (boss.frost_turns > 0) boss.frost_turns -= 1;
     if (boss.evade_turns > 0) boss.evade_turns -= 1;
-    drawCards(state, 4, roll);
     if (boss.weak_turns > 0) boss.weak_turns -= 1;
     if (boss.vuln_turns > 0) boss.vuln_turns -= 1;
+    const drawCount = Math.max(2, 4 - hero.hand_penalty_next);
+    hero.hand_penalty_next = 0;
+    drawCards(state, drawCount, roll);
   };
 
   while (actionIndex < actions.length && boss.hp > 0 && hero.hp > 0) {
@@ -1114,6 +1136,9 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       (pair.a === previousPlayed && pair.b === card) || (pair.a === card && pair.b === previousPlayed)
     ))?.bonus || {}, mainDealt);
     state.last_played = card;
+    if (boss.hp > 0 && boss.mechanic?.id === "gossip_vuln" && hero.combo === Number(boss.mechanic.val || 3)) {
+      hero.vuln_turns = Math.max(hero.vuln_turns, 1);
+    }
     if (card === "fact" && Number(st.hp_pct) > 0 && boss.hp <= boss.max_hp * Number(st.hp_pct)) {
       hero.crit_next = Math.max(hero.crit_next, Number(st.crit_next || 0.6));
     }

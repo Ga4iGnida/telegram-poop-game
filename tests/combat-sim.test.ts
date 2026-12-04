@@ -444,6 +444,54 @@ describe("server combat simulator", () => {
     expect(result.hero_hp).toBe(38);
   });
 
+  it("makes Tolyas gossip vulnerable after three cards", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "tolya",
+        hp: 1000,
+        max_hp: 1000,
+        block: 0,
+        atk: 0,
+        mechanic: { id: "gossip_vuln", val: 3 },
+        moves: [{ type: "attack", dmg: 10 }],
+      },
+      hero: { id: "tanya", hp: 100, max_hp: 100, energy: 6, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: ["chair_pgvgv", "chair_pgvgv", "chair_pgvgv"],
+      card_levels: { chair_pgvgv: 1 },
+      deck: [],
+      draw_pile: [],
+      discard_pile: [],
+    }), [
+      { action: { type: "play", card: "chair_pgvgv" }, rolls: [0.9, 0.9], has_rolls: true },
+      { action: { type: "play", card: "chair_pgvgv" }, rolls: [0.9, 0.9], has_rolls: true },
+      { action: { type: "play", card: "chair_pgvgv" }, rolls: [0.9, 0.9], has_rolls: true },
+      { action: { type: "end" }, rolls: [] },
+    ]);
+    expect(result.supported).toBe(false);
+    expect(result.hero_hp).toBe(87);
+  });
+
+  it("regenerates the spy creep at the end of its turn", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "creep_tolya_2",
+        hp: 50,
+        max_hp: 100,
+        block: 0,
+        atk: 0,
+        is_creep: true,
+        stage: 6,
+        mechanic: { id: "regen_hp", val: 5 },
+        moves: [{ type: "attack", dmg: 1 }],
+      },
+      hero: { id: "tanya", hp: 100, max_hp: 100, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: [],
+    }), [{ action: { type: "end" }, rolls: [] }]);
+    expect(result.supported).toBe(false);
+    expect(result.boss_hp).toBe(55);
+    expect(result.hero_hp).toBe(99);
+  });
+
   it("compares battle damage, turns and winner", () => {
     const result = simulateBattle(setup(), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [] }]);
     expect(compareBattleClaim(result, { battle_damage: 22, battle_turns: 1, won: true })).toEqual({ ok: true });
