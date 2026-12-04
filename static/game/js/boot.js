@@ -316,4 +316,23 @@ window.onTelegramLoginWidgetAuth = async function(user) {
   }
 };
 
+// Прямая ссылка без токена: модал входа иначе недостижим. Гость — только локально.
+window.openGuestAuth = function () {
+  const modal = document.getElementById("modal-auth-guest");
+  if (modal) modal.classList.remove("hidden");
+};
+if ($("btn-auth-guest-play")) $("btn-auth-guest-play").onclick = () => {
+  window.GameSFX.click();
+  const modal = document.getElementById("modal-auth-guest");
+  if (modal) modal.classList.add("hidden");
+  showToast("Гостевой режим: прогресс хранится только на этом устройстве.");
+};
+document.addEventListener("click", (event) => {
+  const btn = event.target && event.target.closest ? event.target.closest("[data-open-auth]") : null;
+  if (!btn) return;
+  event.preventDefault();
+  window.GameSFX.click();
+  window.openGuestAuth();
+});
+
 window.addEventListener("DOMContentLoaded", init);

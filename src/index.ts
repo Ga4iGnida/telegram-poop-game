@@ -24,4 +24,14 @@ export default {
       return json({ ok: false, error: "internal" }, { status: 500 });
     }
   },
+
+  // Daily retention: battle logs are 30-day audit data, analytics 90 days.
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(
+      env.DB.batch([
+        env.DB.prepare("DELETE FROM game_battle_logs WHERE created_at < datetime('now', '-30 days')"),
+        env.DB.prepare("DELETE FROM game_analytics_events WHERE datetime(created_at) < datetime('now', '-90 days')"),
+      ]).then(() => undefined),
+    );
+  },
 };

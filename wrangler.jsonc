@@ -14,6 +14,9 @@
   "observability": {
     "enabled": true
   },
+  "triggers": {
+    "crons": ["17 4 * * *"]
+  },
   "vars": {
     "PUBLIC_URL": "https://telegram-poop-game.klaksivex.workers.dev",
     "GAME_SHORT_NAME": "tanya_vs_ex",

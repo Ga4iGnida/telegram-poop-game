@@ -407,6 +407,7 @@ function renderProfileTree(body, p, t, mc) {
   $("btn-tree-zout").onclick = () => { treePan.zoom = Math.max(0.35, +(treePan.zoom - 0.15).toFixed(2)); applyTransform(); };
   $("btn-tree-center").onclick = () => { treePan = { x: 0, y: 0, zoom: 0.72, dragging: false, sx: 0, sy: 0 }; applyTransform(); };
   $("btn-tree-reset").onclick = async () => {
+    if (!window.confirm("Сбросить все таланты? Потраченные SP вернутся, стоимость списания — по правилам дерева.")) return;
     const res = await metaApiPost("/api/game/meta/talents/reset");
     if (!res.ok) return alert(res.error || "Ошибка сброса");
     META.talents = res.talents;
@@ -614,6 +615,7 @@ function renderProfileAscendancies(body, p, t, mc) {
   const resetBtn = $("btn-asc-reset");
   if (resetBtn) {
     resetBtn.onclick = async () => {
+      if (!window.confirm("Сбросить восхождение героя? Потраченные AP вернутся.")) return;
       const res = await metaApiPost("/api/game/meta/talents/ascendancy/reset", { hero_id: activeHero });
       if (!res.ok) return alert(res.error || "Ошибка сброса");
       META.talents = res.talents;

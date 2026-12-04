@@ -17,7 +17,7 @@ const SCORE_CONFLICT = `ON CONFLICT(user_id) DO UPDATE SET
     best_score = MAX(game_scores.best_score, excluded.best_score),
     max_stage = MAX(game_scores.max_stage, excluded.max_stage),
     wins_count = game_scores.wins_count + excluded.wins_count,
-    best_turns = MIN(game_scores.best_turns, excluded.best_turns),
+    best_turns = MIN(COALESCE(game_scores.best_turns, excluded.best_turns), excluded.best_turns),
     total_runs = game_scores.total_runs + 1,
     total_damage = game_scores.total_damage + excluded.total_damage,
     endless_best_score = MAX(COALESCE(game_scores.endless_best_score, 0), excluded.endless_best_score),
@@ -53,7 +53,7 @@ const SCORE_PROGRESS = `UPDATE game_scores SET
     username = ?, display_name = ?,
     best_score = MAX(best_score, ?),
     max_stage = MAX(max_stage, ?),
-    best_turns = MIN(best_turns, ?),
+    best_turns = MIN(COALESCE(best_turns, ?), ?),
     endless_best_score = MAX(COALESCE(endless_best_score, 0), ?),
     endless_best_wave = MAX(COALESCE(endless_best_wave, 0), ?),
     act1_best_score = MAX(COALESCE(act1_best_score, 0), ?),
@@ -170,7 +170,7 @@ export async function submitGameRun(env: Env, args: SubmitGameRunArgs): Promise<
     const damageAdd = Math.max(0, toInt(args.damageDelta));
     await run(
       env, SCORE_PROGRESS,
-      cleanUser, cleanName, sScore, sStage, winTurns, eScore, eWave,
+      cleanUser, cleanName, sScore, sStage, winTurns, winTurns, eScore, eWave,
       a1Score, a1Score, a1Diff, a1Score, a1Diff, a1Stage,
       a2Score, a2Score, a2Diff, a2Score, a2Diff, a2Stage,
       winAdd, damageAdd, userId,
@@ -274,7 +274,7 @@ export async function saveBattleLog(
     const json = JSON.stringify(args.log).slice(0, 20_000);
     await run(
       env,
-      `INSERT INTO game_battle_logs
+      `INSERT OR IGNORE INTO game_battle_logs
          (user_id, run_id, mode, stage, battle_damage, log_json)
        VALUES (?, ?, ?, ?, ?, ?)`,
       toInt(args.userId),

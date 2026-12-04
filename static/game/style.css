@@ -585,6 +585,7 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
 }
 
 .btn-primary, .btn-secondary, .btn-small, .btn-end-turn, .btn-play {
+  min-height: 44px;
   font-family: var(--font-pixel);
   cursor: pointer;
   box-shadow: 3px 3px 0 #000;
@@ -631,7 +632,7 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
   border: 2px solid var(--panel-border);
   padding: 6px 9px;
   font-size: calc(9.5px * var(--fs) * var(--pixel-adjust));
-  min-height: 40px;
+  min-height: 44px;
 }
 
 /* DOSSIER & LEADERBOARD */
@@ -3316,6 +3317,7 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
   color: #b7c0b9;
   cursor: pointer;
   box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.45), inset 2px 2px 0 rgba(255, 255, 255, 0.06);
+  min-height: 44px;
 }
 
 .db-filter-btn.active {

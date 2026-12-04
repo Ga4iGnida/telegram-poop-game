@@ -359,10 +359,11 @@ interface ParticipantRow {
   kent_order: string | null;
   raid_state_json: string | null;
   last_run_id: string | null;
+  last_run_credited: number | null;
 }
 
 const PARTICIPANT_COLUMNS =
-  "user_id, username, display_name, best_run_damage, total_damage, runs_count, kents_killed, unlocked_pct, kent_order, raid_state_json, last_run_id";
+  "user_id, username, display_name, best_run_damage, total_damage, runs_count, kents_killed, unlocked_pct, kent_order, raid_state_json, last_run_id, last_run_credited";
 
 async function queryParticipant(env: Env, eventId: string, userId: number): Promise<ParticipantRow | null> {
   return first<ParticipantRow>(
@@ -442,6 +443,7 @@ export async function getRaidParticipant(
     raid_state: progress,
     raid_progress: progress,
     last_run_id: row.last_run_id || "",
+    last_run_credited: Number(row.last_run_credited || 0),
     today_best_damage: daily.best_damage,
     today_damage: daily.damage_sum,
     today_contribution: raidPoolContribution(daily.damage_sum),
@@ -582,6 +584,23 @@ async function applyDailyDamage(
       dayKey,
     );
     if (!row) {
+      // A run first reported on an earlier day must not re-count its full damage against a
+      // fresh daily row: carry the previous day's run watermark and credit only the growth.
+      let inc = runDamage;
+      let watermark = runDamage;
+      if (sameRun) {
+        const prevDay = await first<{ last_run_damage: number }>(
+          env,
+          "SELECT last_run_damage FROM raid_daily WHERE event_id = ? AND user_id = ? AND day_key < ? ORDER BY day_key DESC LIMIT 1",
+          eventId,
+          userId,
+          dayKey,
+        );
+        const carry = Math.max(0, Number(prevDay?.last_run_damage || 0));
+        inc = Math.min(RAID_DAILY_CAP, Math.max(0, runDamage - carry));
+        // The watermark never moves backwards: a stale sync must not let a later one re-credit.
+        watermark = Math.max(carry, runDamage);
+      }
       const inserted = await run(
         env,
         `INSERT INTO raid_daily (event_id, user_id, day_key, best_damage, damage_sum, last_run_damage, updated_at)
@@ -590,11 +609,11 @@ async function applyDailyDamage(
         eventId,
         userId,
         dayKey,
-        runDamage,
-        runDamage,
-        runDamage,
+        inc,
+        inc,
+        watermark,
       );
-      if (inserted > 0) return { before: 0, after: runDamage, best: runDamage };
+      if (inserted > 0) return { before: 0, after: inc, best: inc };
       continue;
     }
     const prevSum = Number(row.damage_sum || 0);
@@ -638,6 +657,7 @@ export interface SyncRaidDamageResult {
   raid: RaidEvent;
   participant: RaidParticipant | null;
   delta: number;
+  run_credited: number;
   todayBestDamage: number;
   todayDamage: number;
   todayContribution: number;
@@ -660,7 +680,15 @@ export async function syncRaidDamage(env: Env, args: SyncRaidDamageArgs): Promis
   // Cap the reported cumulative damage before it can reset a run watermark.
   const runDamage = Math.min(rawRunDamage, raidRunDamageCap(env, eventId, ev.max_hp));
   if (!userId) {
-    return { raid: ev, participant: null, delta: 0, todayBestDamage: 0, todayDamage: 0, todayContribution: 0 };
+    return {
+      raid: ev,
+      participant: null,
+      delta: 0,
+      run_credited: 0,
+      todayBestDamage: 0,
+      todayDamage: 0,
+      todayContribution: 0,
+    };
   }
   const prev = await getRaidParticipant(env, eventId, userId, false);
   if (!ev.active) {
@@ -669,6 +697,7 @@ export async function syncRaidDamage(env: Env, args: SyncRaidDamageArgs): Promis
       raid: ev,
       participant: prev,
       delta: 0,
+      run_credited: Number(prev?.last_run_credited || 0),
       todayBestDamage: daily.best_damage,
       todayDamage: daily.damage_sum,
       todayContribution: raidPoolContribution(daily.damage_sum),
@@ -709,8 +738,8 @@ export async function syncRaidDamage(env: Env, args: SyncRaidDamageArgs): Promis
   await run(
     env,
     `INSERT INTO raid_participants
-       (event_id, user_id, username, display_name, best_run_damage, total_damage, runs_count, kents_killed, unlocked_pct, kent_order, raid_state_json, last_run_id, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+       (event_id, user_id, username, display_name, best_run_damage, total_damage, runs_count, kents_killed, unlocked_pct, kent_order, raid_state_json, last_run_id, last_run_credited, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
      ON CONFLICT(event_id, user_id) DO UPDATE SET
        username = COALESCE(NULLIF(excluded.username, ''), raid_participants.username),
        display_name = COALESCE(NULLIF(excluded.display_name, ''), raid_participants.display_name),
@@ -721,6 +750,7 @@ export async function syncRaidDamage(env: Env, args: SyncRaidDamageArgs): Promis
        unlocked_pct = MIN(raid_participants.unlocked_pct, excluded.unlocked_pct),
        kent_order = COALESCE(NULLIF(raid_participants.kent_order, ''), excluded.kent_order),
        raid_state_json = COALESCE(NULLIF(raid_participants.raid_state_json, ''), excluded.raid_state_json),
+       last_run_credited = CASE WHEN raid_participants.last_run_id = ? AND ? <> '' THEN raid_participants.last_run_credited + ? ELSE ? END,
        last_run_id = COALESCE(NULLIF(excluded.last_run_id, ''), raid_participants.last_run_id),
        updated_at = CURRENT_TIMESTAMP`,
     eventId,
@@ -736,7 +766,12 @@ export async function syncRaidDamage(env: Env, args: SyncRaidDamageArgs): Promis
     stateJson,
     runId,
     delta,
+    delta,
     args.runFinished ? 1 : 0,
+    runId,
+    runId,
+    delta,
+    delta,
   );
 
   if (delta > 0) {
@@ -766,6 +801,7 @@ export async function syncRaidDamage(env: Env, args: SyncRaidDamageArgs): Promis
     raid: ev,
     participant,
     delta,
+    run_credited: Math.max(0, Number(participant?.last_run_credited || 0)),
     todayBestDamage: applied.best,
     todayDamage: applied.after,
     todayContribution: raidPoolContribution(applied.after),
@@ -1000,6 +1036,27 @@ export async function saveRaidSoloProgress(
     clean.kents_killed = Math.max(Number(clean.kents_killed) || 0, Number(cur.run_state.kents_killed) || 0);
     clean.phase_index = Math.max(Number(clean.phase_index) || 0, Number(cur.run_state.phase_index) || 0);
   }
+  // Anti-cheat bound only: full server-side combat simulation is still absent, so this
+  // limits what a single checkpoint may claim instead of replaying the fight.
+  const solo = raidEventConfig(env, eid).solo_config || {};
+  const soloHp = Math.max(0, Number(solo.hp) || 0);
+  const soloKents = Math.max(0, Number(solo.kent_count) || 0) || kentCount(env, eid);
+  const prevBossHp = typeof cur?.run_state.boss_hp === "number" ? Number(cur.run_state.boss_hp) : null;
+  let bossHp = typeof clean.boss_hp === "number" ? Number(clean.boss_hp) : null;
+  if (prevBossHp !== null) {
+    // Boss HP never heals: an omitted checkpoint keeps the stored value, a higher one is clamped.
+    bossHp = bossHp === null ? prevBossHp : Math.min(bossHp, prevBossHp);
+  }
+  if (bossHp !== null && soloHp > 0) {
+    // One checkpoint may drop at most half of the solo HP, measured from the stored value.
+    const floor = (prevBossHp === null ? soloHp : prevBossHp) - Math.floor(soloHp * 0.5);
+    bossHp = Math.max(bossHp, Math.max(0, floor));
+  }
+  // Zero HP is the win proof; it requires the late phase and the cleared kents.
+  if (bossHp === 0 && (Number(clean.phase_index) < 4 || Number(clean.kents_killed) < soloKents)) {
+    bossHp = 1;
+  }
+  clean.boss_hp = bossHp;
   const completions = cur?.completions_count ?? 0;
   const next: RaidSoloRun = { run_state: clean, completions_count: completions };
   if (row) {

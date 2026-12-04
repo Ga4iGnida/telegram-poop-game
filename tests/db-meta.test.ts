@@ -228,9 +228,11 @@ describe("award run rewards", () => {
     expect(bossRew.gained_tugriki).toBe(45);
     expect((await getOrCreateMetaProfile(env, 512)).stats.story_stage_clears["1"]).toBe(1);
 
-    // event_active increments sonya_runs only once per run_id.
-    await awardRunRewards(env, { user_id: 512, damage: 200, mode: "event_active", run_id: "raid-run-1" });
-    await awardRunRewards(env, { user_id: 512, damage: 200, mode: "event_active", run_id: "raid-run-1" });
+    // event_active increments sonya_runs only for the Sonya event and once per run_id.
+    await awardRunRewards(env, { user_id: 512, damage: 200, mode: "event_active", run_id: "raid-run-1", event_id: "sonya_syphilis" });
+    await awardRunRewards(env, { user_id: 512, damage: 200, mode: "event_active", run_id: "raid-run-1", event_id: "sonya_syphilis" });
+    // A different event must not touch Sonya's counter.
+    await awardRunRewards(env, { user_id: 512, damage: 200, mode: "event_active", run_id: "raid-run-2" });
     const raidProf = await getOrCreateMetaProfile(env, 512);
     expect(raidProf.stats.sonya_runs).toBe(1);
   });

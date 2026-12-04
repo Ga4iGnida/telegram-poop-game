@@ -17,7 +17,7 @@ function renderShopScreen() {
   const pill = $("shop-tugriki-pill");
   if (!META || !META.profile) {
     const body = $("shop-tab-body");
-    if (body) body.innerHTML = `<div class="muted">Авторизуйся через Telegram, чтобы открывать кейсы и покупать карты.</div>`;
+    if (body) body.innerHTML = `<div class="muted">Авторизуйся через Telegram, чтобы открывать кейсы и покупать карты.</div><button class="btn-secondary" data-open-auth type="button">ВОЙТИ ЧЕРЕЗ TELEGRAM</button>`;
     return;
   }
   if (pill) pill.textContent = `${META.profile.tugriki} Тугр.`;
@@ -352,7 +352,7 @@ function renderAchievementsScreen() {
   const list = $("ach-list");
   if (!list) return;
   if (!META || !META.achievements) {
-    list.innerHTML = `<div class="muted">Авторизуйся через Telegram, чтобы отслеживать достижения.</div>`;
+    list.innerHTML = `<div class="muted">Авторизуйся через Telegram, чтобы отслеживать достижения.</div><button class="btn-secondary" data-open-auth type="button">ВОЙТИ ЧЕРЕЗ TELEGRAM</button>`;
     return;
   }
   document.querySelectorAll("#ach-tabs .db-filter-btn").forEach((b) => {

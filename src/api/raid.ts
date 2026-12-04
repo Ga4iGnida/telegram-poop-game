@@ -28,6 +28,11 @@ async function allyBattleXp(env: Env, uid: number, battleWon: boolean, enemyKind
   return { xp, allies };
 }
 
+/** Public polling is anonymous: brake it per client IP before any D1 query. */
+function allowIpRate(req: Request, key: string, maxCalls: number): boolean {
+  return allowRate(`ip:${key}:${req.headers.get("cf-connecting-ip") || "unknown"}`, maxCalls, 10_000);
+}
+
 async function readSoloBody(
   req: Request,
   env: Env,
@@ -50,6 +55,7 @@ async function readSoloBody(
 
 export async function handleRaidState(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
+  if (!allowIpRate(req, "raid_state", 60)) return apiError(429, "rate_limited");
   const eventId = await resolveEventId(env, url.searchParams.get("event_id"));
   if (!eventId) return apiError(400, "bad_event");
   const user = await gameUser(env, extractToken(req, url));
@@ -116,20 +122,29 @@ export async function handleRaidSync(req: Request, env: Env): Promise<Response> 
     extraCards,
   });
 
-  const allyRewards = res.raid?.active !== false && res.delta > 0 && !data.run_finished
-    ? await allyBattleXp(env, user.uid, Boolean(data.battle_won), String(data.enemy_kind || ""))
-    : null;
+  // A run pays out once, on finish. Per-delta payouts let one run collect rewards on every
+  // checkpoint; credited is the damage accumulated for the current run only.
   let metaRewards: Record<string, any> | null = null;
-  if (res.delta > 0) {
-    metaRewards = await awardRunRewards(env, {
-      user_id: user.uid,
-      damage: Math.max(0, Math.trunc(res.delta)),
-      mode: "event_active",
-      won: Boolean(data.run_finished),
-      battle_won: Boolean(data.run_finished && data.run_won),
-      enemy_kind: "event",
-      run_id: runId,
-    });
+  let allyRewards: Record<string, any> | null = null;
+  const credited = Number(res.participant?.last_run_credited || 0);
+  if (res.raid.active !== false && Boolean(data.run_finished) && credited > 0) {
+    if (await claimRunReward(env, user.uid, runId, "raid:finish")) {
+      const battleWon = Boolean(data.run_won ?? data.battle_won);
+      metaRewards = await awardRunRewards(env, {
+        user_id: user.uid,
+        damage: credited,
+        mode: "event_active",
+        won: true,
+        battle_won: battleWon,
+        enemy_kind: "event",
+        event_id: eventId,
+        run_id: runId,
+      });
+      // awardRunRewards already grants the event ally XP; only reshape it for the response.
+      if (metaRewards.allies) {
+        allyRewards = { xp: Number(metaRewards.ally_xp || 0), allies: metaRewards.allies };
+      }
+    }
   }
   return json({
     ok: true,
@@ -232,6 +247,7 @@ export async function handleRaidHit(req: Request, env: Env): Promise<Response> {
 
 export async function handleRaidFeed(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
+  if (!allowIpRate(req, "raid_feed", 40)) return apiError(429, "rate_limited");
   const eventId = await resolveEventId(env, url.searchParams.get("event_id"));
   if (!eventId) return apiError(400, "bad_event");
   const user = await gameUser(env, extractToken(req, url));
@@ -354,7 +370,7 @@ export async function handleSoloFinish(req: Request, env: Env): Promise<Response
   const solo = eventCfg.solo_config || {};
   const prior = await getRaidSoloRun(env, r.uid, r.eventId);
   const state = prior?.run_state || {};
-  const proven = Number(state.phase_index) === 5 && Number(state.boss_hp) === 0;
+  const proven = Number(state.phase_index) === 5 && typeof state.boss_hp === "number" && state.boss_hp === 0;
   const kents = Array.isArray(eventCfg.kents) ? eventCfg.kents : [];
   const kentCount = Number(solo.kent_count || kents.length || 0);
   const killed = Math.min(kents.length, Number(state.kents_killed) || 0);

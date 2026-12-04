@@ -2,6 +2,7 @@ import type { Env } from "../env";
 import type { AnyObj, PlayerMeta } from "../types";
 import { baseGameConfig } from "../game/config";
 import { all, batch, first, jparse, run, stmt } from "./client";
+import { claimRunReward } from "./scores";
 
 // Meta constants live in config.json (meta_config) except the few pure Python
 // constants (story reward table, ally XP curve, mode coefficients, hardmode AP rules).
@@ -38,6 +39,8 @@ const STORY_TUGRIKI_BY_STAGE: Record<number, number> = {
 // Anti-farm: an already-seen stage pays a small repeat reward, capped per UTC+7 day.
 const STORY_REPEAT_PCT = 0.15;
 const STORY_REPEAT_DAY_CAP = 120;
+// Endless pays only for won battles, capped per UTC+7 day.
+const ENDLESS_REWARD_DAY_CAP = 800;
 
 function utc7DayKey(now = Date.now()): string {
   return new Date(now + 7 * 3600_000).toISOString().slice(0, 10);
@@ -187,11 +190,13 @@ interface MetaFields {
   level: number;
   tugriki?: number;
   tugrikiDelta?: number;
-  unlockedHeroes: string[];
+  unlockedHeroes?: string[];
   storyCleared: boolean;
-  selectedCosmetics: AnyObj;
-  ownedCosmetics: string[];
-  stats: AnyObj;
+  selectedCosmetics?: AnyObj;
+  ownedCosmetics?: string[];
+  stats?: AnyObj;
+  /** Only the changed top-level stats keys; written with json_set so other keys survive. */
+  statsPatch?: AnyObj;
   apBonus: number;
 }
 
@@ -199,22 +204,38 @@ async function saveMetaFields(env: Env, uid: number, f: MetaFields): Promise<voi
   const add = f.tugrikiDelta !== undefined;
   const tugSql = add ? "MAX(0, tugriki + ?)" : "?";
   const tugVal = add ? f.tugrikiDelta : (f.tugriki ?? 0);
-  await run(
-    env,
-    `UPDATE player_meta SET xp=?, level=?, tugriki=${tugSql}, unlocked_heroes=?, story_cleared_tanya=?,
-     selected_cosmetics=?, owned_cosmetics=?, stats=?, ascendancy_points_bonus=?, updated_at=CURRENT_TIMESTAMP
-     WHERE user_id=?`,
-    f.xp,
-    f.level,
-    tugVal,
-    JSON.stringify(f.unlockedHeroes),
-    f.storyCleared ? 1 : 0,
-    JSON.stringify(f.selectedCosmetics),
-    JSON.stringify(f.ownedCosmetics),
-    JSON.stringify(f.stats),
-    f.apBonus,
-    uid,
-  );
+  const sets = [
+    "xp=?",
+    "level=?",
+    `tugriki=${tugSql}`,
+    // Monotonic: a stale snapshot must never un-clear a concurrent Act I clear.
+    "story_cleared_tanya=MAX(COALESCE(story_cleared_tanya, 0), ?)",
+    "ascendancy_points_bonus=?",
+    "updated_at=CURRENT_TIMESTAMP",
+  ];
+  const params: unknown[] = [f.xp, f.level, tugVal, f.storyCleared ? 1 : 0, f.apBonus];
+  if (f.unlockedHeroes !== undefined) {
+    sets.push("unlocked_heroes=?");
+    params.push(JSON.stringify(f.unlockedHeroes));
+  }
+  if (f.selectedCosmetics !== undefined) {
+    sets.push("selected_cosmetics=?");
+    params.push(JSON.stringify(f.selectedCosmetics));
+  }
+  if (f.ownedCosmetics !== undefined) {
+    sets.push("owned_cosmetics=?");
+    params.push(JSON.stringify(f.ownedCosmetics));
+  }
+  const patchKeys = f.statsPatch ? Object.keys(f.statsPatch).filter((k) => /^[A-Za-z0-9_]+$/.test(k)) : [];
+  if (patchKeys.length) {
+    sets.push(`stats=json_set(COALESCE(stats, '{}'), ${patchKeys.map((k) => `'$.${k}', json(?)`).join(", ")})`);
+    for (const k of patchKeys) params.push(JSON.stringify(f.statsPatch![k]));
+  } else if (f.stats !== undefined) {
+    sets.push("stats=?");
+    params.push(JSON.stringify(f.stats));
+  }
+  params.push(uid);
+  await run(env, `UPDATE player_meta SET ${sets.join(", ")} WHERE user_id=?`, ...params);
 }
 
 async function ensureMetaRow(env: Env, uid: number): Promise<void> {
@@ -540,19 +561,23 @@ export async function handleCosmeticAction(
   if (!item) return { ok: false, error: "Предмет не найден" };
   const prof = await getOrCreateMetaProfile(env, uid);
   const owned = [...prof.owned_cosmetics];
-  const selected = { ...prof.selected_cosmetics };
-  selected[slot] = cid;
+  const slotPath = "$." + JSON.stringify(slot);
   if (!owned.includes(cid)) {
     if (item.event_top) return { ok: false, error: `Эксклюзив Топ-${item.event_top} по итогам ивента` };
     const price = int(item.price);
     if (prof.tugriki < price) return { ok: false, error: `Нужно ${price} Тугриков` };
+    // Append/select atomically: a stale snapshot from a concurrent purchase must not drop items.
     const changes = await run(
       env,
-      `UPDATE player_meta SET tugriki=tugriki-?, owned_cosmetics=?, selected_cosmetics=?, updated_at=CURRENT_TIMESTAMP
-       WHERE user_id=? AND tugriki>=? AND instr(owned_cosmetics, ?)=0`,
+      `UPDATE player_meta SET tugriki=tugriki-?,
+         owned_cosmetics=json_set(COALESCE(owned_cosmetics,'[]'), '$[#]', ?),
+         selected_cosmetics=json_set(COALESCE(selected_cosmetics,'{}'), ?, ?),
+         updated_at=CURRENT_TIMESTAMP
+       WHERE user_id=? AND tugriki>=? AND instr(COALESCE(owned_cosmetics,'[]'), ?)=0`,
       price,
-      JSON.stringify([...owned, cid]),
-      JSON.stringify(selected),
+      cid,
+      slotPath,
+      cid,
       uid,
       price,
       JSON.stringify(cid),
@@ -561,8 +586,9 @@ export async function handleCosmeticAction(
   } else {
     await run(
       env,
-      "UPDATE player_meta SET selected_cosmetics=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=?",
-      JSON.stringify(selected),
+      "UPDATE player_meta SET selected_cosmetics=json_set(COALESCE(selected_cosmetics,'{}'), ?, ?), updated_at=CURRENT_TIMESTAMP WHERE user_id=?",
+      slotPath,
+      cid,
       uid,
     );
   }
@@ -592,6 +618,7 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   const starterLv1 = Boolean(args.starter_lv1 || args.is_starter_lv1);
   const winMetric = String(args.win_metric || "");
   const runId = String(args.run_id || "").slice(0, 64);
+  const eventId = String(args.event_id || "");
   const runTotal = int(args.run_total);
   const difficulty = int(args.difficulty);
   // A fork choice is client-side only; do not trust its self-reported reward.
@@ -606,7 +633,10 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   const gainedXp = Math.round(baseXp * (1.0 + Number(tStats.xp_pct ?? 0)));
 
   const coef = MODE_COEFFICIENTS[mode] ?? 1.0;
-  const stats: AnyObj = { ...prof.stats };
+  // Deep clone: the DB write below only patches top-level keys that actually changed,
+  // so a stale snapshot can never roll back another request's stats.
+  const baseStats: AnyObj = prof.stats ?? {};
+  const stats: AnyObj = JSON.parse(JSON.stringify(baseStats));
   let rawTug = 15;
   let storyRepeat = false;
   let repeatCapLeft = 0;
@@ -644,7 +674,8 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
       stats.story_stage_clears = clears;
     }
   } else if (mode === "endless") {
-    rawTug = Math.max(12, Math.min(400, (endlessWave || stage) * 15));
+    // Endless gold is a win reward: a lost battle still gives XP and wave records, no gold.
+    rawTug = battleWon ? Math.max(12, Math.min(400, (endlessWave || stage) * 15)) : 0;
   } else if (mode === "event_active" || mode === "event_archive") {
     rawTug = Math.max(20, Math.round(Math.pow(Math.max(0, damage), 0.55) * 2.4));
   }
@@ -660,6 +691,16 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   // Endless boss chest (every 5th wave node).
   if (mode === "endless" && battleWon && enemyKind === "boss") {
     gainedTugriki += Math.min(320, 12 * Math.max(1, endlessWave || 1));
+  }
+  if (mode === "endless") {
+    const day = utc7DayKey();
+    if (String(stats.endless_reward_day || "") !== day) {
+      stats.endless_reward_day = day;
+      stats.endless_reward_tug = 0;
+    }
+    const capLeft = Math.max(0, ENDLESS_REWARD_DAY_CAP - int(stats.endless_reward_tug));
+    gainedTugriki = Math.min(gainedTugriki, capLeft);
+    stats.endless_reward_tug = int(stats.endless_reward_tug) + gainedTugriki;
   }
 
   let xp = prof.xp + gainedXp;
@@ -684,7 +725,7 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   if (mode === "endless") {
     stats.max_endless_wave = Math.max(int(stats.max_endless_wave), endlessWave || stage);
   }
-  if (mode === "event_active") {
+  if (mode === "event_active" && eventId === "sonya_syphilis") {
     if (!runId || stats.sonya_last_run_id !== runId) {
       stats.sonya_runs = int(stats.sonya_runs) + 1;
     }
@@ -700,10 +741,11 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   let apBonus = prof.ascendancy_points_bonus;
   if (clearedTanya && apBonus < 2) apBonus = 2;
 
-  // Act II (stage 12): +2 AP milestone, once per profile.
+  // Act II (stage 12): +2 AP milestone, once per profile. The claim table serializes
+  // two concurrent stage-12 wins so only one of them can add the AP.
   if (mode === "story" && won && stage >= 12 && !stats.act2_cleared) {
     stats.act2_cleared = 1;
-    apBonus = Math.min(8, apBonus + 2);
+    if (await claimRunReward(env, uid, "act2-clear", "act2-ap")) apBonus = Math.min(8, apBonus + 2);
   }
 
   // Endless wave 20 pays no AP (decision 10); keep the flag for existing players.
@@ -711,7 +753,10 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
 
   const hardmodeApGained = mode === "story" && won && stage >= 12 ? hardmodeApGain(stats, difficulty) : 0;
 
-  const firstClearBonus = act1Clear && !prof.story_cleared_tanya ? 600 : 0;
+  // First Act I clear pays 600 once per player. The reward claim row is the arbiter:
+  // two concurrent stage-8/12 wins can read the same stale profile but only one INSERT wins.
+  const firstClearBonus =
+    act1Clear && !prof.story_cleared_tanya && (await claimRunReward(env, uid, "story-clear", "act1")) ? 600 : 0;
   const tugrikiDelta = gainedTugriki + firstClearBonus + bonusTugriki;
 
   applyDailyQuestProgress(stats, {
@@ -722,15 +767,17 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
     endless_waves: mode === "endless" && battleWon ? 1 : 0,
   });
 
+  // Only changed top-level stats keys are written; heroes/cosmetics are left untouched.
+  const statsPatch: AnyObj = {};
+  for (const [key, value] of Object.entries(stats)) {
+    if (JSON.stringify(value) !== JSON.stringify(baseStats[key])) statsPatch[key] = value;
+  }
   await saveMetaFields(env, uid, {
     xp,
     level: lv,
     tugrikiDelta,
-    unlockedHeroes: prof.unlocked_heroes,
     storyCleared: clearedTanya,
-    selectedCosmetics: prof.selected_cosmetics,
-    ownedCosmetics: prof.owned_cosmetics,
-    stats,
+    statsPatch,
     apBonus,
   });
 
@@ -755,7 +802,7 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
     inc.story_wins = 1;
     if (starterLv1) inc.starter_lv1_story_win = 1;
   }
-  if (mode === "event_active") inc.sonya_runs = 1;
+  if (mode === "event_active" && eventId === "sonya_syphilis") inc.sonya_runs = 1;
   if (mode === "event_archive" && won && winMetric) inc[winMetric] = 1;
   await syncAchievementMetrics(env, uid, inc, mx);
 
@@ -914,20 +961,14 @@ export async function grantEventRewards(
   }
   const added = pool.filter((cid) => !owned.includes(cid));
   if (added.length) {
-    // shortcut: idempotency relies on this read-modify-write; concurrent grants of the
-    // same event can theoretically both pass the filter and duplicate the array.
-    owned.push(...added);
-    await saveMetaFields(env, uid, {
-      xp: prof.xp,
-      level: prof.level,
-      tugriki: prof.tugriki,
-      unlockedHeroes: prof.unlocked_heroes,
-      storyCleared: prof.story_cleared_tanya,
-      selectedCosmetics: prof.selected_cosmetics,
-      ownedCosmetics: owned,
-      stats: prof.stats,
-      apBonus: prof.ascendancy_points_bonus,
-    });
+    // Append to the live array instead of writing the stale snapshot list.
+    const expr = added.reduce((sql) => `json_set(${sql}, '$[#]', ?)`, "COALESCE(owned_cosmetics, '[]')");
+    await run(
+      env,
+      `UPDATE player_meta SET owned_cosmetics=${expr}, updated_at=CURRENT_TIMESTAMP WHERE user_id=?`,
+      ...added,
+      uid,
+    );
   }
   return added;
 }
@@ -1194,32 +1235,35 @@ export async function syncAchievementMetrics(
   const mx = setMax || {};
   const tracked = ACHIEVEMENTS.filter((a) => String(a.metric) in inc || String(a.metric) in mx);
   if (!tracked.length) return;
-  const rows = await all<{ achievement_id: string; progress: number }>(
-    env,
-    "SELECT achievement_id, progress FROM player_achievements WHERE user_id=?",
-    uid,
-  );
-  const cur = new Map(rows.map((r) => [String(r.achievement_id), int(r.progress)]));
   const statements: D1PreparedStatement[] = [];
   for (const ach of tracked) {
     const id = String(ach.id);
     const metric = String(ach.metric);
-    const curVal = cur.get(id) ?? 0;
-    let nxt = curVal + int(inc[metric]);
-    if (metric in mx) nxt = Math.max(nxt, int(mx[metric]));
-    if (nxt === curVal && cur.has(id)) continue;
+    const target = Math.max(0, int(ach.target));
+    // Progress only grows: a negative/zero increment must not lower a stored value.
+    const step = Math.max(0, int(inc[metric]));
+    // No floor for pure increments: progress and increments are non-negative.
+    const floor = metric in mx ? int(mx[metric]) : 0;
+    // Atomic per row: concurrent increments both land, capped at the target.
     statements.push(
       stmt(
         env,
-        `INSERT INTO player_achievements (user_id, achievement_id, progress, claimed) VALUES (?, ?, ?, 0)
-         ON CONFLICT (user_id, achievement_id) DO UPDATE SET progress = MAX(player_achievements.progress, excluded.progress)`,
+        `INSERT INTO player_achievements (user_id, achievement_id, progress, claimed)
+         VALUES (?, ?, MIN(?, MAX(?, ?)), 0)
+         ON CONFLICT (user_id, achievement_id) DO UPDATE SET
+           progress = MIN(?, MAX(player_achievements.progress + ?, ?))`,
         uid,
         id,
-        nxt,
+        target,
+        step,
+        floor,
+        target,
+        step,
+        floor,
       ),
     );
   }
-  if (statements.length) await batch(env, statements);
+  await batch(env, statements);
 }
 
 export async function claimAchievement(
@@ -1252,28 +1296,33 @@ export async function claimAchievement(
     return { ok: false, error: "Условие ещё не выполнено" };
   }
 
-  const prof = await getOrCreateMetaProfile(env, uid);
   const rewardTugriki = int(ach.reward_tugriki);
-  const stats: AnyObj = { ...prof.stats };
   const rewardCases = int(ach.reward_cases);
-  if (rewardCases > 0) stats.free_standard_cases = int(stats.free_standard_cases) + rewardCases;
-  const owned = [...prof.owned_cosmetics];
-  const cosmeticId = ach.reward_cosmetic ? String(ach.reward_cosmetic) : "";
-  if (cosmeticId && !owned.includes(cosmeticId) && cosmeticSlot(cosmeticId)) owned.push(cosmeticId);
+  const rawCosmetic = ach.reward_cosmetic ? String(ach.reward_cosmetic) : "";
+  const cosmeticId = rawCosmetic && cosmeticSlot(rawCosmetic) ? rawCosmetic : "";
 
-  // shortcut: the claim flag is already set above; if this write fails the reward is lost.
-  // Accepted: D1 writes are durable and the row update is a single statement.
-  await saveMetaFields(env, uid, {
-    xp: prof.xp,
-    level: prof.level,
-    tugrikiDelta: rewardTugriki,
-    unlockedHeroes: prof.unlocked_heroes,
-    storyCleared: prof.story_cleared_tanya,
-    selectedCosmetics: prof.selected_cosmetics,
-    ownedCosmetics: owned,
-    stats,
-    apBonus: prof.ascendancy_points_bonus,
-  });
+  // One targeted UPDATE applies the whole reward: concurrent purchases/stats writes
+  // are preserved, and a failed write cannot leave the claim flag paid but rewardless.
+  await ensureMetaRow(env, uid);
+  await run(
+    env,
+    `UPDATE player_meta SET
+       tugriki = MAX(0, tugriki + ?),
+       stats = json_set(COALESCE(stats, '{}'), '$.free_standard_cases',
+         CAST(COALESCE(json_extract(stats, '$.free_standard_cases'), 0) + ? AS INTEGER)),
+       owned_cosmetics = CASE
+         WHEN ? != '' AND instr(COALESCE(owned_cosmetics, '[]'), ?) = 0
+         THEN json_set(COALESCE(owned_cosmetics, '[]'), '$[#]', ?)
+         ELSE owned_cosmetics END,
+       updated_at = CURRENT_TIMESTAMP
+     WHERE user_id = ?`,
+    rewardTugriki,
+    rewardCases,
+    cosmeticId,
+    JSON.stringify(cosmeticId),
+    cosmeticId,
+    uid,
+  );
   return {
     ok: true,
     profile: await getOrCreateMetaProfile(env, uid),
@@ -1282,7 +1331,7 @@ export async function claimAchievement(
 }
 
 // ---------------------------------------------------------------------------
-// Daily quests (3 quests/day in player_meta.stats.daily_quests, UTC+3)
+// Daily quests (3 quests/day in player_meta.stats.daily_quests, UTC+7 — the same game day as raid/endless)
 // ---------------------------------------------------------------------------
 
 interface DailyQuestDef {
@@ -1302,11 +1351,7 @@ const DAILY_QUEST_POOL: DailyQuestDef[] = [
   { id: "dq_cases", metric: "cases", title: "Открой 1 кейс", goal: 1, reward: 80 },
 ];
 
-function moscowDayKey(now = Date.now()): string {
-  return new Date(now + 3 * 3600_000).toISOString().slice(0, 10);
-}
-
-export function ensureDailyQuests(stats: AnyObj, day = moscowDayKey()): { date: string; quests: AnyObj[] } {
+export function ensureDailyQuests(stats: AnyObj, day = utc7DayKey()): { date: string; quests: AnyObj[] } {
   const cur = stats?.daily_quests;
   if (cur && cur.date === day && Array.isArray(cur.quests) && cur.quests.length === 3) {
     return cur;
@@ -1345,10 +1390,22 @@ export async function syncDailyQuests(
   deltas: Partial<Record<DailyQuestDef["metric"], number>>,
 ): Promise<void> {
   const uid = int(userId);
-  const prof = await getOrCreateMetaProfile(env, uid);
-  const stats: AnyObj = { ...prof.stats };
-  if (!applyDailyQuestProgress(stats, deltas)) return;
-  await run(env, "UPDATE player_meta SET stats = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", JSON.stringify(stats), uid);
+  // CAS on the exact stats snapshot: a full-object write from a stale read would
+  // roll back endless counters, cosmetics or another quest's progress.
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const prof = await getOrCreateMetaProfile(env, uid);
+    const expectedStats = JSON.stringify(prof.stats);
+    const stats: AnyObj = { ...prof.stats };
+    if (!applyDailyQuestProgress(stats, deltas)) return;
+    const changed = await run(
+      env,
+      "UPDATE player_meta SET stats = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND COALESCE(stats, '{}') = ?",
+      JSON.stringify(stats),
+      uid,
+      expectedStats,
+    );
+    if (changed === 1) return;
+  }
 }
 
 export async function claimDailyQuest(env: Env, userId: number, questId: string): Promise<AnyObj> {

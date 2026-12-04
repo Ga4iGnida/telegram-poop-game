@@ -356,18 +356,17 @@ function applyEnemyInitialMechanics(b, hardmodeOnly = false) {
   if (!b || !Array.isArray(b.mechanics)) return;
   const hasHm = b.mechanics.some((m) => m && (m.id === "hm_start_shield" || m.id === "hm_summon"));
   if (hardmodeOnly) {
-    if (!hasHm || b._hmStartRef === b.mechanics) return;
-    b._hmStartRef = b.mechanics;
+    if (!hasHm || b._hmApplied) return;
   } else {
     if (b._initMechApplied) return;
     b._initMechApplied = true;
   }
-  const hmDone = b._hmStartRef === b.mechanics; // hm-моды этой фазы уже применены
   b.mechanics.forEach((mc) => {
     if (!mc || !mc.id) return;
     const isHm = mc.id === "hm_start_shield" || mc.id === "hm_summon";
     if (hardmodeOnly && !isHm) return;
-    if (!hardmodeOnly && isHm && hmDone) return;
+    // hm-старт применяется один раз на босса: boolean переживает JSON-сейв, ссылка — нет.
+    if (isHm && b._hmApplied) return;
     if (mc.id === "p1_start_shield") {
       if (!bossBuffsBanned(b)) b.block += Number(mc.val) || 0;
     } else if (mc.id === "s2_red_line_summon") {
@@ -384,6 +383,7 @@ function applyEnemyInitialMechanics(b, hardmodeOnly = false) {
       spawnEnemySummon({ id: "hm_shestyorka", name: "Шестёрка с района", atk: 3, hp: 10, tags: { taunt: 1 } });
     }
   });
+  if (hasHm) b._hmApplied = true;
 }
 
 function healBossHp(b, amount) {
@@ -545,7 +545,7 @@ function applySynergyBonus(bonus) {
     b.penalty = (b.penalty || 0) + fine;
     parts.push(`+${fine} Штраф`);
   }
-  if (bonus.atk_strip) { b.atkBonus = Math.max(0, (b.atkBonus || 0) - num(bonus.atk_strip)); parts.push(`-${num(bonus.atk_strip)} АТК`); }
+  if (bonus.atk_strip) { b.atkBonus = Math.max(-8, (b.atkBonus || 0) - num(bonus.atk_strip)); parts.push(`-${num(bonus.atk_strip)} АТК`); }
   if (bonus.shield_steal) {
     const steal = Math.min(b.block || 0, num(bonus.shield_steal));
     if (steal > 0) { b.block -= steal; addHeroBlock(steal); parts.push(`украдено ${steal} щита`); }
@@ -1518,7 +1518,7 @@ function playHandCard(idx) {
       }
       if (st.weak) { b.weakTurns = Math.max(b.weakTurns || 0, debuffDur(st.weak)); parts.push("Слабость"); }
       if (st.vuln) { b.vulnTurns = Math.max(b.vulnTurns || 0, debuffDur(st.vuln)); parts.push("Уязвимость"); }
-      if (st.atk_strip) { b.atkBonus = Math.max(0, (b.atkBonus || 0) - st.atk_strip); parts.push(`-${st.atk_strip} АТК`); }
+      if (st.atk_strip) { b.atkBonus = Math.max(-8, (b.atkBonus || 0) - st.atk_strip); parts.push(`-${st.atk_strip} АТК`); }
       if (st.atk_strip_total) { b.atkBonus = 0; parts.push("АТК врага обнулена"); }
       if (st.energy_if_debuff && ((b.poison || 0) > 0 || (b.burn || 0) > 0 || (b.vulnTurns || 0) > 0 || (b.weakTurns || 0) > 0 || (b.depressionTurns || 0) > 0 || (b.penalty || 0) > 0)) {
         h.energy += st.energy_if_debuff; parts.push(`+${st.energy_if_debuff} ОД (дебафф)`);
@@ -1698,7 +1698,14 @@ function showJenyaSlotScene(stage, applied, ult) {
     if (!state || state.slotScene?.seq !== seq) return;
     state.slotScene = null;
     state.busy = false;
-    if (cancelled) return;
+    if (cancelled) {
+      // Отмена сцены не должна оставлять бой без победы/награды: механика уже применена.
+      if (!checkBattleOutcome()) {
+        renderBattle();
+        saveRunProgress();
+      }
+      return;
+    }
     const text = stage.dealt > 0 ? `-${stage.dealt}` : (stage.outcomes[0]?.plate || "ПОБЕДА!");
     const first = stage.outcomes[0];
     const kind = stage.jackpot ? "crit" : (stage.dealt > 0 ? "dmg" : (first && first.sym !== "stun" ? first.sym : "crit"));
@@ -1732,7 +1739,15 @@ function showHeroUltScene(stage, ult, onDone) {
     if (!state || state.ultScene?.seq !== seq) return;
     state.ultScene = null;
     state.busy = false;
-    if (!cancelled) onDone();
+    if (!cancelled) {
+      onDone();
+      return;
+    }
+    // Отмена — только косметика пропускается; исход боя и награда остаются.
+    if (!checkBattleOutcome()) {
+      renderBattle();
+      saveRunProgress();
+    }
   };
   const host = window.GameStateVFX;
   if (!host || typeof host.playUltScene !== "function" || (typeof prefersReducedMotion === "function" && prefersReducedMotion())) {
@@ -2680,7 +2695,7 @@ async function endTurn() {
     if (h.blockRetainNext) {
       h.blockRetainNext = 0;
     } else {
-      h.block = (state.mode === "raid" ? getRaidBonus("turn_block") : 0) + getItemEffect("block_per_turn");
+      h.block = Math.round(T("turn_block")) + (state.mode === "raid" ? getRaidBonus("turn_block") : 0) + getItemEffect("block_per_turn");
     }
     const rageBlockPct = T("rage_to_block");
     if (rageBlockPct > 0 && h.rage > 0) h.block += Math.round(h.rage * rageBlockPct);
@@ -2974,15 +2989,20 @@ function removeWeakestCardFromDeck() {
 }
 
 function openRewardScreen(defeatedEnemy, earned, opts = {}) {
+  const prevOptions = (defeatedEnemy && defeatedEnemy.options) || null;
   state.pendingReward = {
     isCreep: !!defeatedEnemy.isCreep,
     isElite: !!defeatedEnemy.isElite,
     name: defeatedEnemy.name,
     rating: defeatedEnemy.rating,
     minRarity: opts.minRarity || null,
-    earned
+    earned,
+    // Выбор награды переживает сворачивание/перезагрузку: id опций не перегенерируются.
+    options: {
+      items: Array.isArray(prevOptions && prevOptions.items) ? prevOptions.items.slice() : null,
+      cards: Array.isArray(prevOptions && prevOptions.cards) ? prevOptions.cards.slice() : null
+    }
   };
-  saveRunProgress();
   const stampEl = $("reward-stamp");
   if (stampEl) {
     stampEl.innerHTML = defeatedEnemy.isElite
@@ -3117,9 +3137,15 @@ function pickWeightedItems(pool, count) {
     const itemPool = floorPool.length ? floorPool : fullPool;
     const unownedItems = itemPool.filter((it) => it && !state.items.includes(it.id));
     const choiceCount = Math.max(3, Math.round(T("item_choices") || 0));
+    const savedItemIds = state.pendingReward && state.pendingReward.options && Array.isArray(state.pendingReward.options.items)
+      ? state.pendingReward.options.items : null;
+    const poolById = new Map(fullPool.map((it) => [it && it.id, it]));
+    const savedItems = savedItemIds ? savedItemIds.map((id) => poolById.get(id)).filter(Boolean) : [];
+    const reuseSaved = !atItemCap && savedItems.length === choiceCount;
     const itemOptions = atItemCap
       ? []
-      : pickWeightedItems(unownedItems.length >= choiceCount ? unownedItems : itemPool, choiceCount);
+      : (reuseSaved ? savedItems : pickWeightedItems(unownedItems.length >= choiceCount ? unownedItems : itemPool, choiceCount));
+    if (!atItemCap && !reuseSaved) state.pendingReward.options.items = itemOptions.map((it) => it.id);
     if (atItemCap) {
       // Тег внутрь контейнера опций не добавляем: лишний «выбор» без onclick ломает и ботов, и UI-пикеры.
       restBtn.innerHTML = solo
@@ -3161,8 +3187,9 @@ function pickWeightedItems(pool, count) {
       `;
       rerollBtn.onclick = () => {
         state._itemRerollUsed = true;
-        saveRunProgress();
+        if (state.pendingReward && state.pendingReward.options) state.pendingReward.options.items = null;
         renderRewardChoices();
+        saveRunProgress();
       };
       container.appendChild(rerollBtn);
     }
@@ -3171,7 +3198,15 @@ function pickWeightedItems(pool, count) {
       cardBtn.className = "reward-choice";
       cardBtn.innerHTML = `<div class="item-tag">КАРТА В КОЛОДУ</div><div><strong>Карта в колоду</strong><div class="muted">Выбери 1 из 3 карт — колода растёт до конца забега.</div></div>`;
       cardBtn.onclick = () => {
-        const options = pickRewardCards(3);
+        const savedCardIds = state.pendingReward && state.pendingReward.options && Array.isArray(state.pendingReward.options.cards)
+          ? state.pendingReward.options.cards : null;
+        const allCards = (CONFIG && CONFIG.cards) || {};
+        const savedCards = savedCardIds ? savedCardIds.map((id) => allCards[id]).filter(Boolean) : [];
+        const options = savedCards.length ? savedCards : pickRewardCards(3);
+        if (options.length && !savedCards.length) {
+          state.pendingReward.options.cards = options.map((c) => c.id);
+          saveRunProgress();
+        }
         if (!options.length) {
           logMsg("Карта в колоду недоступна: пул карт пуст — выбор предметов.");
           renderRewardChoices();
@@ -3209,6 +3244,7 @@ function pickWeightedItems(pool, count) {
     if (removeWeakestBtn && (state.deck || []).length > 8) container.appendChild(removeWeakestBtn);
   };
   renderRewardChoices();
+  saveRunProgress();
 
   sfx("rewardEnter");
   showScreen("reward");
@@ -3291,6 +3327,7 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
         stage: stageReached,
         won,
         turns: Math.max(1, state.totalTurns),
+        battle_turns: Math.max(1, Math.round(Number(state.battleTurn) || 1)),
         damage: state.totalDamage,
         battle_damage: battleLog.damage,
         battle_log: battleLog.log,

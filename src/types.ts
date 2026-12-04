@@ -64,6 +64,7 @@ export interface RaidParticipant {
   kent_order: number[];
   raid_state: AnyObj;
   last_run_id?: string;
+  last_run_credited?: number;
 }
 
 export interface RaidLeaderboardRow extends RaidParticipant {

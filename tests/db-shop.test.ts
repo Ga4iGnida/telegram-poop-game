@@ -72,7 +72,7 @@ describe("daily shop", () => {
   it("generates six slots with configured prices and a single 20% discount", async () => {
     const env = createTestEnv();
     const shop = await getDailyShop(env, UID);
-    const expectedDay = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+    const expectedDay = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 
     expect(shop.shop_date).toBe(expectedDay);
     expect(shop.reroll_count).toBe(0);
@@ -93,7 +93,7 @@ describe("daily shop", () => {
     expect((shop.slots as any[]).filter((s) => s.discount_pct === 0)).toHaveLength(5);
   });
 
-  it("is stable for the same UTC+3 day", async () => {
+  it("is stable for the same UTC+7 day", async () => {
     const env = createTestEnv();
     const first = await getDailyShop(env, UID);
     const second = await getDailyShop(env, UID);

@@ -16,8 +16,8 @@ const DUPLICATE_TUGRIKI = (META.duplicate_tugriki ?? {}) as Record<string, numbe
 const CASE_BANNERS = (META.case_banners ?? {}) as Record<string, AnyObj>;
 
 function todayKey(): string {
-  // Shop day rolls over at 00:00 UTC+3.
-  return new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+  // Shop day rolls over at 00:00 UTC+7, the same game day as raid/endless.
+  return new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 }
 
 function randInt(maxExclusive: number): number {
@@ -186,7 +186,8 @@ function buildGrantCardStep(
   if (curLv < MAX_CARD_LEVEL) {
     const newLv = curLv + 1;
     owned[cardId] = newLv;
-    stmts.push(stmt(env, "UPDATE player_cards SET level = ? WHERE user_id = ? AND card_id = ?", newLv, uid, cardId));
+    // Atomic increment: two concurrent opens must not overwrite each other's level.
+    stmts.push(stmt(env, "UPDATE player_cards SET level = MIN(?, level + 1) WHERE user_id = ? AND card_id = ?", MAX_CARD_LEVEL, uid, cardId));
     return { card_id: cardId, name, rarity, status: "upgrade", level: newLv, tugriki: 0 };
   }
   const refund = Math.trunc(Number(DUPLICATE_TUGRIKI[rarity] ?? 15));
@@ -315,14 +316,34 @@ export async function openCaseBanner(env: Env, userId: number, bannerId: string,
   const prof = await getOrCreateMetaProfile(env, uid);
   const stats = (prof.stats ?? {}) as AnyObj;
   const freeBefore = bannerId === "standard" ? Math.max(0, Math.trunc(Number(stats.free_standard_cases ?? 0))) : 0;
-  let usedFreeCount = 0;
+  const price = Math.trunc(Number(banner.price));
+  const refundFree = async (count: number): Promise<void> => {
+    if (count <= 0) return;
+    await run(
+      env,
+      `UPDATE player_meta
+          SET stats = json_set(COALESCE(stats, '{}'), '$.free_standard_cases',
+                CAST(COALESCE(json_extract(stats, '$.free_standard_cases'), 0) + ? AS INTEGER)),
+              updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = ?`,
+      count,
+      uid,
+    );
+  };
 
+  // Balance gate before any free case is spent: a failed 5x open must not burn free cases.
+  const plannedPaid = pulls - Math.min(pulls, freeBefore);
+  const plannedCost = price * plannedPaid;
+  if (Number(prof.tugriki) < plannedCost) return { ok: false, error: `Нужно ${plannedCost} Тугриков` };
+
+  let usedFreeCount = 0;
   if (freeBefore > 0) {
     const spendFree = Math.min(pulls, freeBefore);
     const consumed = await run(
       env,
       `UPDATE player_meta
-          SET stats = json_set(COALESCE(stats, '{}'), '$.free_standard_cases', COALESCE(json_extract(stats, '$.free_standard_cases'), 0) - ?),
+          SET stats = json_set(COALESCE(stats, '{}'), '$.free_standard_cases',
+                CAST(COALESCE(json_extract(stats, '$.free_standard_cases'), 0) - ? AS INTEGER)),
               updated_at = CURRENT_TIMESTAMP
         WHERE user_id = ? AND COALESCE(json_extract(stats, '$.free_standard_cases'), 0) >= ?`,
       spendFree,
@@ -333,10 +354,8 @@ export async function openCaseBanner(env: Env, userId: number, bannerId: string,
   }
 
   const paidPulls = pulls - usedFreeCount;
-  const price = Math.trunc(Number(banner.price));
   const totalCost = price * paidPulls;
   if (totalCost > 0) {
-    if (Number(prof.tugriki) < totalCost) return { ok: false, error: `Нужно ${totalCost} Тугриков` };
     const paid = await run(
       env,
       "UPDATE player_meta SET tugriki = tugriki - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND tugriki >= ?",
@@ -344,7 +363,10 @@ export async function openCaseBanner(env: Env, userId: number, bannerId: string,
       uid,
       totalCost,
     );
-    if (paid === 0) return { ok: false, error: `Нужно ${totalCost} Тугриков` };
+    if (paid === 0) {
+      await refundFree(usedFreeCount);
+      return { ok: false, error: `Нужно ${totalCost} Тугриков` };
+    }
   }
 
   const overallOdds = (banner.odds ?? {}) as Record<string, number>;
@@ -426,6 +448,9 @@ export async function openCaseBanner(env: Env, userId: number, bannerId: string,
               pity.guaranteed_featured = true;
             }
           }
+        } else if (rateUp.size) {
+          // Non-legendary rate-up: featured ids get weight 3 (three tickets in the pool).
+          pool = pool.flatMap((id) => (rateUp.has(id) ? [id, id, id] : [id]));
         }
         rewards.push(buildGrantCardStep(env, uid, pool[randInt(pool.length)], owned, batchStmts));
       }
@@ -455,17 +480,7 @@ export async function openCaseBanner(env: Env, userId: number, bannerId: string,
   if (!pityClaimed) {
     // Lost every pity race: refund the purchase and any free case consumed above.
     if (totalCost > 0) await addTugriki(env, uid, totalCost);
-    if (usedFreeCount > 0) {
-      await run(
-        env,
-        `UPDATE player_meta
-            SET stats = json_set(COALESCE(stats, '{}'), '$.free_standard_cases', COALESCE(json_extract(stats, '$.free_standard_cases'), 0) + ?),
-                updated_at = CURRENT_TIMESTAMP
-          WHERE user_id = ?`,
-        usedFreeCount,
-        uid,
-      );
-    }
+    await refundFree(usedFreeCount);
     return { ok: false, error: "Кейс не открылся, попробуйте ещё раз" };
   }
 
@@ -473,7 +488,8 @@ export async function openCaseBanner(env: Env, userId: number, bannerId: string,
     stmt(
       env,
       `UPDATE player_meta
-          SET stats = json_set(COALESCE(stats, '{}'), '$.cases_opened', COALESCE(json_extract(stats, '$.cases_opened'), 0) + ?),
+          SET stats = json_set(COALESCE(stats, '{}'), '$.cases_opened',
+                CAST(COALESCE(json_extract(stats, '$.cases_opened'), 0) + ? AS INTEGER)),
               updated_at = CURRENT_TIMESTAMP
         WHERE user_id = ?`,
       pulls,

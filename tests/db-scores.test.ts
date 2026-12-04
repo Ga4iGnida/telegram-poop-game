@@ -215,6 +215,16 @@ describe("leaderboards", () => {
     expect(rows.find((r) => r.user_id === 2)?.best_turns).toBeNull();
   });
 
+  it("fills a legacy NULL best_turns on the next win", async () => {
+    const env = createTestEnv();
+    exec(env, "INSERT INTO game_scores (user_id, username, best_score, best_turns) VALUES (2, 'legacy', 5, NULL)");
+    await submitGameRun(env, story(2, { score: 500, won: true, turns: 7 }));
+    const row = queryTestDb<{ best_turns: number }>(
+      env, "SELECT best_turns FROM game_scores WHERE user_id = 2",
+    )[0];
+    expect(Number(row?.best_turns)).toBe(7);
+  });
+
   it("orders the endless leaderboard by wave then score and attaches crowns", async () => {
     const env = createTestEnv();
     await submitGameRun(env, story(3, { mode: "endless", score: 1000, endlessWave: 3 }));

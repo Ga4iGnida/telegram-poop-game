@@ -1337,6 +1337,12 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
   state.hero.critNextBonus = 0;
   state.hero.berserkReady = false;
   state.hero.synergy = { toxic: 0, attack: 0, guard: 0 };
+  // Кросс-боевые утечки: синергия с последней картой и баффы прошлого боя не должны переезжать.
+  state.lastPlayedCardId = null;
+  state.hero.heroDmgBuffPct = 0;
+  state.hero.heroDmgBuffTurns = 0;
+  state.hero.debuffImmuneTurns = 0;
+  state.hero.pohuism = 0;
   resetHeroReviveForNewBattle();
   state.hero.energy = state.hero.maxEnergy;
   const heroObj = (CONFIG.heroes && CONFIG.heroes[state.heroId]) || CONFIG.hero || {};

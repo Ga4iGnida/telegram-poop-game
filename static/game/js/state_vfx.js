@@ -475,8 +475,8 @@ const INTRO_SUBS = [
   { start: 0.35, end: 4.75, speaker: "", text: "Немировича 147. Старое дерьмо должно было остаться в прошлом…" },
   { start: 5.15, end: 9.70, speaker: "", text: "Но годы контроля, вечных ссор и чипсов в запеканке вернулись." },
   { start: 10.10, end: 14.65, speaker: "", text: "Слежки в телефоне, слухи за спиной, измены и угрозы." },
-  { start: 15.05, end: 19.65, speaker: "", danger: "Никита 10/10", text: "Все 12 бывших у подъезда. А за ними — Никита 10/10 и та, о которой не говорят." },
-  { start: 20.05, end: 24.60, speaker: "Лиза:", text: "Ц. Я сверила табличку — плюсов ноль." },
+  { start: 15.05, end: 19.65, speaker: "", danger: "Никита 10/10", text: "Все 12 бывших у подъезда. Среди них — Никита 10/10 и та, о которой не говорят." },
+  { start: 20.05, end: 24.60, speaker: "Лиза:", text: "Я сверила табличку — плюсов ноль." },
   { start: 25.00, end: 29.55, speaker: "Рита:", text: "Карбонара на плите. Бабушкина бита при мне." },
   { start: 29.95, end: 34.55, speaker: "Таня:", text: "Пора закрыть эту шкалу. Иди в пень. Факт." }
 ];
@@ -659,6 +659,13 @@ function showScreen(name) {
     } catch (_) {}
     try {
       if (typeof tg?.isVersionAtLeast === "function" && tg.isVersionAtLeast("6.2") && typeof tg.enableClosingConfirmation === "function") tg.enableClosingConfirmation();
+    } catch (_) {}
+  } else {
+    try {
+      if (typeof tg?.isVersionAtLeast === "function" && tg.isVersionAtLeast("6.1") && typeof tg.enableVerticalSwipes === "function") tg.enableVerticalSwipes();
+    } catch (_) {}
+    try {
+      if (typeof tg?.isVersionAtLeast === "function" && tg.isVersionAtLeast("6.2") && typeof tg.disableClosingConfirmation === "function") tg.disableClosingConfirmation();
     } catch (_) {}
   }
 }
@@ -1031,26 +1038,6 @@ function spawnSticker(layerId, text, variant = "default") {
   setTimeout(() => el.remove(), VIS(900));
 }
 
-// «Покадровый» влёт стула: 4 удара по 300 мс, только визуал — урон уже посчитан.
-function playChairFlurry(hits = 4) {
-  if (prefersReducedMotion()) return;
-  const fxIcons = ["sword", "poison", "hp", "shield"];
-  const layer = $("boss-float-layer");
-  if (!layer) return;
-  const n = Math.max(1, Math.min(6, hits));
-  for (let i = 0; i < n; i++) {
-    setTimeout(() => {
-      const el = document.createElement("span");
-      el.className = "chair-flurry";
-      el.innerHTML = `<img src="/game/assets/skills/tanya_chair_fly.png" alt="" />${ico(fxIcons[(i + Math.floor(Math.random() * fxIcons.length)) % fxIcons.length], "px-ico-sm")}`;
-      el.style.left = `${18 + Math.round(Math.random() * 60)}%`;
-      el.style.top = `${22 + Math.round(Math.random() * 44)}%`;
-      layer.appendChild(el);
-      setTimeout(() => el.remove(), VIS(420));
-    }, i * VIS(150));
-  }
-}
-
 // Hand discard on End Turn: fixed-position clones fall away; original DOM is re-rendered untouched.
 function playHandDiscard() {
   if (prefersReducedMotion()) return;
@@ -1132,43 +1119,6 @@ function maybeShowGuestLinkBanner() {
   }
   el.classList.remove("hidden");
 }
-
-// Один отличительный штрих на ульту каждого ГГ (≤1 с, не блокирует ход).
-function playUltStyle(hid) {
-  const layer = "boss-float-layer";
-  const ov = $("ult-overlay");
-  if (ov) {
-    ov.classList.remove("ult-hero-tanya", "ult-hero-rita", "ult-hero-liza", "ult-hero-artem", "ult-hero-jenya", "ult-hero-ruslan");
-    ov.classList.add(`ult-hero-${hid || "tanya"}`);
-  }
-  if (hid === "rita") {
-    spawnSticker(layer, "СТРАПОНЕССА!", "rita");
-    spawnShockwave($(layer), "#ff77c8");
-    spawnParticles($("app"), 12, "px-spark", { color: "#ff3d7f", spread: true, dist: 80, dur: 650 });
-  } else if (hid === "liza") {
-    spawnParticles($(layer), 14, "px-poison", { color: "#4fe378", spread: true, dist: 72, dur: 750 });
-    spawnParticles($("app"), 16, "px-poison", { color: "#72ff47", spread: true, dist: 120, dur: 850 });
-    spawnShockwave($(layer), "#4fe378");
-    spawnSticker(layer, "ЯДОВИТЫЙ ВЗРЫВ!", "toxic");
-  } else if (hid === "artem") {
-    playAnimeFX("barrier", "hero-float-layer");
-    spawnShockwave($("hero-float-layer"), "#7cc9ff");
-    spawnParticles($("hero-float-layer"), 10, "px-bubble", { rise: true, dur: 700 });
-    spawnSticker("hero-float-layer", "ПОХУЙ!", "pohui");
-  } else if (hid === "jenya") {
-    shakeBoss();
-    flashScreenOverlay("anime-speedlines", 360);
-    spawnParticles($(layer), 14, "px-spark", { color: "#ffd24d", spread: true, dist: 84, dur: 620 });
-    spawnSticker(layer, "ПОБЕДА!", "crit");
-  } else if (hid === "ruslan") {
-    spawnParticles($(layer), 12, "px-spark", { color: "#ff6b4a", spread: true, dist: 76, dur: 650 });
-    spawnShockwave($(layer), "#ff6b4a");
-    spawnSticker(layer, "РЕВИЗИЯ И ШТРАФ!", "fine");
-  } else {
-    spawnParticles($(layer), 10, "px-spark", { color: "#ff4733", spread: true, dist: 70, dur: 600 });
-  }
-}
-
 
 // --- Женя «Я ОБОЖАЮ ПОБЕЖДАТЬ!»: постановочная сцена слот-автомата (пилот) ---
 // Механика уже применена в battle.js: сцена показывает ФАКТИЧЕСКИ выпавшие барабаны.
@@ -1922,17 +1872,7 @@ function waitFontsAndVideo() {
       new Promise((r) => setTimeout(r, 2500))
     ]));
   }
-  if (uiPrefs.introEnabled) {
-    const vid = $("intro-video");
-    if (vid && typeof vid.addEventListener === "function" && vid.readyState < 2) {
-      tasks.push(new Promise((r) => {
-        const t = setTimeout(r, 2500);
-        const done = () => { clearTimeout(t); r(); };
-        vid.addEventListener("canplay", done, { once: true });
-        vid.addEventListener("error", done, { once: true });
-      }));
-    }
-  }
+  // Видео интро грузится по требованию из гейта: бут его canplay не ждёт.
   return Promise.all(tasks);
 }
 
@@ -2010,24 +1950,46 @@ async function init() {
         tg.onEvent("contentSafeAreaChanged", applyGeometry);
       }
     } catch (_) {}
+    try {
+      if (typeof tg.onEvent === "function") tg.onEvent("viewportChanged", applyGeometry);
+    } catch (_) {}
     if (tg.BackButton && typeof tg.BackButton.onClick === "function") {
-      try { tg.BackButton.onClick(() => { showScreen("menu"); }); } catch (_) {}
+      try {
+        tg.BackButton.onClick(() => {
+          // Как «Свернуть» в бою: не терять забег при выходе из Mini App.
+          const inBattle = screens.battle && screens.battle.classList.contains("active");
+          if (inBattle) {
+            if (typeof saveRunProgress === "function") saveRunProgress();
+            if (typeof updateContinueButton === "function") updateContinueButton();
+            if (typeof renderMenuProfile === "function") renderMenuProfile();
+          }
+          showScreen("menu");
+        });
+      } catch (_) {}
     }
     try { if (tg.BackButton && typeof tg.BackButton.hide === "function") tg.BackButton.hide(); } catch (_) {}
     // Refresh on every Mini App open: the server token is short-lived (24h).
     if (tg.initData) {
-      try {
-        const authResp = await fetchWithTimeout("/api/game/auth/telegram", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ initData: tg.initData }),
-        }, 6000);
-        const authData = await authResp.json();
-        if (authData && authData.ok && authData.token) {
-          TOKEN = authData.token;
-          try { if (window.sessionStorage) window.sessionStorage.setItem(TOKEN_STORAGE_KEY, TOKEN); } catch (_) {}
-        }
-      } catch (_) {}
+      let authData = null;
+      for (let attempt = 0; attempt < 2 && !authData; attempt++) {
+        try {
+          const authResp = await fetchWithTimeout("/api/game/auth/telegram", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ initData: tg.initData }),
+          }, 6000);
+          if (authResp.ok) {
+            const data = await authResp.json();
+            if (data && data.ok && data.token) authData = data;
+          }
+        } catch (_) {}
+      }
+      if (authData) {
+        TOKEN = authData.token;
+        try { if (window.sessionStorage) window.sessionStorage.setItem(TOKEN_STORAGE_KEY, TOKEN); } catch (_) {}
+      } else if (typeof showToast === "function") {
+        showToast("Не удалось войти через Telegram — прогресс не сохранится в профиле.");
+      }
     }
   }
 
