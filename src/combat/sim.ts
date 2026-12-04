@@ -460,17 +460,18 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       if (boss.mechanic?.id === "enrage_on_hit") boss.atk_bonus += Math.max(0, int(boss.mechanic.val, 1));
       if (boss.reflect > 0) takeHeroDamage(boss.reflect, false);
       if (hero.id === "rita" && bossIsDebuffed()) healHero(2);
-      if (wasBlock > 0 && boss.block === 0 && boss.hp > 0) {
-        const shatter = boss.id === "nikita" ? 14 : 4;
-        boss.hp = Math.max(0, boss.hp - shatter);
-        state.damage += shatter;
-        hero.rage = Math.min(100, hero.rage + 10);
-      }
-      if (hero.id === "tanya" && (crit || (wasBlock > 0 && boss.block === 0))) {
-        hero.rage = Math.min(100, hero.rage + 6);
-      }
-      triggerPhase2();
     }
+    // Shatter happens even if the hit was fully absorbed by the shield.
+    if (wasBlock > 0 && boss.block === 0 && boss.hp > 0) {
+      const shatter = boss.id === "nikita" ? 14 : 4;
+      boss.hp = Math.max(0, boss.hp - shatter);
+      state.damage += shatter;
+      hero.rage = Math.min(100, hero.rage + 10);
+    }
+    if (hero.id === "tanya" && (crit || (wasBlock > 0 && boss.block === 0))) {
+      hero.rage = Math.min(100, hero.rage + 6);
+    }
+    triggerPhase2();
     return dmg;
   };
 
@@ -940,7 +941,8 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (Number(st.frost) > 0) applyFrost(int(st.frost));
     if (Number(st.weak) > 0) boss.weak_turns = Math.max(boss.weak_turns, int(st.weak));
     if (Number(st.vuln) > 0) boss.vuln_turns = Math.max(boss.vuln_turns, int(st.vuln));
-    if (Number(st.crit_next) > 0) hero.crit_next = Math.max(hero.crit_next, Number(st.crit_next));
+    // `fact` primes crit only below half HP; its generic field must not fire on play.
+    if (card !== "fact" && Number(st.crit_next) > 0) hero.crit_next = Math.max(hero.crit_next, Number(st.crit_next));
     if (st.guaranteed_crit) hero.crit_next = 1;
     if (Number(st.crit_turns) > 0) {
       hero.crit_buff_turns = Math.max(hero.crit_buff_turns, int(st.crit_turns));

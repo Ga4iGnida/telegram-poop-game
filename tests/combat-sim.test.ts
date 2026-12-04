@@ -110,6 +110,30 @@ describe("server combat simulator", () => {
     expect(result.damage).toBe(13);
   });
 
+  it("does not prime fact crit above half HP", () => {
+    const result = simulateBattle(setup({
+      boss: { id: "creep_vanya_1", hp: 30, max_hp: 30, block: 0, atk: 5, moves: [{ type: "attack", dmg: 5 }] },
+      hand: ["fact", "idi_v_pen"],
+      card_levels: { fact: 1, idi_v_pen: 1 },
+    }), [
+      { action: { type: "play", card: "fact" }, rolls: [0.9], has_rolls: true, tutorial: true },
+      { action: { type: "play", card: "idi_v_pen" }, rolls: [0.2], has_rolls: true },
+    ]);
+    expect(result.reason).toBe("battle_not_finished");
+    expect(result.damage).toBe(11);
+  });
+
+  it("applies shield shatter even when the hit is fully absorbed", () => {
+    const result = simulateBattle(setup({
+      boss: { id: "creep_vanya_1", hp: 30, max_hp: 30, block: 6, atk: 5, moves: [{ type: "attack", dmg: 5 }] },
+      hand: ["idi_v_pen"],
+      card_levels: { idi_v_pen: 1 },
+    }), [{ action: { type: "play", card: "idi_v_pen" }, rolls: [0.9], has_rolls: true }]);
+    expect(result.reason).toBe("battle_not_finished");
+    expect(result.damage).toBe(4);
+    expect(result.boss_hp).toBe(26);
+  });
+
   it("applies the gold fist crit damage item", () => {
     const result = simulateBattle(setup({
       boss: { id: "vanya", hp: 50, max_hp: 100, block: 0, atk: 5, moves: [{ type: "attack", dmg: 5 }] },
