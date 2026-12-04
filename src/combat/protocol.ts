@@ -4,7 +4,9 @@ import { signGameToken, verifyGameToken } from "../lib/token";
 import type { CombatAction, CombatSetup } from "./sim";
 
 export const COMBAT_PROTOCOL_VERSION = 1;
-export const COMBAT_SIM_VERSION = 1;
+// Bump whenever reducer semantics change so old tickets cannot be scored under
+// a different implementation.
+export const COMBAT_SIM_VERSION = 2;
 const TICKET_TYPE = "combat_ticket";
 const TICKET_MAX_AGE_SEC = 6 * 60 * 60;
 const MAX_ACTIONS = 300;
@@ -145,6 +147,11 @@ function parseSetup(raw: unknown): CombatSetup | null {
       crit_next: Number(hero.crit_next) || 0,
       crit_buff_turns: int(hero.crit_buff_turns),
       crit_buff_pct: Number(hero.crit_buff_pct) || 0,
+      atk_transfer: int(hero.atk_transfer),
+      skip_enemy_turn: int(hero.skip_enemy_turn),
+      hero_dmg_buff_pct: Number(hero.hero_dmg_buff_pct) || 0,
+      hero_dmg_buff_turns: int(hero.hero_dmg_buff_turns),
+      pohuism: int(hero.pohuism),
     },
     boss: {
       id: cleanId(boss.id, 64),
@@ -154,6 +161,11 @@ function parseSetup(raw: unknown): CombatSetup | null {
       block: int(boss.block),
       atk: int(boss.atk),
       atk_bonus: int(boss.atk_bonus),
+      temp_atk_bonus: int(boss.temp_atk_bonus),
+      rating: int(boss.rating),
+      stage: int(boss.stage),
+      is_creep: Boolean(boss.is_creep),
+      stun_resist: Number(boss.stun_resist) || 0,
       moves: moves as CombatSetup["boss"]["moves"],
       phase2: boss.phase2 && typeof boss.phase2 === "object" ? boss.phase2 : null,
       mechanic: boss.mechanic && typeof boss.mechanic === "object" ? boss.mechanic : null,
@@ -164,6 +176,7 @@ function parseSetup(raw: unknown): CombatSetup | null {
     discard_pile: discardPile,
     card_levels: levels,
     items,
+    last_played: cleanId(s.last_played) || null,
   };
 }
 
@@ -182,11 +195,13 @@ export function parseCombatPayload(raw: unknown): { ok: true; payload: CombatPay
     if (!item || typeof item !== "object" || Array.isArray(item)) return { ok: false, reason: "malformed" };
     const row = item as Record<string, any>;
     const type = String(row.type || "");
-    if (type !== "play" && type !== "end") return { ok: false, reason: "unsupported_action" };
+    if (type !== "play" && type !== "end" && type !== "ult") return { ok: false, reason: "unsupported_action" };
     if (type === "play") {
       const card = cleanId(row.card);
       if (!card) return { ok: false, reason: "malformed" };
       actions.push({ action: { type: "play", card }, rolls: [] });
+    } else if (type === "ult") {
+      actions.push({ action: { type: "ult" }, rolls: [] });
     } else {
       actions.push({ action: { type: "end" }, rolls: [] });
     }

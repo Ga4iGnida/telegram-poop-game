@@ -3305,7 +3305,6 @@ let COMBAT_CAPTURE = null;
 function combatCaptureScope() {
   return Boolean(state
     && state.mode === "story"
-    && String(state.heroId || "tanya") === "tanya"
     && Number(state.stageIndex) === 0
     && Number(state.waveIndex) === 0
     && Number(state.battleTurn) <= 1
@@ -3323,7 +3322,7 @@ function ensureCombatCapture() {
   const setup = {
     seed: 0,
     hero: {
-      id: "tanya",
+      id: String(state.heroId || "tanya"),
       hp: Number(h.hp) || 0,
       max_hp: Number(h.maxHp || h.max_hp) || 1,
       energy: Number(h.energy) || 0,
@@ -3333,7 +3332,12 @@ function ensureCombatCapture() {
       combo: Number(h.combo) || 0,
       crit_next: Number(h.critNextBonus) || 0,
       crit_buff_turns: Number(h.critBuffTurns) || 0,
-      crit_buff_pct: 0.2
+      crit_buff_pct: 0.2,
+      atk_transfer: Number(h.atkTransfer) || 0,
+      skip_enemy_turn: Number(h.skipEnemyTurn) || 0,
+      hero_dmg_buff_pct: Number(h.heroDmgBuffPct) || 0,
+      hero_dmg_buff_turns: Number(h.heroDmgBuffTurns) || 0,
+      pohuism: Number(h.pohuism) || 0
     },
     boss: {
       id: String(b.id || ""),
@@ -3343,11 +3347,20 @@ function ensureCombatCapture() {
       block: Number(b.block) || 0,
       atk: 0,
       atk_bonus: Number(b.atkBonus) || 0,
+      temp_atk_bonus: Number(b.tempAtkBonus) || 0,
+      rating: Number(b.rating) || 0,
+      stage: Number(b.stage) || 0,
+      is_creep: Boolean(b.isCreep),
+      stun_resist: Number(b.stun_resist) || 0,
       moves: Array.isArray(b.moves) ? b.moves.map((m) => ({
         type: m.type || "attack",
         dmg: Number(m.dmg) || 0,
         block: Number(m.block) || 0,
-        self_dmg: Number(m.self_dmg) || 0
+        self_dmg: Number(m.self_dmg) || 0,
+        poison: Number(m.poison) || 0,
+        burn: Number(m.burn) || 0,
+        weak: Number(m.weak) || 0,
+        vuln: Number(m.vuln) || 0
       })) : [],
       phase2: b.phase2Cfg || null,
       mechanic: b.mechanic || null
@@ -3357,7 +3370,8 @@ function ensureCombatCapture() {
     draw_pile: Array.isArray(state.drawPile) ? state.drawPile.slice() : [],
     discard_pile: Array.isArray(state.discardPile) ? state.discardPile.slice() : [],
     card_levels: { ...(state.cardLevels || {}) },
-    items: Array.isArray(state.items) ? state.items.slice() : []
+    items: Array.isArray(state.items) ? state.items.slice() : [],
+    last_played: state.lastPlayedCardId || null
   };
   const battleId = `s1w0-${runId}-${Date.now()}`.slice(0, 64);
   COMBAT_CAPTURE = { runId, battleId, setup, actions: [], ticket: "", ready: false, ticketPromise: null };
@@ -3373,7 +3387,7 @@ function ensureCombatCapture() {
       mode: "story",
       stage: 1,
       difficulty: 0,
-      hero_id: "tanya"
+      hero_id: String(state.heroId || "tanya")
     })
   }).then((resp) => resp.json()).then((data) => {
     if (COMBAT_CAPTURE !== capture) return;

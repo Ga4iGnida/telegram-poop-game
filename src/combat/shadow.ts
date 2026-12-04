@@ -67,7 +67,8 @@ export async function evaluateCombatShadow(
     && String(ticket.battle_id) === payload.battle_id
     && String(ticket.mode) === ctx.mode
     && Number(ticket.stage) === ctx.stage
-    && Number(ticket.difficulty) === ctx.difficulty;
+    && Number(ticket.difficulty) === ctx.difficulty
+    && String(ticket.hero) === String(payload.setup.hero.id || "tanya");
   if (!ticketMatches) {
     return finish("mismatch", "ticket_mismatch", { ticket, claimed: payload.claimed, actions: payload.actions });
   }

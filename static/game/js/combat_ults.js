@@ -39,6 +39,8 @@ function triggerUlt() {
   const ult = getUltInfo();
   selectedHandIdx = null;
   previewingUlt = false;
+  ensureCombatCapture();
+  recordCombatAction({ type: "ult" });
   state.hero.rage = 0;
   if (state.mode === "raid" && state.raid && !state.boss.isKent && (state.raid.ritaUses || 0) >= 5) {
     const su = CONFIG.raid_event.secret_ult;

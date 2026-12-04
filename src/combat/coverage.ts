@@ -6,11 +6,11 @@ export type CombatCoverage = "simulated" | "pending";
 
 export const COMBAT_HERO_COVERAGE: Record<string, CombatCoverage> = {
   tanya: "simulated",
-  rita: "pending",
-  liza: "pending",
-  artem: "pending",
-  jenya: "pending",
-  ruslan: "pending",
+  rita: "simulated",
+  liza: "simulated",
+  artem: "simulated",
+  jenya: "simulated",
+  ruslan: "simulated",
 };
 
 export const COMBAT_CARD_COVERAGE: Record<string, CombatCoverage> = {
@@ -37,7 +37,7 @@ export const COMBAT_CARD_COVERAGE: Record<string, CombatCoverage> = {
   "korobki_na_priyomke": 'simulated',
   "krivaya_reviziya": 'simulated',
   "leg_25_chasov_v_dotke": 'simulated',
-  "leg_akula_pirat_156": 'pending',
+  "leg_akula_pirat_156": "simulated",
   "leg_biysk_queen": 'simulated',
   "leg_chumnoy_prigovor": 'simulated',
   "leg_dvuhmetrovoe_odeyalo": 'simulated',
@@ -57,7 +57,7 @@ export const COMBAT_CARD_COVERAGE: Record<string, CombatCoverage> = {
   "nokia_3310": 'simulated',
   "ochered_v_pyaterochke": 'simulated',
   "ohrana_iz_discoveri": 'simulated',
-  "patchout_zhirlione": 'pending',
+  "patchout_zhirlione": "simulated",
   "pelmeni_night": 'simulated',
   "pepper_spray": 'simulated',
   "pirat_ilya_156": 'simulated',
@@ -72,7 +72,7 @@ export const COMBAT_CARD_COVERAGE: Record<string, CombatCoverage> = {
   "support_tea": 'simulated',
   "tarelochnitsa": 'simulated',
   "teplaya_pizhama_vb": 'simulated',
-  "threat_contract": 'pending',
+  "threat_contract": "simulated",
   "toxic_gossip": 'simulated',
   "true_crime": 'simulated',
   "tyson_bez_skidki": 'simulated',

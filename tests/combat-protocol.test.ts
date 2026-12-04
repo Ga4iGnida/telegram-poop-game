@@ -72,7 +72,8 @@ describe("combat protocol", () => {
       claimed: { battle_damage: 10, battle_turns: 0, won: true },
     };
     expect(parseCombatPayload(base).ok).toBe(true);
-    expect(parseCombatPayload({ ...base, actions: [{ type: "ult" }] })).toEqual({ ok: false, reason: "unsupported_action" });
+    expect(parseCombatPayload({ ...base, actions: [{ type: "cast" }] })).toEqual({ ok: false, reason: "unsupported_action" });
+    expect(parseCombatPayload({ ...base, actions: [{ type: "ult" }] }).ok).toBe(true);
     expect(parseCombatPayload({ ...base, run_id: "" })).toEqual({ ok: false, reason: "malformed" });
   });
 
