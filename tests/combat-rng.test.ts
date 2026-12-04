@@ -51,6 +51,29 @@ describe("combat RNG replay", () => {
     expect(result.reason).not.toBe("rng_rolls_missing");
   });
 
+  it("supports the elite Vanya encounter with the cashier shield item", () => {
+    const state = setup();
+    state.hero.id = "ruslan";
+    state.boss.id = "elite_vanya";
+    state.boss.hp = 10000;
+    state.boss.max_hp = 10000;
+    state.items = ["kassovyy_shchit"];
+    const result = simulateBattle(state, [
+      { action: { type: "end" }, rolls: [], has_rolls: true },
+    ]);
+    expect(result.reason).not.toBe("items_not_supported");
+    expect(result.reason).not.toBe("boss_not_supported");
+  });
+
+  it("still fails closed on an unknown item", () => {
+    const state = setup();
+    state.items = ["not_a_real_item"];
+    const result = simulateBattle(state, [
+      { action: { type: "end" }, rolls: [], has_rolls: true },
+    ]);
+    expect(result.reason).toBe("items_not_supported");
+  });
+
   it("steals shield before dealing steal_plates damage", () => {
     const state = setup();
     state.boss.hp = 30;

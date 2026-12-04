@@ -124,6 +124,7 @@ for (const [id, hero] of Object.entries((CONFIG.heroes || {}) as Record<string, 
   }
 }
 const SYNERGY_PAIRS = Array.isArray(CONFIG.synergies) ? CONFIG.synergies as Array<Record<string, any>> : [];
+const SUPPORTED_ITEMS = new Set(["kassovyy_shchit"]);
 
 function mulberry32(seed: number): () => number {
   let a = Math.trunc(seed) >>> 0;
@@ -317,9 +318,9 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     log: state.log,
   });
 
-  if (state.items.length) return unsupported("items_not_supported");
+  if (state.items.some((id) => !SUPPORTED_ITEMS.has(id))) return unsupported("items_not_supported");
   if (!HERO_CACHE.has(heroId)) return unsupported("hero_not_supported");
-  if (!["creep_vanya_1", "creep_vanya_2", "vanya"].includes(boss.id)) {
+  if (!["creep_vanya_1", "creep_vanya_2", "elite_vanya", "vanya"].includes(boss.id)) {
     return unsupported("boss_not_supported");
   }
 
@@ -360,6 +361,9 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     hero.block -= absorbed;
     dmg -= absorbed;
     hero.hp = Math.max(0, hero.hp - dmg);
+    if (dmg > 0 && hero.block > 0 && state.items.includes("kassovyy_shchit") && boss.hp > 0) {
+      dealBossDamage(4, true, false);
+    }
 
     // Liza's low-HP passive fires once after damage, as in the client.
     if (hero.id === "liza" && hero.hp > 0 && hero.hp <= 26 && !hero.passive_used) {
@@ -884,7 +888,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       hero.crit_buff_pct = Math.max(hero.crit_buff_pct, Number(st.crit_pct || 0.2));
     }
     if (Number(st.energy_if_debuff) > 0 && bossIsDebuffed()) hero.energy += int(st.energy_if_debuff);
-    if (Number(st.stun) > 0 && roll() < Number(st.stun)) boss.stun_turns = Math.max(boss.stun_turns, 1);
+    if (Number(st.stun) > 0 && boss.hp > 0 && roll() < Number(st.stun)) boss.stun_turns = Math.max(boss.stun_turns, 1);
     if (Number(st.atk_strip) > 0) boss.atk_bonus = Math.max(0, boss.atk_bonus - int(st.atk_strip));
     if (st.atk_strip_total) boss.atk_bonus = 0;
     if (Number(st.penalty) > 0) boss.penalty += int(st.penalty);
