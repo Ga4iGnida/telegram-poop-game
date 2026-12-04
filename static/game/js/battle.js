@@ -3859,7 +3859,7 @@ function renderBattle() {
     if (m.burn > 0) extras.push(`Ожог ${m.burn} (${burnTurnsFor(m.burn)} х.)`);
     if (m.frost > 0) extras.push(`Мороз ${m.frost} х.`);
     if (mKind === "lightning") extras.push(`Молния сквозь Щит +${Math.round(h.block || 0)}`);
-    const isPierce = mKind === "pierce" || mKind === "pierce_attack" || mKind === "buff_cheat" || (b.phase2 && b.phase2Cfg && b.phase2Cfg.pierce_all && b.weakTurns === 0) || (b.mechanic && b.mechanic.id === "pierce_30") || getBossMechVal(b, "p5_pierce_35") || getBossMechVal(b, "sonya_pierce_60");
+    const isPierce = !!m.pierce || mKind === "pierce" || mKind === "pierce_attack" || mKind === "buff_cheat" || (b.phase2 && b.phase2Cfg && b.phase2Cfg.pierce_all && b.weakTurns === 0) || (b.mechanic && b.mechanic.id === "pierce_30") || getBossMechVal(b, "p5_pierce_35") || getBossMechVal(b, "sonya_pierce_60");
     if (isPierce) {
       extras.push("пробивает Щит");
     }
