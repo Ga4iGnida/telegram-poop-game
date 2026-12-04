@@ -10,6 +10,24 @@ export type CombatAction =
   | { type: "end" }
   | { type: "ult" };
 
+export interface CombatBossMove {
+  id?: string;
+  dmg?: number;
+  block?: number;
+  type?: string;
+  self_dmg?: number;
+  poison?: number;
+  burn?: number;
+  weak?: number;
+  vuln?: number;
+  hits?: number;
+  atk_up?: number;
+  heal?: number;
+  tax?: number;
+  drain?: number;
+  frost?: number;
+}
+
 export interface CombatSetup {
   seed: number;
   hero: {
@@ -37,6 +55,7 @@ export interface CombatSetup {
     hero_dmg_buff_pct?: number;
     hero_dmg_buff_turns?: number;
     pohuism?: number;
+    card_tax?: number;
   };
   boss: {
     id: string;
@@ -57,8 +76,18 @@ export interface CombatSetup {
     fine_pct?: number;
     fine_heal?: number;
     stun_resist?: number;
-    moves: Array<{ dmg?: number; block?: number; type?: string; self_dmg?: number; poison?: number; burn?: number; weak?: number; vuln?: number }>;
-    phase2?: { threshold: number; shield?: number; reflect?: number } | null;
+    moves: CombatBossMove[];
+    phase2?: {
+      threshold: number;
+      shield?: number;
+      reflect?: number;
+      atk_up?: number;
+      extra_hit?: boolean;
+      regen_shield?: number;
+      passive_burn?: number;
+      anti_crit?: number;
+      extra_move?: CombatBossMove | null;
+    } | null;
     mechanic?: { id?: string; val?: number } | null;
   };
   deck: string[];
@@ -267,6 +296,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     hero_dmg_buff_pct: Math.max(0, Number(setup.hero.hero_dmg_buff_pct || 0)),
     hero_dmg_buff_turns: Math.max(0, int(setup.hero.hero_dmg_buff_turns)),
     pohuism: Math.max(0, int(setup.hero.pohuism)),
+    card_tax: Math.max(0, int(setup.hero.card_tax)),
     poison: 0,
     burn: 0,
     burn_turns: 0,
@@ -373,12 +403,21 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (boss.hp > boss.max_hp * Number(boss.phase2.threshold || 0.5)) return;
     boss.phase2_done = true;
     boss.block += Math.max(0, int(boss.phase2.shield));
+    boss.atk_bonus += Math.max(0, int(boss.phase2.atk_up));
     boss.reflect = Math.max(boss.reflect, int(boss.phase2.reflect));
+    const extra = boss.phase2.extra_move;
+    if (extra && typeof extra === "object" && !boss.moves.some((move) => move.id && move.id === extra.id)) {
+      boss.moves.push(extra);
+    }
   };
 
   const healHero = (amount: number) => {
+    let value = Math.max(0, Math.round(amount));
+    if (value > 0 && boss.mechanic?.id === "anti_heal") {
+      value = Math.max(1, Math.floor(value * (1 - Number(boss.mechanic.val || 0.3))));
+    }
     const before = hero.hp;
-    hero.hp = Math.min(hero.max_hp, hero.hp + Math.max(0, Math.round(amount)));
+    hero.hp = Math.min(hero.max_hp, hero.hp + value);
     return hero.hp - before;
   };
 
@@ -436,11 +475,14 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       if (hero.hero_dmg_buff_turns > 0) dmg = Math.round(dmg * (1 + hero.hero_dmg_buff_pct));
     }
     if (boss.vuln_turns > 0) dmg = Math.round(dmg * 1.35);
-    const critChance = Math.min(1, 0.08 + Math.max(0, hero.combo - 1) * 0.04 + hero.crit_next
+    const critChance = Math.min(1, Math.max(0.02,
+      0.08 + Math.max(0, hero.combo - 1) * 0.04 + hero.crit_next
       + critBonus + hero.crit_chance_bonus
       + (hero.crit_buff_turns > 0 ? hero.crit_buff_pct : 0)
       + (hero.id === "jenya" ? 0.15 : 0)
-      + (boss.vuln_turns > 0 ? 0.2 : 0));
+      + (boss.vuln_turns > 0 ? 0.2 : 0)
+      - (boss.mechanic?.id === "anti_crit" ? Number(boss.mechanic.val || 0.15) : 0)
+      - (boss.phase2_done && boss.block > 0 ? Number(boss.phase2?.anti_crit || 0) : 0)));
     const crit = canCrit && (!currentTutorial || hero.crit_next >= 1) && (guaranteedCrit || roll() < critChance);
     if (crit) {
       dmg = Math.round(dmg * ((hero.id === "jenya" ? 1.75 : 1.55) + hero.crit_dmg_bonus
@@ -460,6 +502,12 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       if (boss.mechanic?.id === "enrage_on_hit") boss.atk_bonus += Math.max(0, int(boss.mechanic.val, 1));
       if (boss.reflect > 0) takeHeroDamage(boss.reflect, false);
       if (hero.id === "rita" && bossIsDebuffed()) healHero(2);
+    }
+    if (direct && boss.mechanic?.id === "thorns" && boss.hp > 0 && dmg > 0) {
+      const reflect = Math.max(0, int(boss.mechanic.val, 2));
+      const blocked = Math.min(hero.block, reflect);
+      hero.block -= blocked;
+      hero.hp = Math.max(0, hero.hp - Math.max(0, reflect - blocked));
     }
     // Shatter happens even if the hit was fully absorbed by the shield.
     if (wasBlock > 0 && boss.block === 0 && boss.hp > 0) {
@@ -579,7 +627,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       }
       if (summonTag(summon, "poison")) applyPoison(summon.value || 1);
       if (summonTag(summon, "burn")) applyBurn(summon.value || 1);
-      if (summonTag(summon, "heal")) hero.hp = Math.min(hero.max_hp, hero.hp + (summon.value || 1));
+      if (summonTag(summon, "heal")) healHero(summon.value || 1);
       if (summonTag(summon, "block")) hero.block += summon.value || 1;
       if (summonTag(summon, "steal_shield")) {
         const stolen = Math.min(boss.block, summon.value || 1);
@@ -765,22 +813,69 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       boss.stun_turns -= 1;
       return;
     }
-    const move = boss.moves[boss.move_index % boss.moves.length];
-    boss.move_index += 1;
+    // Vova forces his first move for battle turns 1-2; the client then punishes
+    // the sprint at the end of turn 2.
+    const forcedVova = !boss.is_creep && boss.id === "vova" && state.turns <= 2;
+    const move = forcedVova ? boss.moves[0] : boss.moves[boss.move_index % boss.moves.length];
+    if (!forcedVova) boss.move_index += 1;
     if (!move) return;
-    if (Number(move.block) > 0) boss.block += Math.max(0, int(move.block));
-    if (Number(move.dmg) > 0) takeHeroDamage(int(move.dmg) + boss.atk);
-    if (Number(move.poison) > 0) applyHeroDebuff("poison", int(move.poison));
-    if (Number(move.burn) > 0) applyHeroDebuff("burn", int(move.burn));
-    if (Number(move.weak) > 0) applyHeroDebuff("weak", int(move.weak));
-    if (Number(move.vuln) > 0) applyHeroDebuff("vuln", int(move.vuln));
-    if (move.type === "attack_self" && Number(move.self_dmg) > 0) {
-      boss.hp = Math.max(0, boss.hp - Math.max(0, int(move.self_dmg)));
-      state.damage += Math.max(0, int(move.self_dmg));
+    const kind = String(move.type || "attack");
+    const blockGain = Math.max(0, int(move.block));
+    if (blockGain > 0) boss.block += blockGain;
+    if (kind === "attack_self") {
+      if (Number(move.dmg) > 0) takeHeroDamage(int(move.dmg));
+      if (Number(move.self_dmg) > 0) boss.hp = Math.max(1, boss.hp - Math.max(0, int(move.self_dmg)));
+    } else if (kind === "multi" || kind === "multi_attack") {
+      const hits = Math.max(1, int(move.hits, 2));
+      for (let i = 0; i < hits; i += 1) {
+        if (Number(move.dmg) > 0) takeHeroDamage(int(move.dmg));
+        if (hero.hp <= 0) break;
+      }
+    } else if (Number(move.dmg) > 0 || kind === "lightning") {
+      takeHeroDamage(int(move.dmg));
     }
-    if (boss.penalty > 0 && boss.hp > 0) {
+    if (hero.hp > 0) {
+      if (Number(move.poison) > 0) applyHeroDebuff("poison", int(move.poison));
+      if (Number(move.burn) > 0) applyHeroDebuff("burn", int(move.burn));
+      if (Number(move.weak) > 0) applyHeroDebuff("weak", int(move.weak));
+      if (Number(move.vuln) > 0) applyHeroDebuff("vuln", int(move.vuln));
+      if (Number(move.frost) > 0) hero.frost_turns = Math.max(hero.frost_turns, int(move.frost));
+      if (kind === "buff_atk" && Number(move.atk_up) > 0) boss.atk_bonus += int(move.atk_up);
+      if (kind === "attack_discard") hero.rage = Math.min(100, hero.rage + 6);
+      if (kind === "tax" || kind === "attack_tax") hero.card_tax = Math.max(hero.card_tax, int(move.tax, 1));
+      if (kind === "drain" && Number(move.heal) > 0) {
+        boss.hp = Math.min(boss.max_hp, boss.hp + Math.max(0, int(move.heal)));
+      }
+    }
+    const hadOffense = Number(move.dmg) > 0 || blockGain > 0 || Number(move.atk_up) > 0;
+    if (hadOffense && boss.penalty > 0 && boss.hp > 0) {
       dealBossDamage(boss.penalty, true, false);
     }
+    if (boss.phase2_done && boss.hp > 0) {
+      const p2 = boss.phase2;
+      if (p2?.extra_hit && Number(move.dmg) > 0 && hero.hp > 0) {
+        takeHeroDamage(Math.max(4, Math.round(int(move.dmg) * 0.6)));
+        boss.hp = Math.max(1, boss.hp - 3);
+      }
+      if (Number(p2?.regen_shield) > 0 && (boss.id !== "egor" || boss.block > 0)) {
+        boss.block += Math.max(0, int(p2?.regen_shield));
+      }
+      if (Number(p2?.passive_burn) > 0 && boss.block > 0) {
+        applyHeroDebuff("burn", int(p2?.passive_burn));
+      }
+    }
+    if (boss.hp > 0) {
+      if (boss.mechanic?.id === "shield_regen_hp" && boss.block > 0) {
+        boss.hp = Math.min(boss.max_hp, boss.hp + Math.max(0, int(boss.mechanic.val, 6)));
+      }
+      if (boss.mechanic?.id === "no_shield_ping" && hero.block <= 0) {
+        hero.hp = Math.max(0, hero.hp - Math.max(0, int(boss.mechanic.val, 2)));
+      }
+    }
+    if (boss.id === "vova" && state.turns === 2) {
+      boss.atk_bonus = Math.max(-4, boss.atk_bonus - 4);
+    }
+    boss.temp_atk_bonus = 0;
   };
 
   const endTurn = () => {
@@ -794,6 +889,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       lastTurnDamage = state.damage;
     }
     state.turns += 1;
+    hero.card_tax = 0;
     state.discard_pile.push(...state.hand);
     state.hand = [];
     for (const key of Object.keys(state.cooldowns)) {
@@ -870,7 +966,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     const st = cardStats(card, int(state.card_levels[card], 1));
     if (!def || !st) return unsupported("card_not_supported");
     if (state.cooldowns[card] > 0) return unsupported("card_on_cooldown");
-    const cost = Math.max(0, int(def.cost));
+    const cost = Math.max(0, int(def.cost) + hero.card_tax);
     if (hero.energy < cost) return unsupported("not_enough_energy");
     hero.energy -= cost;
     state.hand.splice(at, 1);
@@ -921,7 +1017,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       dealBossDamage(Math.max(1, Math.round(mainDealt * frac)), Boolean(st.pierce), true);
     }
     if (Number(st.block) > 0) hero.block += Math.max(0, int(st.block));
-    if (Number(st.heal) > 0) hero.hp = Math.min(hero.max_hp, hero.hp + Math.max(0, int(st.heal)));
+    if (Number(st.heal) > 0) healHero(int(st.heal));
     if (Number(st.energy) > 0) hero.energy += int(st.energy);
     if (Number(st.draw) > 0) drawCards(state, int(st.draw), roll);
     if (Number(st.rage) > 0) hero.rage = Math.min(100, hero.rage + int(st.rage));

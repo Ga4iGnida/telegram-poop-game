@@ -13,21 +13,21 @@ export const COMBAT_HERO_COVERAGE: Record<string, CombatCoverage> = {
   ruslan: "simulated",
 };
 
-// Boss/creep/elite coverage. Stage 1 is the only simulated slice for now;
-// every later encounter is explicitly pending so new bosses cannot disappear.
+// Boss/creep/elite coverage. Stages 1-3 are simulated; every later encounter
+// is explicitly pending so new bosses cannot disappear.
 export const COMBAT_BOSS_COVERAGE: Record<string, CombatCoverage> = {
   vanya: "simulated",
   creep_vanya_1: "simulated",
   creep_vanya_2: "simulated",
   elite_vanya: "simulated",
-  vova: "pending",
-  creep_vova_1: "pending",
-  creep_vova_2: "pending",
-  elite_vova: "pending",
-  egor: "pending",
-  creep_egor_1: "pending",
-  creep_egor_2: "pending",
-  elite_egor: "pending",
+  vova: "simulated",
+  creep_vova_1: "simulated",
+  creep_vova_2: "simulated",
+  elite_vova: "simulated",
+  egor: "simulated",
+  creep_egor_1: "simulated",
+  creep_egor_2: "simulated",
+  elite_egor: "simulated",
   denis: "pending",
   creep_denis_1: "pending",
   creep_denis_2: "pending",

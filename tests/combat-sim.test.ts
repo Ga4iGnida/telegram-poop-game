@@ -145,6 +145,147 @@ describe("server combat simulator", () => {
     expect(result.damage).toBe(65);
   });
 
+  it("applies stage-2 anti-heal before the heal lands", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "creep_vova_1",
+        hp: 100,
+        max_hp: 100,
+        block: 0,
+        atk: 0,
+        is_creep: true,
+        stage: 2,
+        mechanic: { id: "anti_heal", val: 0.3 },
+        moves: [{ type: "attack", dmg: 1 }],
+      },
+      hero: { id: "tanya", hp: 50, max_hp: 100, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: ["support_tea"],
+      card_levels: { support_tea: 1 },
+    }), [{ action: { type: "play", card: "support_tea" }, rolls: [] }]);
+    expect(result.supported).toBe(false);
+    expect(result.hero_hp).toBe(54);
+  });
+
+  it("matches Vova's forced sprint, extra hits, and turn-2 exhaustion", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "vova",
+        hp: 1000,
+        max_hp: 1000,
+        block: 0,
+        atk: 0,
+        temp_atk_bonus: 3,
+        moves: [{ type: "multi", hits: 2, dmg: 9 }],
+      },
+      hero: { id: "tanya", hp: 200, max_hp: 200, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: [],
+      deck: [],
+      draw_pile: [],
+      discard_pile: [],
+      card_levels: {},
+    }), [
+      { action: { type: "end" }, rolls: [] },
+      { action: { type: "end" }, rolls: [] },
+      { action: { type: "end" }, rolls: [] },
+    ]);
+    expect(result.supported).toBe(false);
+    expect(result.turns).toBe(3);
+    expect(result.hero_hp).toBe(148);
+  });
+
+  it("does not count a self-hitting boss as hero damage", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "creep_vova_2",
+        hp: 10,
+        max_hp: 10,
+        block: 0,
+        atk: 0,
+        is_creep: true,
+        stage: 2,
+        moves: [{ type: "attack_self", dmg: 11, self_dmg: 3 }],
+      },
+      hero: { id: "tanya", hp: 100, max_hp: 100, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: [],
+    }), [{ action: { type: "end" }, rolls: [] }]);
+    expect(result.supported).toBe(false);
+    expect(result.boss_hp).toBe(7);
+    expect(result.damage).toBe(0);
+  });
+
+  it("applies Vova phase-2 shield and the extra hit", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "vova",
+        hp: 80,
+        max_hp: 100,
+        block: 0,
+        atk: 0,
+        moves: [{ type: "attack", dmg: 10 }],
+        phase2: { threshold: 0.5, shield: 12, extra_hit: true },
+      },
+      hero: { id: "tanya", hp: 100, max_hp: 100, energy: 4, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: ["chair_pgvgv", "biysk_fist"],
+      card_levels: { chair_pgvgv: 1, biysk_fist: 1 },
+      deck: [],
+      draw_pile: [],
+      discard_pile: [],
+    }), [
+      { action: { type: "play", card: "chair_pgvgv" }, rolls: [0.9, 0.9], has_rolls: true },
+      { action: { type: "play", card: "biysk_fist" }, rolls: [0.9, 0.9], has_rolls: true },
+      { action: { type: "end" }, rolls: [] },
+    ]);
+    expect(result.supported).toBe(false);
+    expect(result.damage).toBe(33);
+    expect(result.boss_hp).toBe(44);
+    expect(result.hero_hp).toBe(84);
+  });
+
+  it("heals Egor behind a remaining shield", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "egor",
+        hp: 80,
+        max_hp: 100,
+        block: 10,
+        atk: 0,
+        mechanic: { id: "shield_regen_hp", val: 6 },
+        moves: [{ type: "attack", dmg: 5 }],
+      },
+      hero: { id: "tanya", hp: 100, max_hp: 100, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: [],
+    }), [{ action: { type: "end" }, rolls: [] }]);
+    expect(result.supported).toBe(false);
+    expect(result.boss_hp).toBe(86);
+    expect(result.hero_hp).toBe(95);
+  });
+
+  it("reflects thorns only from direct card damage", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "creep_egor_1",
+        hp: 100,
+        max_hp: 100,
+        block: 0,
+        atk: 0,
+        is_creep: true,
+        stage: 3,
+        mechanic: { id: "thorns", val: 2 },
+        moves: [{ type: "attack", dmg: 1 }],
+      },
+      hero: { id: "tanya", hp: 100, max_hp: 100, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: ["chair_pgvgv"],
+      card_levels: { chair_pgvgv: 1 },
+      deck: [],
+      draw_pile: [],
+      discard_pile: [],
+    }), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [0.9, 0.9], has_rolls: true }]);
+    expect(result.supported).toBe(false);
+    expect(result.damage).toBe(14);
+    expect(result.boss_hp).toBe(86);
+    expect(result.hero_hp).toBe(98);
+  });
+
   it("compares battle damage, turns and winner", () => {
     const result = simulateBattle(setup(), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [] }]);
     expect(compareBattleClaim(result, { battle_damage: 22, battle_turns: 1, won: true })).toEqual({ ok: true });

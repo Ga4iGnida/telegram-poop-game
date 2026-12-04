@@ -3356,6 +3356,7 @@ function ensureCombatCapture() {
       is_creep: Boolean(b.isCreep),
       stun_resist: Number(b.stun_resist) || 0,
       moves: Array.isArray(b.moves) ? b.moves.map((m) => ({
+        id: String(m.id || ""),
         type: m.type || "attack",
         dmg: Number(m.dmg) || 0,
         block: Number(m.block) || 0,
@@ -3363,7 +3364,13 @@ function ensureCombatCapture() {
         poison: Number(m.poison) || 0,
         burn: Number(m.burn) || 0,
         weak: Number(m.weak) || 0,
-        vuln: Number(m.vuln) || 0
+        vuln: Number(m.vuln) || 0,
+        hits: Number(m.hits) || 0,
+        atk_up: Number(m.atk_up) || 0,
+        heal: Number(m.heal) || 0,
+        tax: Number(m.tax) || 0,
+        drain: Number(m.drain) || 0,
+        frost: Number(m.frost) || 0
       })) : [],
       phase2: b.phase2Cfg || null,
       mechanic: b.mechanic || null
