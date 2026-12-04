@@ -204,6 +204,7 @@ function renderStoryChronicle() {
     addSimpleCard(story.interludes.act2);
   }
 
+  const caseRows = getCaseProgress().rows;
   CONFIG.bosses.forEach((b, i) => {
     if (i < actStart || i >= actEnd) return;
     if (newbie && i > 0) return;
@@ -222,6 +223,9 @@ function renderStoryChronicle() {
     ` : "";
     if (!creepsHtml && !bossHtml) return;
 
+    const caseRow = caseRows.find((row) => row.stage === Number(b.stage));
+    const caseMeta = caseStatus(caseRow);
+    const caseTitle = caseFile(b.stage)?.title || `Дело №${b.stage}`;
     const card = document.createElement("div");
     card.className = "story-chapter-card";
     card.dataset.storyJump = `ch:${i}`;
@@ -230,6 +234,7 @@ function renderStoryChronicle() {
         <strong>${escHtml((ch && ch.title) || b.name)}</strong>
         <span class="rating-chip">${escHtml((ch && ch.tag) || `${b.rating}/10`)}</span>
       </div>
+      ${caseRow ? `<div class="story-case-row"><span class="case-status ${caseMeta.cls}">${caseMeta.label}</span><span class="story-case-sep">·</span><span>${escHtml(caseTitle)}</span></div>` : ""}
       ${creepsHtml}
       ${bossHtml}
     `;
@@ -737,6 +742,13 @@ function caseFile(stage) {
   return CASE_FILES[Number(stage)] || null;
 }
 
+function caseStatus(progress) {
+  if (!progress) return { label: "НЕ ОТКРЫТО", cls: "is-locked" };
+  if (progress.closed) return { label: "ДЕЛО ЗАКРЫТО", cls: "is-closed" };
+  if (progress.seen) return { label: "УЛИКА 1/2", cls: "is-open" };
+  return { label: "НЕ ОТКРЫТО", cls: "is-locked" };
+}
+
 function getCaseProgress() {
   const metaStats = (META && META.profile && META.profile.stats) || {};
   const playerStats = (typeof PLAYER !== "undefined" && PLAYER && PLAYER.stats) || {};
@@ -763,12 +775,13 @@ function getCaseProgress() {
 
 function announceCaseClosure(stage) {
   const file = caseFile(stage);
-  if (!file) return;
+  if (!file) return false;
   const row = getCaseProgress().rows.find((r) => r.stage === Number(stage));
-  if (!row || row.closed) return;
+  if (!row || row.closed) return false;
   if (typeof logMsg === "function") logMsg(`ДЕЛО №${stage} ЗАКРЫТО · улика 2/2: ${file.clue_clear}`);
   if (typeof spawnFloat === "function") spawnFloat("boss-float-layer", `ДЕЛО №${stage} ЗАКРЫТО`, "crit");
   if (typeof trackEvent === "function") trackEvent("case_closed", { stage: Number(stage) });
+  return true;
 }
 
 function getArchiveBonuses() {
@@ -805,12 +818,12 @@ function renderCaseArchiveCard() {
 }
 
 function renderCaseBlock(stage) {
-  const progress = getCaseProgress().rows.find((row) => row.stage === stage);
+  const progress = getCaseProgress().rows.find((row) => row.stage === Number(stage));
   if (!progress) return "";
-  const stateLabel = progress.closed ? "ДЕЛО ЗАКРЫТО" : progress.seen ? "УЛИКА 1/2" : "НЕ ОТКРЫТО";
+  const status = caseStatus(progress);
   return `
-    <div class="case-file ${progress.closed ? "is-closed" : progress.seen ? "is-open" : "is-locked"}">
-      <div class="case-file-head"><strong>${escHtml(progress.title)}</strong><span class="case-status">${stateLabel}</span></div>
+    <div class="case-file ${status.cls}">
+      <div class="case-file-head"><strong>${escHtml(progress.title)}</strong><span class="case-status">${status.label}</span></div>
       ${progress.seen || progress.closed ? `<div class="case-clue"><b>Улика 1.</b> ${escHtml(progress.clueSeen)}</div>` : `<div class="case-clue muted">Встреться с боссом, чтобы открыть первую улику.</div>`}
       ${progress.closed ? `<div class="case-clue"><b>Улика 2.</b> ${escHtml(progress.clueClear)}</div>` : `<div class="case-clue muted">Закрой дело победой, чтобы получить вторую улику и архивный бонус.</div>`}
     </div>`;

@@ -2952,8 +2952,8 @@ function checkBattleOutcome(victoryDelayMs = VIS(700)) {
     $("boss-poop-stamp").classList.remove("hidden");
     playAnimeFX("ko", "boss-float-layer", { label: state.boss.isCreep ? "ВЫНЕСЕН!" : "ОПУЩЕН!" });
     const b = state.boss;
-    if (state.mode === "story" && !b.isCreep && typeof announceCaseClosure === "function") {
-      announceCaseClosure(b.stage);
+    if (state.mode === "story" && !b.isCreep && typeof announceCaseClosure === "function" && announceCaseClosure(b.stage)) {
+      state.caseClosedNow = Number(b.stage) || 0;
     }
     const speedBonus = Math.max(15, 160 - state.battleTurn * 15);
     const earned = b.score_reward + speedBonus + (b.isCreep ? Math.floor(state.hero.hp / 2) : state.hero.hp);
@@ -3028,6 +3028,22 @@ function openRewardScreen(defeatedEnemy, earned, opts = {}) {
   $("reward-summary").textContent = state.mode === "raid" && state.raid
     ? `Урон за рейд: ${(state.raid.runDamage || 0).toLocaleString("ru-RU")} · Кентов: ${state.raid.kentsKilled || 0}`
     : `+${earned} очков · Текущий счёт: ${state.score}`;
+  const rewardCase = $("reward-case");
+  if (rewardCase) {
+    const closedStage = Number(state.caseClosedNow) || 0;
+    const file = closedStage && typeof caseFile === "function" ? caseFile(closedStage) : null;
+    if (file) {
+      rewardCase.innerHTML = `
+        <div class="reward-case-head"><span class="case-status is-closed">ДЕЛО ЗАКРЫТО</span><strong>${escHtml(file.title)}</strong></div>
+        <div class="reward-case-clue">${escHtml(file.clue_clear)}</div>
+        <div class="muted">Улика 2/2 добавлена в досье. +2 HP к архиву.</div>`;
+      rewardCase.classList.remove("hidden");
+      state.caseClosedNow = 0;
+    } else {
+      rewardCase.innerHTML = "";
+      rewardCase.classList.add("hidden");
+    }
+  }
 
   // Награда: 1 из 3 предметов на заход (spec 6.1). Стакаются, пока хватает пула.
   if (!Array.isArray(state.items)) state.items = [];

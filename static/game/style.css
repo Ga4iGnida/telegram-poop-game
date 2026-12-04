@@ -7067,3 +7067,8 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
 .case-file.is-closed .case-clue { color: #d8d2c2; }
 .enemy-case-box { margin: 8px 0 4px; }
 .enemy-case-box .case-file { margin-top: 0; padding-top: 0; border-top: 0; }
+.story-case-row { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; color: #bdb6a5; font-size: calc(11px * var(--fs)); }
+.story-case-row .case-status { padding: 1px 4px; }
+.reward-case { margin: 8px 0 10px; padding: 8px 10px; border: 1px solid #3d7d55; background: rgba(24, 48, 31, 0.62); text-align: left; }
+.reward-case-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.reward-case-clue { color: #d8d2c2; font-size: calc(12px * var(--fs)); line-height: 1.35; }
