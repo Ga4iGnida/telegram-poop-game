@@ -57,7 +57,7 @@ export async function evaluateCombatShadow(
 
   if (!parsed.ok) return finish("malformed", parsed.reason);
   const payload = parsed.payload;
-  if (ctx.mode !== "story" || ctx.difficulty !== 0) {
+  if ((ctx.mode !== "story" && ctx.mode !== "endless") || ctx.difficulty !== 0) {
     return finish("out_of_scope", "mode_not_supported", { claimed: payload.claimed, actions: payload.actions });
   }
 
@@ -67,7 +67,7 @@ export async function evaluateCombatShadow(
     && String(ticket.run_id) === payload.run_id
     && String(ticket.battle_id) === payload.battle_id
     && String(ticket.mode) === ctx.mode
-    && Number(ticket.stage) === ctx.stage
+    && (ctx.mode === "endless" || Number(ticket.stage) === ctx.stage)
     && Number(ticket.difficulty) === ctx.difficulty
     && String(ticket.hero) === String(payload.setup.hero.id || "tanya");
   if (!ticketMatches) {

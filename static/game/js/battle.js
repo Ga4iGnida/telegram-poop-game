@@ -3306,7 +3306,7 @@ let COMBAT_CAPTURE = null;
 
 function combatCaptureScope() {
   return Boolean(state
-    && state.mode === "story"
+    && (state.mode === "story" || state.mode === "endless")
     && Number(state.battleTurn) <= 1
     && !state.raid
     && Number(window.HARDMODE_TIER || 0) === 0);
@@ -3415,8 +3415,8 @@ function ensureCombatCapture() {
       token: TOKEN,
       run_id: runId,
       battle_id: battleId,
-      mode: "story",
-      stage: Number(state.stageIndex) + 1,
+      mode: state.mode === "endless" ? "endless" : "story",
+      stage: state.mode === "endless" ? 1 : Number(state.stageIndex) + 1,
       difficulty: Number(window.HARDMODE_TIER || 0),
       hero_id: String(state.heroId || "tanya")
     })

@@ -111,6 +111,37 @@ describe("combat protocol", () => {
     expect(result).toEqual({ verdict: "verified", reason: "ok" });
   });
 
+  it("accepts an endless ticket whose wave is not the ticket stage", async () => {
+    const issued = await issueCombatTicket(env, {
+      userId: 42,
+      runId: "run-endless",
+      battleId: "battle-endless",
+      mode: "endless",
+      stage: 1,
+      difficulty: 0,
+      hero: "tanya",
+    });
+    const finalSetup = setup(issued.seed);
+    const actions = [{ action: { type: "play", card: "chair_pgvgv" } as const, rolls: [] }];
+    const sim = simulateBattle(finalSetup, actions);
+    const payload = {
+      ticket: issued.ticket,
+      run_id: "run-endless",
+      battle_id: "battle-endless",
+      setup: finalSetup,
+      actions: [{ type: "play", card: "chair_pgvgv" }],
+      claimed: { battle_damage: sim.damage, battle_turns: sim.turns + 1, won: sim.winner === "hero" },
+    };
+    const result = await evaluateCombatShadow(env, payload, {
+      userId: 42,
+      runId: "run-endless",
+      mode: "endless",
+      stage: 37,
+      difficulty: 0,
+    });
+    expect(result).toEqual({ verdict: "verified", reason: "ok" });
+  });
+
   it("marks a forged claim as a mismatch", async () => {
     const issued = await issueCombatTicket(env, {
       userId: 42,

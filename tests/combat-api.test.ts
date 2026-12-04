@@ -132,6 +132,23 @@ describe("combat shadow API", () => {
     expect(issued.ticket).toContain(".");
   });
 
+  it("issues endless tickets for the endless shadow", async () => {
+    const tok = await signGameToken({ uid: 45, un: "user", fn: "User" }, env.BOT_TOKEN);
+    const start = await post(env, "/api/game/run/start", {
+      token: tok,
+      run_id: "run-endless",
+      battle_id: "battle-endless",
+      mode: "endless",
+      stage: 1,
+      difficulty: 0,
+      hero_id: "tanya",
+    }, tok);
+    expect(start.status).toBe(200);
+    const issued = await start.json() as any;
+    expect(issued.ok).toBe(true);
+    expect(issued.ticket).toContain(".");
+  });
+
   it("does not accept a combat ticket as a session token", async () => {
     const tok = await signGameToken({ uid: 42, un: "user", fn: "User" }, env.BOT_TOKEN);
     const start = await post(env, "/api/game/run/start", {
