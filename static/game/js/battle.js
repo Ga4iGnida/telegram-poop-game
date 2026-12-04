@@ -1097,7 +1097,6 @@ function playHandCard(idx) {
   state.hand.splice(idx, 1);
   if (state.lockedCardIdx > idx) state.lockedCardIdx--;
   else if (state.lockedCardIdx === idx) state.lockedCardIdx = -1;
-  if (!card.exhaust) state.discardPile.push(cardId);
   selectedHandIdx = null;
   previewingUlt = false;
   if (typeof playCardTrailVfx === "function") playCardTrailVfx(card.type || "attack");
@@ -1573,6 +1572,10 @@ function playHandCard(idx) {
     }
   }
 
+  // Put the played card into discard only after its effect. If it entered
+  // discard first, a draw on an empty pile could immediately re-draw itself
+  // ("Соники 5%" looked like it was never played).
+  if (!card.exhaust) state.discardPile.push(cardId);
   logMsg(msg);
   if (activePair) {
     const bonusLog = applySynergyBonus(activePair.bonus);
