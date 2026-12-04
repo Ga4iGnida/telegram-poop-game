@@ -558,6 +558,24 @@ describe("server combat simulator", () => {
     expect(result.hero_hp).toBe(95);
   });
 
+  it("lets Nikita pierce a quarter of the shield", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "nikita",
+        hp: 1000,
+        max_hp: 1000,
+        block: 0,
+        atk: 0,
+        mechanic: { id: "pierce_25", val: 0.25 },
+        moves: [{ type: "attack", dmg: 19 }],
+      },
+      hero: { id: "tanya", hp: 100, max_hp: 100, energy: 3, energy_per_turn: 3, block: 20, rage: 0 },
+      hand: [],
+    }), [{ action: { type: "end" }, rolls: [] }]);
+    expect(result.supported).toBe(false);
+    expect(result.hero_hp).toBe(96);
+  });
+
   it("compares battle damage, turns and winner", () => {
     const result = simulateBattle(setup(), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [] }]);
     expect(compareBattleClaim(result, { battle_damage: 22, battle_turns: 1, won: true })).toEqual({ ok: true });

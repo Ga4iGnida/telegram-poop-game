@@ -57,6 +57,7 @@ export interface CombatSetup {
     pohuism?: number;
     card_tax?: number;
     hand_penalty_next?: number;
+    energy_penalty_next?: number;
   };
   boss: {
     id: string;
@@ -91,6 +92,19 @@ export interface CombatSetup {
       shield_steal?: number;
       pierce_all?: boolean;
       auto_evade?: boolean;
+      rage_gift?: number;
+      cleanse_poison?: number;
+      summon_every?: number;
+      summon?: {
+        id: string;
+        name?: string;
+        atk?: number;
+        hp?: number;
+        max_hp?: number;
+        tags?: string[] | Record<string, unknown> | null;
+        value?: number;
+        deathrattle_dmg?: number;
+      } | null;
       extra_move?: CombatBossMove | null;
     } | null;
     mechanic?: { id?: string; val?: number } | null;
@@ -303,6 +317,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     pohuism: Math.max(0, int(setup.hero.pohuism)),
     card_tax: Math.max(0, int(setup.hero.card_tax)),
     hand_penalty_next: Math.max(0, int(setup.hero.hand_penalty_next)),
+    energy_penalty_next: Math.max(0, int(setup.hero.energy_penalty_next)),
     heal_cut: false,
     poison: 0,
     burn: 0,
@@ -413,6 +428,9 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     boss.block += Math.max(0, int(boss.phase2.shield));
     boss.atk_bonus += Math.max(0, int(boss.phase2.atk_up));
     boss.reflect = Math.max(boss.reflect, int(boss.phase2.reflect));
+    if (Number(boss.phase2.rage_gift) > 0) {
+      hero.rage = Math.min(100, hero.rage + int(boss.phase2.rage_gift));
+    }
     const extra = boss.phase2.extra_move;
     if (extra && typeof extra === "object" && !boss.moves.some((move) => move.id && move.id === extra.id)) {
       boss.moves.push(extra);
@@ -454,6 +472,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (!pierce) {
       let shieldKeep = 1;
       if (boss.mechanic?.id === "pierce_30") shieldKeep = 0.7;
+      if (boss.mechanic?.id === "pierce_25") shieldKeep = 0.75;
       if (boss.phase2_done && boss.phase2?.pierce_all && boss.weak_turns === 0) {
         shieldKeep = Math.min(shieldKeep, 0.5);
       }
@@ -623,6 +642,25 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       hp,
       max_hp: hp,
       tags: Array.isArray(info.tags) ? info.tags.map((tag: unknown) => String(tag)) : [],
+      value: Math.max(0, int(info.value)),
+      deathrattle_dmg: Math.max(0, int(info.deathrattle_dmg)),
+    });
+  };
+
+  const spawnEnemySummon = (raw: unknown) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
+    const info = raw as Record<string, any>;
+    const id = String(info.id || "enemy_summon").slice(0, 64);
+    const hp = Math.max(1, int(info.hp, 1));
+    if (state.enemy_summons.some((summon) => summon.id === id)) return;
+    if (state.enemy_summons.length >= 4) state.enemy_summons.shift();
+    state.enemy_summons.push({
+      id,
+      name: String(info.name || id).slice(0, 120),
+      atk: Math.max(0, int(info.atk)),
+      hp,
+      max_hp: Math.max(hp, int(info.max_hp, hp)),
+      tags: tagList(info.tags),
       value: Math.max(0, int(info.value)),
       deathrattle_dmg: Math.max(0, int(info.deathrattle_dmg)),
     });
@@ -873,7 +911,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
         summon.hp -= Math.max(1, hit);
         if (summon.hp <= 0) summonDeath(summon);
       }
-    } else if (kind === "pierce" || kind === "pierce_attack") {
+    } else if (kind === "pierce" || kind === "pierce_attack" || kind === "buff_cheat") {
       takeHeroDamage(int(move.dmg), true, false, true);
     } else if (kind === "evade") {
       takeHeroDamage(int(move.dmg));
@@ -897,6 +935,9 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       if (kind === "steal_card") {
         boss.hp = Math.min(boss.max_hp, boss.hp + 10);
         hero.hand_penalty_next = Math.max(hero.hand_penalty_next, 1);
+      }
+      if (kind === "choke" || kind === "attack_energy_drain") {
+        hero.energy_penalty_next = Math.max(hero.energy_penalty_next, int(move.drain, 1));
       }
       if (kind === "drain" && Number(move.heal) > 0) {
         boss.hp = Math.min(boss.max_hp, boss.hp + Math.max(0, int(move.heal)));
@@ -928,6 +969,12 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       if (Number(p2?.regen_shield) > 0 && (boss.id !== "egor" || boss.block > 0)) {
         boss.block += Math.max(0, int(p2?.regen_shield));
       }
+      if (Number(p2?.cleanse_poison) > 0) {
+        boss.poison = Math.max(0, boss.poison - int(p2?.cleanse_poison));
+      }
+      if (p2?.summon && Number(p2.summon_every) > 0 && state.turns % Number(p2.summon_every) === 0) {
+        spawnEnemySummon(p2.summon);
+      }
       if (Number(p2?.passive_burn) > 0 && boss.block > 0) {
         applyHeroDebuff("burn", int(p2?.passive_burn));
       }
@@ -938,6 +985,13 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       }
       if (boss.mechanic?.id === "regen_hp") {
         boss.hp = Math.min(boss.max_hp, boss.hp + Math.max(0, int(boss.mechanic.val, 5)));
+      }
+      if (boss.mechanic?.id === "shield_every_turn") {
+        boss.block += Math.max(0, int(boss.mechanic.val, 6));
+      }
+      if (boss.mechanic?.id === "cleanse_debuff") {
+        boss.poison = Math.max(0, boss.poison - Math.max(0, int(boss.mechanic.val, 1)));
+        boss.vuln_turns = Math.max(0, boss.vuln_turns - Math.max(0, int(boss.mechanic.val, 1)));
       }
       if (boss.mechanic?.id === "no_shield_ping" && hero.block <= 0) {
         hero.hp = Math.max(0, hero.hp - Math.max(0, int(boss.mechanic.val, 2)));
@@ -993,9 +1047,14 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (boss.hp <= 0 || hero.hp <= 0) return;
     bossTurn();
     if (boss.hp <= 0 || hero.hp <= 0) return;
+    for (const summon of state.enemy_summons.slice()) {
+      if (summon.hp > 0 && summon.atk > 0) takeHeroDamage(summon.atk, false);
+      if (hero.hp <= 0) return;
+    }
     state.last_played = "";
-    hero.energy = hero.energy_per_turn + hero.bonus_energy_next;
+    hero.energy = Math.max(1, hero.energy_per_turn + hero.bonus_energy_next - hero.energy_penalty_next);
     hero.bonus_energy_next = 0;
+    hero.energy_penalty_next = 0;
     hero.combo = 0;
     if (hero.block_retain_next > 0) hero.block_retain_next = 0;
     else hero.block = 0;
