@@ -6,7 +6,7 @@ import type { CombatAction, CombatSetup } from "./sim";
 export const COMBAT_PROTOCOL_VERSION = 1;
 // Bump whenever reducer semantics change so old tickets cannot be scored under
 // a different implementation.
-export const COMBAT_SIM_VERSION = 5;
+export const COMBAT_SIM_VERSION = 6;
 const TICKET_TYPE = "combat_ticket";
 const TICKET_MAX_AGE_SEC = 6 * 60 * 60;
 const MAX_ACTIONS = 300;
@@ -116,6 +116,41 @@ function parseSetup(raw: unknown): CombatSetup | null {
     const out = value.map((item) => cleanId(item));
     return out.some((item) => !item) ? null : out;
   };
+  const tags = (value: unknown): string[] => {
+    const out: string[] = [];
+    if (Array.isArray(value)) {
+      for (const item of value.slice(0, 8)) {
+        const tag = cleanId(item);
+        if (tag) out.push(tag);
+      }
+    } else if (value && typeof value === "object") {
+      for (const [key, active] of Object.entries(value as Record<string, unknown>).slice(0, 8)) {
+        const tag = cleanId(key);
+        if (tag && active) out.push(tag);
+      }
+    }
+    return out;
+  };
+  const enemySummons: NonNullable<CombatSetup["enemy_summons"]> = [];
+  if (s.enemy_summons != null) {
+    if (!Array.isArray(s.enemy_summons) || s.enemy_summons.length > 4) return null;
+    for (const item of s.enemy_summons) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+      const row = item as Record<string, any>;
+      const id = cleanId(row.id);
+      if (!id) return null;
+      enemySummons.push({
+        id,
+        name: cleanId(row.name, 120),
+        atk: int(row.atk),
+        hp: int(row.hp),
+        max_hp: int(row.max_hp),
+        tags: tags(row.tags),
+        value: int(row.value),
+        deathrattle_dmg: int(row.deathrattle_dmg),
+      });
+    }
+  }
   const deck = list(s.deck, 40);
   const hand = list(s.hand, 10);
   const drawPile = list(s.draw_pile, 40);
@@ -178,6 +213,7 @@ function parseSetup(raw: unknown): CombatSetup | null {
     discard_pile: discardPile,
     card_levels: levels,
     items,
+    enemy_summons: enemySummons,
     last_played: cleanId(s.last_played) || null,
     tutorial: Boolean(s.tutorial),
   };

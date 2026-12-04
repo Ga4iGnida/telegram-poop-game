@@ -66,6 +66,16 @@ export interface CombatSetup {
   discard_pile: string[];
   card_levels: Record<string, number>;
   items?: string[];
+  enemy_summons?: Array<{
+    id: string;
+    name?: string;
+    atk?: number;
+    hp?: number;
+    max_hp?: number;
+    tags?: string[] | Record<string, unknown> | null;
+    value?: number;
+    deathrattle_dmg?: number;
+  }>;
   last_played?: string | null;
   tutorial?: boolean;
 }
@@ -126,7 +136,7 @@ for (const [id, hero] of Object.entries((CONFIG.heroes || {}) as Record<string, 
   }
 }
 const SYNERGY_PAIRS = Array.isArray(CONFIG.synergies) ? CONFIG.synergies as Array<Record<string, any>> : [];
-const SUPPORTED_ITEMS = new Set(["kassovyy_shchit", "propusk_na_sklad"]);
+const SUPPORTED_ITEMS = new Set(["kassovyy_shchit", "propusk_na_sklad", "zolotoy_kastet_94"]);
 
 function mulberry32(seed: number): () => number {
   let a = Math.trunc(seed) >>> 0;
@@ -146,6 +156,17 @@ function int(value: unknown, fallback = 0): number {
 
 function cardDef(id: string): Record<string, any> | null {
   return CARD_CACHE.get(id) || null;
+}
+
+function tagList(raw: unknown): string[] {
+  if (Array.isArray(raw)) return raw.map((tag) => String(tag)).filter(Boolean).slice(0, 8);
+  if (raw && typeof raw === "object") {
+    return Object.entries(raw as Record<string, unknown>)
+      .filter(([, value]) => Boolean(value))
+      .map(([tag]) => tag)
+      .slice(0, 8);
+  }
+  return [];
 }
 
 export function combatCardSupport(id: string, level = 1): { supported: boolean; reason?: string } {
@@ -285,7 +306,19 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     card_levels: setup.card_levels || {},
     items: setup.items || [],
     summons: [] as CombatSummon[],
-    enemy_summons: [] as CombatSummon[],
+    enemy_summons: (setup.enemy_summons || []).slice(0, 4).map((summon) => {
+      const hp = Math.max(0, int(summon.hp));
+      return {
+        id: String(summon.id || ""),
+        name: String(summon.name || summon.id || ""),
+        atk: Math.max(0, int(summon.atk)),
+        hp,
+        max_hp: Math.max(hp, int(summon.max_hp, hp)),
+        tags: tagList(summon.tags),
+        value: int(summon.value),
+        deathrattle_dmg: Math.max(0, int(summon.deathrattle_dmg)),
+      };
+    }),
     cooldowns: {} as Record<string, number>,
     turns: 0,
     damage: 0,
@@ -382,6 +415,14 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (boss.hp <= 0) return 0;
     let dmg = Math.max(0, Math.round(raw));
     if (!dmg) return 0;
+    const taunt = state.enemy_summons.find((summon) => summon.hp > 0 && summonTag(summon, "taunt"));
+    if (taunt) {
+      taunt.hp = Math.max(0, taunt.hp - Math.min(taunt.hp, dmg));
+      if (taunt.hp <= 0) {
+        state.enemy_summons.splice(state.enemy_summons.indexOf(taunt), 1);
+      }
+      return 0;
+    }
     if (canCrit && direct) {
       dmg = Math.round(dmg * (1 + Math.min(0.2, Math.max(0, hero.combo - 1) * 0.05)));
       dmg += hero.atk_transfer;
@@ -394,7 +435,10 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       + (hero.id === "jenya" ? 0.15 : 0)
       + (boss.vuln_turns > 0 ? 0.2 : 0));
     const crit = canCrit && (!tutorial || hero.crit_next >= 1) && (guaranteedCrit || roll() < critChance);
-    if (crit) dmg = Math.round(dmg * ((hero.id === "jenya" ? 1.75 : 1.55) + hero.crit_dmg_bonus));
+    if (crit) {
+      dmg = Math.round(dmg * ((hero.id === "jenya" ? 1.75 : 1.55) + hero.crit_dmg_bonus
+        + (state.items.includes("zolotoy_kastet_94") ? 0.35 : 0)));
+    }
     const wasBlock = boss.block;
     if (!pierce && boss.block > 0) {
       const absorbed = Math.min(boss.block, dmg);

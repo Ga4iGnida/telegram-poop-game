@@ -3376,6 +3376,16 @@ function ensureCombatCapture() {
     discard_pile: Array.isArray(state.discardPile) ? state.discardPile.slice() : [],
     card_levels: { ...(state.cardLevels || {}) },
     items: Array.isArray(state.items) ? state.items.slice() : [],
+    enemy_summons: Array.isArray(state.enemySummons) ? state.enemySummons.map((s) => ({
+      id: String(s.id || ""),
+      name: String(s.name || s.id || ""),
+      atk: Number(s.atk) || 0,
+      hp: Number(s.hp) || 0,
+      max_hp: Number(s.max_hp) || 0,
+      tags: s.tags || null,
+      value: Number(s.value) || 0,
+      deathrattle_dmg: Number(s.deathrattle_dmg) || 0,
+    })) : [],
     last_played: state.lastPlayedCardId || null,
     tutorial: Boolean(typeof tutActive !== "undefined" && tutActive)
   };

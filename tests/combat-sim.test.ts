@@ -70,6 +70,36 @@ describe("server combat simulator", () => {
     expect(result.reason).toBe("card_not_in_hand");
   });
 
+  it("routes hits into elite taunts before the boss", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "elite_vanya",
+        hp: 39,
+        max_hp: 39,
+        block: 0,
+        atk: 5,
+        moves: [{ type: "attack", dmg: 5 }],
+      },
+      hero: { id: "ruslan", hp: 108, max_hp: 108, energy: 4, energy_per_turn: 3, block: 6, rage: 36 },
+      hand: ["biysk_fist", "biysk_bar", "ochered_v_pyaterochke"],
+      card_levels: { biysk_fist: 10, biysk_bar: 10, ochered_v_pyaterochke: 10 },
+      enemy_summons: [{
+        id: "elite_vanya_a",
+        name: "Кент с домофоном",
+        atk: 3,
+        hp: 10,
+        tags: { taunt: 1 },
+      }],
+    }), [
+      { action: { type: "play", card: "biysk_fist" }, rolls: [], has_rolls: true },
+      { action: { type: "play", card: "biysk_bar" }, rolls: [0.9835836173272702], has_rolls: true },
+      { action: { type: "play", card: "ochered_v_pyaterochke" }, rolls: [0.1670510299779574], has_rolls: true },
+    ]);
+    expect(result.supported).toBe(true);
+    expect(result.winner).toBe("hero");
+    expect(result.damage).toBe(45);
+  });
+
   it("compares battle damage, turns and winner", () => {
     const result = simulateBattle(setup(), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [] }]);
     expect(compareBattleClaim(result, { battle_damage: 22, battle_turns: 1, won: true })).toEqual({ ok: true });
