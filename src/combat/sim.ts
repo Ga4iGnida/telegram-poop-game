@@ -86,6 +86,8 @@ export interface CombatSetup {
       regen_shield?: number;
       passive_burn?: number;
       anti_crit?: number;
+      rage_drain?: number;
+      auto_evade?: boolean;
       extra_move?: CombatBossMove | null;
     } | null;
     mechanic?: { id?: string; val?: number } | null;
@@ -416,6 +418,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
   const healHero = (amount: number) => {
     let value = Math.max(0, Math.round(amount));
     if (hero.heal_cut) value = Math.floor(value * 0.5);
+    if (hero.frost_turns > 0) value = Math.floor(value * 0.5);
     if (value > 0 && boss.mechanic?.id === "anti_heal") {
       value = Math.max(1, Math.floor(value * (1 - Number(boss.mechanic.val || 0.3))));
     }
@@ -425,7 +428,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     return hero.hp - before;
   };
 
-  const takeHeroDamage = (raw: number, addBossAtk = true, pierce = false) => {
+  const takeHeroDamage = (raw: number, addBossAtk = true, pierce = false, pierceHalf = false) => {
     let dmg = Math.max(0, int(raw) + (addBossAtk ? boss.atk_bonus + boss.temp_atk_bonus : 0));
     if (boss.weak_turns > 0) dmg = Math.round(dmg * 0.65);
     if (boss.frost_turns > 0) dmg = Math.round(dmg * 0.75);
@@ -445,7 +448,8 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     }
 
     if (!pierce) {
-      const absorbed = Math.min(hero.block, dmg);
+      const available = pierceHalf ? Math.floor(hero.block / 2) : hero.block;
+      const absorbed = Math.min(available, dmg);
       hero.block -= absorbed;
       dmg -= absorbed;
     }
@@ -487,6 +491,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       if (hero.hero_dmg_buff_turns > 0) dmg = Math.round(dmg * (1 + hero.hero_dmg_buff_pct));
     }
     if (boss.vuln_turns > 0) dmg = Math.round(dmg * 1.35);
+    if (direct && boss.evade_turns > 0) dmg = Math.round(dmg * 0.6);
     const critChance = Math.min(1, Math.max(0.02,
       0.08 + Math.max(0, hero.combo - 1) * 0.04 + hero.crit_next
       + critBonus + hero.crit_chance_bonus
@@ -856,6 +861,11 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
         summon.hp -= Math.max(1, hit);
         if (summon.hp <= 0) summonDeath(summon);
       }
+    } else if (kind === "pierce" || kind === "pierce_attack") {
+      takeHeroDamage(int(move.dmg), true, false, true);
+    } else if (kind === "evade") {
+      takeHeroDamage(int(move.dmg));
+      boss.evade_turns = Math.max(boss.evade_turns, 1);
     } else if (Number(move.dmg) > 0) {
       takeHeroDamage(int(move.dmg));
     }
@@ -882,6 +892,12 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       if (p2?.extra_hit && Number(move.dmg) > 0 && hero.hp > 0) {
         takeHeroDamage(Math.max(4, Math.round(int(move.dmg) * 0.6)));
         boss.hp = Math.max(1, boss.hp - 3);
+      }
+      if (Number(p2?.rage_drain) > 0 && Number(move.dmg) > 0 && hero.rage > 0) {
+        hero.rage = Math.max(0, hero.rage - Math.max(0, int(p2?.rage_drain)));
+      }
+      if (p2?.auto_evade && state.turns % 2 === 0) {
+        boss.evade_turns = Math.max(boss.evade_turns, 1);
       }
       if (Number(p2?.regen_shield) > 0 && (boss.id !== "egor" || boss.block > 0)) {
         boss.block += Math.max(0, int(p2?.regen_shield));
@@ -928,6 +944,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (hero.hero_dmg_buff_turns <= 0) hero.hero_dmg_buff_pct = 0;
     if (boss.poison > 0) tickPoison();
     if (boss.burn > 0 && boss.burn_turns > 0) tickBurn();
+    if (hero.frost_turns > 0) hero.frost_turns -= 1;
     if (hero.poison > 0) hero.hp = Math.max(0, hero.hp - Math.max(1, Math.round(hero.poison * (1 + Number((baseGameConfig().balance || {}).poison_pct || 0)))));
     if (hero.burn > 0 && hero.burn_turns > 0) {
       hero.hp = Math.max(0, hero.hp - hero.burn);
@@ -951,13 +968,13 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (hero.block_retain_next > 0) hero.block_retain_next = 0;
     else hero.block = 0;
     if (state.items.includes("propusk_na_sklad")) hero.block += 3;
-    if (hero.frost_turns > 0) hero.frost_turns -= 1;
     if (hero.evade_turns > 0) hero.evade_turns -= 1;
     if (hero.debuff_immune_turns > 0) hero.debuff_immune_turns -= 1;
     if (hero.weak_turns > 0) hero.weak_turns -= 1;
     if (hero.vuln_turns > 0) hero.vuln_turns -= 1;
     if (hero.pohuism > 0) hero.pohuism -= 1;
     if (boss.frost_turns > 0) boss.frost_turns -= 1;
+    if (boss.evade_turns > 0) boss.evade_turns -= 1;
     drawCards(state, 4, roll);
     if (boss.weak_turns > 0) boss.weak_turns -= 1;
     if (boss.vuln_turns > 0) boss.vuln_turns -= 1;

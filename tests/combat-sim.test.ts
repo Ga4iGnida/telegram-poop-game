@@ -378,6 +378,72 @@ describe("server combat simulator", () => {
     expect(result.hero_hp).toBe(98);
   });
 
+  it("reduces direct damage while Vlad's opening evade is active", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "creep_vlad1_1",
+        hp: 100,
+        max_hp: 100,
+        block: 0,
+        atk: 0,
+        is_creep: true,
+        stage: 5,
+        evade_turns: 1,
+        moves: [{ type: "attack", dmg: 1 }],
+      },
+      hero: { id: "tanya", hp: 100, max_hp: 100, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: ["chair_pgvgv"],
+      card_levels: { chair_pgvgv: 1 },
+      deck: [],
+      draw_pile: [],
+      discard_pile: [],
+    }), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [0.9, 0.9], has_rolls: true }]);
+    expect(result.supported).toBe(false);
+    expect(result.damage).toBe(8);
+    expect(result.boss_hp).toBe(92);
+  });
+
+  it("lets Vlad pierce half of the hero's shield", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "vlad1",
+        hp: 1000,
+        max_hp: 1000,
+        block: 0,
+        atk: 0,
+        moves: [{ type: "pierce", dmg: 37 }],
+      },
+      hero: { id: "tanya", hp: 100, max_hp: 100, energy: 3, energy_per_turn: 3, block: 20, rage: 0 },
+      hand: [],
+    }), [{ action: { type: "end" }, rolls: [] }]);
+    expect(result.supported).toBe(false);
+    expect(result.hero_hp).toBe(73);
+  });
+
+  it("halves healing while frost is active", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "creep_vlad1_2",
+        hp: 1000,
+        max_hp: 1000,
+        block: 0,
+        atk: 0,
+        is_creep: true,
+        stage: 5,
+        moves: [{ type: "frost", dmg: 15, frost: 2 }],
+      },
+      hero: { id: "tanya", hp: 50, max_hp: 100, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: [],
+      draw_pile: ["support_tea"],
+      card_levels: { support_tea: 1 },
+    }), [
+      { action: { type: "end" }, rolls: [] },
+      { action: { type: "play", card: "support_tea" }, rolls: [] },
+    ]);
+    expect(result.supported).toBe(false);
+    expect(result.hero_hp).toBe(38);
+  });
+
   it("compares battle damage, turns and winner", () => {
     const result = simulateBattle(setup(), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [] }]);
     expect(compareBattleClaim(result, { battle_damage: 22, battle_turns: 1, won: true })).toEqual({ ok: true });

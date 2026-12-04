@@ -13,7 +13,7 @@ export const COMBAT_HERO_COVERAGE: Record<string, CombatCoverage> = {
   ruslan: "simulated",
 };
 
-// Boss/creep/elite coverage. Stages 1-4 are simulated; every later encounter
+// Boss/creep/elite coverage. Stages 1-5 are simulated; every later encounter
 // is explicitly pending so new bosses cannot disappear.
 export const COMBAT_BOSS_COVERAGE: Record<string, CombatCoverage> = {
   vanya: "simulated",
@@ -32,10 +32,10 @@ export const COMBAT_BOSS_COVERAGE: Record<string, CombatCoverage> = {
   creep_denis_1: "simulated",
   creep_denis_2: "simulated",
   elite_denis: "simulated",
-  vlad1: "pending",
-  creep_vlad1_1: "pending",
-  creep_vlad1_2: "pending",
-  elite_vlad1: "pending",
+  vlad1: "simulated",
+  creep_vlad1_1: "simulated",
+  creep_vlad1_2: "simulated",
+  elite_vlad1: "simulated",
   tolya: "pending",
   creep_tolya_1: "pending",
   creep_tolya_2: "pending",
