@@ -3555,7 +3555,7 @@ async function finishSoloRaid(won) {
       const resp = await fetch("/api/game/raid/solo/finish", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: TOKEN, event_id: r.eventId, won: !!won, damage: runDmg })
+        body: JSON.stringify({ token: TOKEN, run_id: state.runId, event_id: r.eventId, won: !!won, damage: runDmg })
       });
       result = await resp.json();
     } catch (_) {}
@@ -3841,7 +3841,15 @@ function renderBattle() {
   } else if (b.nextMove) {
     const m = b.nextMove;
     const mKind = m.type || m.kind;
-    const calcDmg = Math.max(0, Math.round((m.dmg + (b.atkBonus || 0) + (b.tempAtkBonus || 0)) * (b.weakTurns > 0 ? 0.65 : 1)));
+    let calcDmg = (m.dmg || 0) + (b.atkBonus || 0) + (b.tempAtkBonus || 0);
+    if ((b.penalty || 0) > 0 && T("fine_atk_reduce") > 0) calcDmg = Math.round(calcDmg * 0.85);
+    if (b.weakTurns > 0) calcDmg = Math.round(calcDmg * 0.65);
+    if (b.frostTurns > 0) calcDmg = Math.round(calcDmg * (1 - DOT_FROST_WEAK));
+    const hmEnrage = getBossMechVal(b, "hm_enrage");
+    if (hmEnrage && (b.maxHp || 0) > 0 && b.hp < (b.maxHp || 0) * 0.2) calcDmg = Math.round(calcDmg * (1 + Number(hmEnrage)));
+    if (h.vulnerableTurns > 0) calcDmg = Math.round(calcDmg * 1.25);
+    if ((state.teamDamageReductionNext || 0) > 0) calcDmg = Math.round(calcDmg * (1 - state.teamDamageReductionNext));
+    calcDmg = Math.max(0, calcDmg);
     const hits = (mKind === "multi" || mKind === "multi_attack") ? (m.hits || 2) : 1;
     const hitsLabel = hits > 1 ? ` ×${hits}` : "";
     const extras = [];
@@ -3861,9 +3869,11 @@ function renderBattle() {
     if (mKind === "debuff_depress") extras.push("депрессия");
     const hasExtraHit = !!(b.phase2 && b.phase2Cfg && b.phase2Cfg.extra_hit && m.dmg > 0);
     if (hasExtraHit) extras.push("добивающий удар");
+    const intentTaunt = ensureSummons().find((s) => s.hp > 0 && summonTagVal(s, "taunt"));
+    if (intentTaunt) extras.push(`примет ${intentTaunt.name}`);
     const totalIncoming = calcDmg * hits + (hasExtraHit ? Math.round(calcDmg * 0.5) : 0) + (mKind === "lightning" ? Math.round(h.block || 0) : 0);
     const effHp = (h.hp || 0) + ((isPierce || mKind === "lightning") ? 0 : (h.block || 0));
-    const isLethal = totalIncoming > 0 && totalIncoming >= effHp;
+    const isLethal = !intentTaunt && totalIncoming > 0 && totalIncoming >= effHp;
     intentEl.classList.toggle("is-lethal", isLethal);
     const intentIcoName = calcDmg === 0 ? (m.block > 0 || m.heal > 0 ? "shield" : "poison") : (hits > 1 || mKind === "lightning" ? "rage" : "sword");
     const intentIcoCls = calcDmg === 0 ? (m.block > 0 || m.heal > 0 ? "intent-ico-def" : "intent-ico-debuff") : "intent-ico-atk";

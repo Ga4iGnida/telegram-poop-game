@@ -732,6 +732,7 @@ function startSoloRaidRun(eventId, runData) {
   // null/0 от сервера = свежий забег, а не «1 HP»: Number(null) === 0.
   const savedHeroHp = Number(runData.hero_hp);
   state = {
+    runId: Date.now(),
     mode: "raid",
     heroId: "artem",
     activeAllies: soloAllies,
@@ -821,6 +822,7 @@ async function postSoloCheckpoint({ boss_hp = null, phase_index = null, battleWo
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         token: TOKEN,
+        run_id: state.runId,
         event_id: r.eventId,
         kents_killed: r.kentsKilled || 0,
         phase_index: pi,
