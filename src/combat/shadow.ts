@@ -57,8 +57,8 @@ export async function evaluateCombatShadow(
 
   if (!parsed.ok) return finish("malformed", parsed.reason);
   const payload = parsed.payload;
-  if (ctx.mode !== "story" || ctx.stage !== 1 || ctx.difficulty !== 0) {
-    return finish("out_of_scope", "stage_not_supported", { claimed: payload.claimed, actions: payload.actions });
+  if (ctx.mode !== "story" || ctx.difficulty !== 0) {
+    return finish("out_of_scope", "mode_not_supported", { claimed: payload.claimed, actions: payload.actions });
   }
 
   const ticket = await verifyCombatTicket(env, payload.ticket);

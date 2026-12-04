@@ -115,6 +115,23 @@ describe("combat shadow API", () => {
     }
   });
 
+  it("issues tickets for later story stages but keeps them shadow-only", async () => {
+    const tok = await signGameToken({ uid: 44, un: "user", fn: "User" }, env.BOT_TOKEN);
+    const start = await post(env, "/api/game/run/start", {
+      token: tok,
+      run_id: "run-stage-2",
+      battle_id: "battle-stage-2",
+      mode: "story",
+      stage: 2,
+      difficulty: 0,
+      hero_id: "tanya",
+    }, tok);
+    expect(start.status).toBe(200);
+    const issued = await start.json() as any;
+    expect(issued.ok).toBe(true);
+    expect(issued.ticket).toContain(".");
+  });
+
   it("does not accept a combat ticket as a session token", async () => {
     const tok = await signGameToken({ uid: 42, un: "user", fn: "User" }, env.BOT_TOKEN);
     const start = await post(env, "/api/game/run/start", {

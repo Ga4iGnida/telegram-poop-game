@@ -3307,8 +3307,6 @@ let COMBAT_CAPTURE = null;
 function combatCaptureScope() {
   return Boolean(state
     && state.mode === "story"
-    && Number(state.stageIndex) === 0
-    && Number(state.waveIndex) <= 1
     && Number(state.battleTurn) <= 1
     && !state.raid
     && Number(window.HARDMODE_TIER || 0) === 0);
@@ -3401,8 +3399,8 @@ function ensureCombatCapture() {
       run_id: runId,
       battle_id: battleId,
       mode: "story",
-      stage: 1,
-      difficulty: 0,
+      stage: Number(state.stageIndex) + 1,
+      difficulty: Number(window.HARDMODE_TIER || 0),
       hero_id: String(state.heroId || "tanya")
     })
   }).then((resp) => resp.json()).then((data) => {
@@ -3452,8 +3450,7 @@ async function combatPayloadForScore(battleLog, battleWon) {
   }
   if (!capture.ready || !capture.ticket || !capture.actions.length) return null;
   if (String(state.runId || "") !== capture.runId) return null;
-  if (Number(state.stageIndex) !== 0 || Number(state.waveIndex) > 1) return null;
-  if (capture.key && capture.key !== `${capture.runId}:${Number(state.stageIndex) || 0}:${Number(state.waveIndex) || 0}`) return null;
+  if (capture.key !== `${capture.runId}:${Number(state.stageIndex) || 0}:${Number(state.waveIndex) || 0}`) return null;
   return {
     ticket: capture.ticket,
     run_id: capture.runId,
