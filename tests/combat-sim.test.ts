@@ -286,6 +286,32 @@ describe("server combat simulator", () => {
     expect(result.hero_hp).toBe(98);
   });
 
+  it("makes Egor's tax apply to the next card only", () => {
+    const result = simulateBattle(setup({
+      boss: {
+        id: "creep_egor_2",
+        hp: 100,
+        max_hp: 100,
+        block: 0,
+        atk: 0,
+        is_creep: true,
+        stage: 3,
+        moves: [{ type: "tax", dmg: 0, tax: 1 }],
+      },
+      hero: { id: "tanya", hp: 100, max_hp: 100, energy: 2, energy_per_turn: 2, block: 0, rage: 0 },
+      hand: ["chair_pgvgv"],
+      card_levels: { chair_pgvgv: 1 },
+      deck: [],
+      draw_pile: [],
+      discard_pile: [],
+    }), [
+      { action: { type: "end" }, rolls: [] },
+      { action: { type: "play", card: "chair_pgvgv" }, rolls: [] },
+    ]);
+    expect(result.supported).toBe(false);
+    expect(result.reason).toBe("not_enough_energy");
+  });
+
   it("compares battle damage, turns and winner", () => {
     const result = simulateBattle(setup(), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [] }]);
     expect(compareBattleClaim(result, { battle_damage: 22, battle_turns: 1, won: true })).toEqual({ ok: true });

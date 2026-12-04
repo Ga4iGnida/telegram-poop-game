@@ -969,6 +969,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     const cost = Math.max(0, int(def.cost) + hero.card_tax);
     if (hero.energy < cost) return unsupported("not_enough_energy");
     hero.energy -= cost;
+    hero.card_tax = 0;
     state.hand.splice(at, 1);
     state.discard_pile.push(card);
     hero.combo += 1;
