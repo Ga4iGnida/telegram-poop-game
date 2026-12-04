@@ -7020,3 +7020,10 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
   opacity: 0.9;
   pointer-events: none;
 }
+
+
+@media (max-width: 480px) {
+  .intro-top-bar .intro-rec-badge { display: none; }
+  .intro-ctrl-btn,
+  .intro-skip-btn { padding: 8px 6px; font-size: 10px; }
+}
