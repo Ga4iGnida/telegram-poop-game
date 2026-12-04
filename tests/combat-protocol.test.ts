@@ -122,6 +122,36 @@ describe("combat protocol", () => {
     expect(result).toEqual({ verdict: "verified", reason: "ok" });
   });
 
+  it("verifies a shadow transcript that uses an ally skill", async () => {
+    const issued = await issueCombatTicket(env, {
+      userId: 42,
+      runId: "run-ally",
+      battleId: "battle-ally",
+      mode: "story",
+      stage: 1,
+      difficulty: 0,
+      hero: "tanya",
+    });
+    const finalSetup = { ...setup(issued.seed), ally_levels: { tanya: 1 } };
+    const sim = simulateBattle(finalSetup, [{ action: { type: "ally", ally: "tanya", skill: "tanya_chair_hit" }, rolls: [] }]);
+    const payload = {
+      ticket: issued.ticket,
+      run_id: "run-ally",
+      battle_id: "battle-ally",
+      setup: finalSetup,
+      actions: [{ type: "ally", ally: "tanya", skill: "tanya_chair_hit" }],
+      claimed: { battle_damage: sim.damage, battle_turns: sim.turns + 1, won: sim.winner === "hero" },
+    };
+    const result = await evaluateCombatShadow(env, payload, {
+      userId: 42,
+      runId: "run-ally",
+      mode: "story",
+      stage: 1,
+      difficulty: 0,
+    });
+    expect(result).toEqual({ verdict: "verified", reason: "ok" });
+  });
+
   it("accepts an endless ticket whose wave is not the ticket stage", async () => {
     const issued = await issueCombatTicket(env, {
       userId: 42,
