@@ -25,6 +25,7 @@ export async function saveCombatShadow(
     claimed: unknown;
     sim: unknown;
     actions: unknown;
+    setup: unknown;
   },
 ): Promise<boolean> {
   try {
@@ -32,8 +33,8 @@ export async function saveCombatShadow(
       env,
       `INSERT INTO combat_runs
          (user_id, run_id, battle_id, verdict, reason, protocol, sim_version,
-          seed, cfg_tag, claimed_json, sim_json, actions_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          seed, cfg_tag, claimed_json, sim_json, actions_json, setup_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(user_id, run_id, battle_id) DO UPDATE SET
          verdict = excluded.verdict,
          reason = excluded.reason,
@@ -43,7 +44,8 @@ export async function saveCombatShadow(
          cfg_tag = excluded.cfg_tag,
          claimed_json = excluded.claimed_json,
          sim_json = excluded.sim_json,
-         actions_json = excluded.actions_json`,
+         actions_json = excluded.actions_json,
+         setup_json = excluded.setup_json`,
       Math.max(0, Math.trunc(args.userId)),
       String(args.runId || "").slice(0, 64),
       String(args.battleId || "").slice(0, 64),
@@ -54,8 +56,9 @@ export async function saveCombatShadow(
       Math.max(0, Math.trunc(args.seed)),
       String(args.cfgTag || "").slice(0, 64),
       JSON.stringify(args.claimed ?? null).slice(0, 8000),
-      JSON.stringify(args.sim ?? null).slice(0, 20000),
-      JSON.stringify(args.actions ?? null).slice(0, 20000),
+      JSON.stringify(args.sim ?? null).slice(0, 30000),
+      JSON.stringify(args.actions ?? null).slice(0, 120000),
+      JSON.stringify(args.setup ?? null).slice(0, 40000),
     );
     return true;
   } catch (e) {

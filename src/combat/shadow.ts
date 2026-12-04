@@ -50,6 +50,7 @@ export async function evaluateCombatShadow(
       claimed: data.claimed ?? null,
       sim: data.sim ?? null,
       actions: data.actions ?? null,
+      setup: parsed.ok ? parsed.payload.setup : null,
     });
     return { verdict, reason };
   };

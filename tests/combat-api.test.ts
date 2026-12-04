@@ -90,8 +90,9 @@ describe("combat shadow API", () => {
     const body = await score.json() as any;
     expect(body.ok).toBe(true);
     expect(body.combat_shadow).toEqual({ verdict: "verified", reason: "ok" });
-    const rows = queryTestDb<{ verdict: string }>(env, "SELECT verdict FROM combat_runs WHERE user_id = 42 AND run_id = 'run-1'");
-    expect(rows).toEqual([{ verdict: "verified" }]);
+    const rows = queryTestDb<{ verdict: string; setup_json: string }>(env, "SELECT verdict, setup_json FROM combat_runs WHERE user_id = 42 AND run_id = 'run-1'");
+    expect(rows[0]?.verdict).toBe("verified");
+    expect(rows[0]?.setup_json).toContain('"hero"');
   });
 
   it("does not accept a combat ticket as a session token", async () => {
