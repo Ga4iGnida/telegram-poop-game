@@ -6,7 +6,7 @@ import type { CombatAction, CombatSetup } from "./sim";
 export const COMBAT_PROTOCOL_VERSION = 1;
 // Bump whenever reducer semantics change so old tickets cannot be scored under
 // a different implementation.
-export const COMBAT_SIM_VERSION = 4;
+export const COMBAT_SIM_VERSION = 5;
 const TICKET_TYPE = "combat_ticket";
 const TICKET_MAX_AGE_SEC = 6 * 60 * 60;
 const MAX_ACTIONS = 300;

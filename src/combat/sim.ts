@@ -284,6 +284,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     cooldowns: {} as Record<string, number>,
     turns: 0,
     damage: 0,
+    blocked: 0,
     log: [] as Array<{ t: number; d: number; hp: number; e: number }>,
     last_played: String(setup.last_played || ""),
   };
@@ -390,6 +391,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       const absorbed = Math.min(boss.block, dmg);
       boss.block -= absorbed;
       dmg -= absorbed;
+      state.blocked += absorbed;
     }
     hero.crit_next = 0;
     if (dmg > 0) {
@@ -578,6 +580,55 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (kind === "vuln") hero.vuln_turns = Math.max(hero.vuln_turns, value);
   };
 
+  const applySynergyBonus = (bonus: Record<string, any>, mainDealt: number) => {
+    if (!bonus || typeof bonus !== "object") return;
+    if (Number(bonus.dmg_mult) > 1 && mainDealt > 0) {
+      dealBossDamage(Math.round(mainDealt * (Number(bonus.dmg_mult) - 1)), Boolean(bonus.pierce), false);
+    }
+    if (bonus.pierce === true && state.blocked > 0) {
+      dealBossDamage(state.blocked, true, false);
+    } else if (Number(bonus.pierce) > 0) {
+      dealBossDamage(int(bonus.pierce), true, false);
+    }
+    if (Number(bonus.vuln) > 0) boss.vuln_turns = Math.max(boss.vuln_turns, int(bonus.vuln));
+    if (Number(bonus.poison) > 0) applyPoison(int(bonus.poison));
+    if (Number(bonus.burn) > 0) applyBurn(int(bonus.burn));
+    if (Number(bonus.energy) > 0) hero.energy += int(bonus.energy);
+    if (Number(bonus.draw) > 0) drawCards(state, int(bonus.draw), roll);
+    if (Number(bonus.cd_reduce) > 0) reduceCooldowns(int(bonus.cd_reduce), false);
+    if (Number(bonus.cd_reduce_all) > 0) reduceCooldowns(int(bonus.cd_reduce_all), true);
+    if (bonus.detonate_dots) {
+      boss.block = 0;
+      const factor = Number(bonus.detonate_dots) || 0;
+      const amount = factor > 0 && factor <= 4
+        ? factor * (boss.poison + boss.burn)
+        : factor;
+      if (amount > 0) dealBossDamage(amount, true, true);
+    }
+    if (bonus.summon_attack) attackSummons();
+    if (bonus.summon_buff) buffSummons(bonus.summon_buff);
+    if (Number(bonus.stun) > 0) {
+      const chance = Math.min(0.95, Number(bonus.stun) >= 1 ? 1 : Number(bonus.stun));
+      if (roll() < chance) stunBossOrPure();
+    }
+    if (Number(bonus.penalty) > 0) boss.penalty += int(bonus.penalty);
+    if (Number(bonus.atk_strip) > 0) boss.atk_bonus = Math.max(-8, boss.atk_bonus - int(bonus.atk_strip));
+    if (Number(bonus.shield_steal) > 0) {
+      const stolen = Math.min(boss.block, int(bonus.shield_steal));
+      boss.block -= stolen;
+      hero.block += stolen;
+    }
+    if (Number(bonus.heal) > 0) healHero(int(bonus.heal));
+    if (Number(bonus.block) > 0) hero.block += int(bonus.block);
+    if (Number(bonus.rage) > 0) hero.rage = Math.min(100, hero.rage + int(bonus.rage));
+    if (Number(bonus.tick_dots) > 0) {
+      for (let i = 0; i < Math.max(1, int(bonus.tick_dots)); i += 1) {
+        tickPoison(false);
+        tickBurn(false);
+      }
+    }
+  };
+
   const useUltimate = (): string | null => {
     if (hero.rage < 100) return "ult_not_ready";
     const ult = HERO_CACHE.get(hero.id)?.ult as Record<string, any> | undefined;
@@ -735,6 +786,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     currentHasRolls = record.has_rolls === true;
     rollIndex = 0;
     rollError = false;
+    state.blocked = 0;
     if (action.type === "end") {
       endTurn();
       if (rollError) return unsupported("rng_rolls_missing");
@@ -852,6 +904,9 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (st.summon_buff) buffSummons(st.summon_buff);
     if (st.summon_attack) attackSummons();
     if (Number(st.heal_summons) > 0) healSummons(int(st.heal_summons));
+    if (activePair) applySynergyBonus(SYNERGY_PAIRS.find((pair) => (
+      (pair.a === previousPlayed && pair.b === card) || (pair.a === card && pair.b === previousPlayed)
+    ))?.bonus || {}, mainDealt);
     state.last_played = card;
     if (card === "fact" && Number(st.hp_pct) > 0 && boss.hp <= boss.max_hp * Number(st.hp_pct)) {
       hero.crit_next = Math.max(hero.crit_next, Number(st.crit_next || 0.6));
