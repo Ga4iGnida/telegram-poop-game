@@ -8,6 +8,8 @@ import { getDmBlockedUids } from "../db/targets";
 import { getOrCreateMetaProfile, getTalentsState, awardRunRewards, getPlayerAllies, getPlayerAchievements, getPublicPlayerProfile, enrichLeaderboardDifficulty, ensureDailyQuests } from "../db/meta";
 import { getPlayerCards, getDailyShop, getPityStates } from "../db/shop";
 import { baseGameConfig, buildGameConfig } from "../game/config";
+import { issueCombatTicket } from "../combat/protocol";
+import { evaluateCombatShadow, type CombatShadowResult } from "../combat/shadow";
 import { apiError, json, readJson, safeInt } from "../lib/http";
 import { allowRate } from "../lib/rate-limit";
 import { getBotUsername, tgApi, downloadTelegramFile } from "../lib/telegram";
@@ -229,6 +231,49 @@ function sanitizeCombatLog(
   // Summons are cards, so a turn can legitimately spawn more than one.
   if (total.s > turnLimit * 2 || total.u > turnLimit * 2 || total.k > turnLimit) return null;
   return { log: out, counters: hasCounters ? total : null };
+}
+
+export async function handleRunStart(req: Request, env: Env): Promise<Response> {
+  const parsed = await readJson<Record<string, any>>(req, 8192);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  const user = await gameUser(env, extractToken(req, new URL(req.url), body.token));
+  if (!user) return apiError(403, "unauthorized");
+  const maint = await maintenanceState(env);
+  if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
+  if (!allowRate(`${user.uid}:run-start`, 30, 60_000)) return apiError(429, "rate_limited");
+
+  const runId = String(body.run_id || "").trim().slice(0, 64);
+  if (!runId) return apiError(400, "bad_run_id");
+  const mode = String(body.mode || "story");
+  const stage = safeInt(body.stage, 0, 12, 0);
+  const difficulty = safeInt(body.difficulty, 0, 10, 0);
+  const hero = String(body.hero_id || "tanya").trim().slice(0, 32);
+  if (mode !== "story" || stage !== 1 || difficulty !== 0 || hero !== "tanya") {
+    return apiError(400, "out_of_scope");
+  }
+  const battleId = String(body.battle_id || crypto.randomUUID()).trim().slice(0, 64);
+  if (!battleId) return apiError(400, "bad_battle_id");
+  const issued = await issueCombatTicket(env, {
+    userId: user.uid,
+    runId,
+    battleId,
+    mode,
+    stage,
+    difficulty,
+    hero,
+  });
+  return json({
+    ok: true,
+    ticket: issued.ticket,
+    seed: issued.seed,
+    run_id: runId,
+    battle_id: battleId,
+    protocol: issued.payload.v,
+    sim_version: issued.payload.sim,
+    config_tag: issued.payload.cfg,
+    expires_in: 21600,
+  });
 }
 
 export async function handleScore(req: Request, env: Env): Promise<Response> {
@@ -454,12 +499,30 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
       log: combatLog,
     });
   }
+  // Server re-simulation is telemetry only in this pass. It never changes the
+  // score, rewards or saved run; malformed transcripts fall back to the legacy
+  // battle-log validation above.
+  let combatShadow: CombatShadowResult | null = null;
+  if (body.combat !== undefined) {
+    try {
+      combatShadow = await evaluateCombatShadow(env, body.combat, {
+        userId: user.uid,
+        runId,
+        mode,
+        stage,
+        difficulty,
+      });
+    } catch (e) {
+      console.error("combat shadow:", e);
+    }
+  }
   const lbMeta = await getGameLeaderboardMeta(env, user.uid);
   return json({
     ok: true,
     stats,
     meta_rewards: metaRewards,
     tg_synced: tgSynced,
+    combat_shadow: combatShadow,
     leaderboard: await enrichLeaderboardDifficulty(env, await getGameLeaderboard(env, 50)),
     endless_leaderboard: await getEndlessLeaderboard(env, 50),
     total_players: lbMeta.total_players,
@@ -690,6 +753,7 @@ export async function handleGameApi(req: Request, env: Env, ctx: ExecutionContex
   if (m === "GET" && p === "/api/game/admin/analytics") return handleAdminAnalytics(req, env);
   if (m === "GET" && p === "/api/game/config") return handleGameConfig(req, env, ctx);
   if (m === "GET" && p === "/api/game/leaderboard") return handleLeaderboard(req, env);
+  if (m === "POST" && p === "/api/game/run/start") return handleRunStart(req, env);
   if (m === "POST" && p === "/api/game/score") return handleScore(req, env);
   if (m === "POST" && p === "/api/game/save") return handleSave(req, env);
   if (m === "POST" && p === "/api/game/deck") return handleDeck(req, env);

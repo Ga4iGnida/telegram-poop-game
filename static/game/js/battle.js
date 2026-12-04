@@ -1075,6 +1075,8 @@ function playHandCard(idx) {
     return;
   }
 
+  ensureCombatCapture();
+  recordCombatAction({ type: "play", card: cardId });
   state.hero.energy -= cost;
   const costBase = card.cost + (state.hero.cardTax || 0) - (((state.costMods || {})[card.id]) || 0);
   if (T("cost2_discount") && !state.cost2DiscountUsed && costBase >= 2) state.cost2DiscountUsed = true;
@@ -2222,6 +2224,8 @@ function executeAllySkill(allyId, skillId) {
 
 async function endTurn() {
   if (!state || state.busy) return;
+  ensureCombatCapture();
+  recordCombatAction({ type: "end" });
   recordBattleTurn();
   sfx("endTurn");
   triggerAnim($("app"), "anime-turn-sweep");
@@ -3294,6 +3298,116 @@ function recordBattleTurn() {
   state.battleLogTotal = total;
 }
 
+// Stage-1 shadow recorder. It never changes combat: only snapshots the initial
+// state and the actions, and the server re-simulates on /api/game/score.
+let COMBAT_CAPTURE = null;
+
+function combatCaptureScope() {
+  return Boolean(state
+    && state.mode === "story"
+    && String(state.heroId || "tanya") === "tanya"
+    && Number(state.stageIndex) === 0
+    && Number(state.waveIndex) === 0
+    && Number(state.battleTurn) <= 1
+    && !state.raid
+    && Number(window.HARDMODE_TIER || 0) === 0);
+}
+
+function ensureCombatCapture() {
+  if (!combatCaptureScope()) return;
+  const runId = String(state.runId || "");
+  if (!runId) return;
+  if (COMBAT_CAPTURE && COMBAT_CAPTURE.runId === runId) return;
+  const h = state.hero || {};
+  const b = state.boss || {};
+  const setup = {
+    seed: 0,
+    hero: {
+      id: "tanya",
+      hp: Number(h.hp) || 0,
+      max_hp: Number(h.maxHp || h.max_hp) || 1,
+      energy: Number(h.energy) || 0,
+      energy_per_turn: Number(h.maxEnergy) || 3,
+      block: Number(h.block) || 0,
+      rage: Number(h.rage) || 0,
+      combo: Number(h.combo) || 0,
+      crit_next: Number(h.critNextBonus) || 0,
+      crit_buff_turns: Number(h.critBuffTurns) || 0,
+      crit_buff_pct: 0.2
+    },
+    boss: {
+      id: String(b.id || ""),
+      name: String(b.name || ""),
+      hp: Number(b.hp) || 0,
+      max_hp: Number(b.maxHp || b.max_hp) || 1,
+      block: Number(b.block) || 0,
+      atk: 0,
+      atk_bonus: Number(b.atkBonus) || 0,
+      moves: Array.isArray(b.moves) ? b.moves.map((m) => ({
+        type: m.type || "attack",
+        dmg: Number(m.dmg) || 0,
+        block: Number(m.block) || 0,
+        self_dmg: Number(m.self_dmg) || 0
+      })) : [],
+      phase2: b.phase2Cfg || null,
+      mechanic: b.mechanic || null
+    },
+    deck: Array.isArray(state.deck) ? state.deck.slice() : [],
+    hand: Array.isArray(state.hand) ? state.hand.slice() : [],
+    draw_pile: Array.isArray(state.drawPile) ? state.drawPile.slice() : [],
+    discard_pile: Array.isArray(state.discardPile) ? state.discardPile.slice() : [],
+    card_levels: { ...(state.cardLevels || {}) },
+    items: Array.isArray(state.items) ? state.items.slice() : []
+  };
+  const battleId = `s1w0-${runId}-${Date.now()}`.slice(0, 64);
+  COMBAT_CAPTURE = { runId, battleId, setup, actions: [], ticket: "", ready: false };
+  const capture = COMBAT_CAPTURE;
+  if (!TOKEN || typeof fetch !== "function") return;
+  fetch("/api/game/run/start", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      token: TOKEN,
+      run_id: runId,
+      battle_id: battleId,
+      mode: "story",
+      stage: 1,
+      difficulty: 0,
+      hero_id: "tanya"
+    })
+  }).then((resp) => resp.json()).then((data) => {
+    if (COMBAT_CAPTURE !== capture) return;
+    if (data && data.ok && data.ticket) {
+      capture.ticket = data.ticket;
+      capture.ready = true;
+    }
+  }).catch(() => {});
+}
+
+function recordCombatAction(action) {
+  if (!COMBAT_CAPTURE || COMBAT_CAPTURE.actions.length >= 300) return;
+  COMBAT_CAPTURE.actions.push(action);
+}
+
+async function combatPayloadForScore(battleLog, battleWon) {
+  const capture = COMBAT_CAPTURE;
+  if (!capture || !capture.ready || !capture.ticket || !capture.actions.length) return null;
+  if (String(state.runId || "") !== capture.runId) return null;
+  if (Number(state.stageIndex) !== 0 || Number(state.waveIndex) !== 0) return null;
+  return {
+    ticket: capture.ticket,
+    run_id: capture.runId,
+    battle_id: capture.battleId,
+    setup: capture.setup,
+    actions: capture.actions.slice(),
+    claimed: {
+      battle_damage: Number(battleLog.damage) || 0,
+      battle_turns: Math.max(1, Math.round(Number(state.battleTurn) || 1)),
+      won: Boolean(battleWon)
+    }
+  };
+}
+
 function battleLogSnapshot() {
   if (!state) return { log: [], damage: 0 };
   const log = Array.isArray(state.battleLog) ? state.battleLog.slice(-320) : [];
@@ -3316,6 +3430,7 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
   if (!TOKEN) return null;
   try {
     const battleLog = battleLogSnapshot();
+    const combat = await combatPayloadForScore(battleLog, battleWon);
     const resp = await fetch("/api/game/score", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -3332,6 +3447,7 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
         battle_damage: battleLog.damage,
         battle_log: battleLog.log,
         run_id: state.runId || null,
+        ...(combat ? { combat } : {}),
         mode: state.mode || "story",
         endless_wave: state.endlessWave || 0,
         difficulty: (window.HARDMODE_TIER || 0),

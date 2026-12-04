@@ -32,7 +32,9 @@ export function extractToken(req: Request, _url: URL, bodyToken?: unknown): stri
 export async function gameUser(env: Env, token: string): Promise<GameUser | null> {
   const payload = await verifyGameToken(token, env.BOT_TOKEN);
   const uid = tokenUserId(payload);
-  if (!payload || !uid) return null;
+  // Only the classic {uid,un,fn} token authenticates a player. Narrow tokens
+  // (e.g. a combat ticket) must never be accepted as a session token.
+  if (!payload || !uid || payload.typ) return null;
   return {
     uid,
     username: String(payload.un || ""),

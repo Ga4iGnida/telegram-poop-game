@@ -1,0 +1,138 @@
+import { describe, expect, it } from "vitest";
+import type { Env } from "../src/env";
+import { issueCombatTicket, parseCombatPayload, verifyCombatTicket } from "../src/combat/protocol";
+import { evaluateCombatShadow } from "../src/combat/shadow";
+import { simulateBattle, type CombatSetup } from "../src/combat/sim";
+
+const env = { BOT_TOKEN: "test-bot-token" } as Env;
+
+function setup(seed = 0): CombatSetup {
+  return {
+    seed,
+    hero: { id: "tanya", hp: 84, max_hp: 84, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+    boss: { id: "creep_vanya_1", hp: 10, max_hp: 30, block: 0, atk: 5, moves: [{ type: "attack", dmg: 5 }] },
+    deck: ["chair_pgvgv"],
+    hand: ["chair_pgvgv"],
+    draw_pile: [],
+    discard_pile: [],
+    card_levels: { chair_pgvgv: 1 },
+    items: [],
+  };
+}
+
+describe("combat protocol", () => {
+  it("issues and verifies a signed stage-1 ticket", async () => {
+    const issued = await issueCombatTicket(env, {
+      userId: 42,
+      runId: "run-1",
+      battleId: "battle-1",
+      mode: "story",
+      stage: 1,
+      difficulty: 0,
+      hero: "tanya",
+    });
+    expect(issued.ticket).toContain(".");
+    expect(issued.seed).toBeGreaterThanOrEqual(0);
+    const verified = await verifyCombatTicket(env, issued.ticket);
+    expect(verified?.uid).toBe(42);
+    expect(verified?.run_id).toBe("run-1");
+    expect(verified?.battle_id).toBe("battle-1");
+    expect(verified?.seed).toBe(issued.seed);
+  });
+
+  it("rejects a tampered ticket", async () => {
+    const issued = await issueCombatTicket(env, {
+      userId: 42,
+      runId: "run-1",
+      battleId: "battle-1",
+      mode: "story",
+      stage: 1,
+      difficulty: 0,
+      hero: "tanya",
+    });
+    expect(await verifyCombatTicket(env, `${issued.ticket.slice(0, -1)}x`)).toBeNull();
+  });
+
+  it("parses a closed-world transcript and fails closed on malformed actions", async () => {
+    const issued = await issueCombatTicket(env, {
+      userId: 42,
+      runId: "run-1",
+      battleId: "battle-1",
+      mode: "story",
+      stage: 1,
+      difficulty: 0,
+      hero: "tanya",
+    });
+    const base = {
+      ticket: issued.ticket,
+      run_id: "run-1",
+      battle_id: "battle-1",
+      setup: setup(issued.seed),
+      actions: [{ type: "play", card: "chair_pgvgv" }],
+      claimed: { battle_damage: 10, battle_turns: 0, won: true },
+    };
+    expect(parseCombatPayload(base).ok).toBe(true);
+    expect(parseCombatPayload({ ...base, actions: [{ type: "ult" }] })).toEqual({ ok: false, reason: "unsupported_action" });
+    expect(parseCombatPayload({ ...base, run_id: "" })).toEqual({ ok: false, reason: "malformed" });
+  });
+
+  it("re-simulates a matching shadow transcript", async () => {
+    const issued = await issueCombatTicket(env, {
+      userId: 42,
+      runId: "run-1",
+      battleId: "battle-1",
+      mode: "story",
+      stage: 1,
+      difficulty: 0,
+      hero: "tanya",
+    });
+    const finalSetup = setup(issued.seed);
+    const actions = [{ action: { type: "play", card: "chair_pgvgv" } as const, rolls: [] }];
+    const sim = simulateBattle(finalSetup, actions);
+    const payload = {
+      ticket: issued.ticket,
+      run_id: "run-1",
+      battle_id: "battle-1",
+      setup: finalSetup,
+      actions: [{ type: "play", card: "chair_pgvgv" }],
+      claimed: { battle_damage: sim.damage, battle_turns: sim.turns + 1, won: sim.winner === "hero" },
+    };
+    const result = await evaluateCombatShadow(env, payload, {
+      userId: 42,
+      runId: "run-1",
+      mode: "story",
+      stage: 1,
+      difficulty: 0,
+    });
+    expect(result).toEqual({ verdict: "verified", reason: "ok" });
+  });
+
+  it("marks a forged claim as a mismatch", async () => {
+    const issued = await issueCombatTicket(env, {
+      userId: 42,
+      runId: "run-1",
+      battleId: "battle-1",
+      mode: "story",
+      stage: 1,
+      difficulty: 0,
+      hero: "tanya",
+    });
+    const payload = {
+      ticket: issued.ticket,
+      run_id: "run-1",
+      battle_id: "battle-1",
+      setup: setup(issued.seed),
+      actions: [{ type: "play", card: "chair_pgvgv" }],
+      claimed: { battle_damage: 999, battle_turns: 0, won: true },
+    };
+    const result = await evaluateCombatShadow(env, payload, {
+      userId: 42,
+      runId: "run-1",
+      mode: "story",
+      stage: 1,
+      difficulty: 0,
+    });
+    expect(result.verdict).toBe("mismatch");
+    expect(result.reason).toBe("damage_mismatch");
+  });
+});

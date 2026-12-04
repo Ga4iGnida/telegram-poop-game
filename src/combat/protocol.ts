@@ -1,0 +1,216 @@
+import { baseGameConfig } from "../game/config";
+import type { Env } from "../env";
+import { signGameToken, verifyGameToken } from "../lib/token";
+import type { CombatAction, CombatSetup } from "./sim";
+
+export const COMBAT_PROTOCOL_VERSION = 1;
+export const COMBAT_SIM_VERSION = 1;
+const TICKET_TYPE = "combat_ticket";
+const TICKET_MAX_AGE_SEC = 6 * 60 * 60;
+const MAX_ACTIONS = 300;
+
+export interface CombatTicket {
+  typ: typeof TICKET_TYPE;
+  v: number;
+  uid: number;
+  run_id: string;
+  battle_id: string;
+  mode: string;
+  stage: number;
+  difficulty: number;
+  hero: string;
+  seed: number;
+  sim: number;
+  cfg: string;
+  ts?: number;
+}
+
+export interface CombatPayload {
+  ticket: string;
+  run_id: string;
+  battle_id: string;
+  setup: CombatSetup;
+  actions: Array<{ action: CombatAction; rolls: number[] }>;
+  claimed: {
+    battle_damage: number;
+    battle_turns: number;
+    won: boolean;
+  };
+}
+
+let cachedConfigTag = "";
+export function combatConfigTag(): string {
+  if (cachedConfigTag) return cachedConfigTag;
+  const text = JSON.stringify(baseGameConfig());
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  cachedConfigTag = (hash >>> 0).toString(16).padStart(8, "0");
+  return cachedConfigTag;
+}
+
+function cleanId(raw: unknown, max = 64): string {
+  return String(raw || "").trim().slice(0, max);
+}
+
+function int(raw: unknown, fallback = 0): number {
+  const n = Math.trunc(Number(raw));
+  return Number.isFinite(n) ? n : fallback;
+}
+
+export async function issueCombatTicket(
+  env: Env,
+  args: {
+    userId: number;
+    runId: string;
+    battleId: string;
+    mode: string;
+    stage: number;
+    difficulty: number;
+    hero: string;
+  },
+): Promise<{ ticket: string; seed: number; payload: CombatTicket }> {
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  const payload: CombatTicket = {
+    typ: TICKET_TYPE,
+    v: COMBAT_PROTOCOL_VERSION,
+    uid: int(args.userId),
+    run_id: cleanId(args.runId),
+    battle_id: cleanId(args.battleId),
+    mode: cleanId(args.mode, 16),
+    stage: int(args.stage),
+    difficulty: int(args.difficulty),
+    hero: cleanId(args.hero, 32),
+    seed,
+    sim: COMBAT_SIM_VERSION,
+    cfg: combatConfigTag(),
+  };
+  const ticket = await signGameToken(payload as unknown as Record<string, unknown>, env.BOT_TOKEN);
+  return { ticket, seed, payload };
+}
+
+export async function verifyCombatTicket(env: Env, raw: unknown): Promise<CombatTicket | null> {
+  if (typeof raw !== "string" || !raw || raw.length > 2048) return null;
+  const data = await verifyGameToken(raw, env.BOT_TOKEN, TICKET_MAX_AGE_SEC);
+  if (!data || data.typ !== TICKET_TYPE || int(data.v) !== COMBAT_PROTOCOL_VERSION) return null;
+  if (!int(data.uid) || !cleanId(data.run_id) || !cleanId(data.battle_id)) return null;
+  if (int(data.sim) !== COMBAT_SIM_VERSION) return null;
+  return data as unknown as CombatTicket;
+}
+
+function parseSetup(raw: unknown): CombatSetup | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const s = raw as Record<string, any>;
+  if (!s.hero || typeof s.hero !== "object" || Array.isArray(s.hero)) return null;
+  if (!s.boss || typeof s.boss !== "object" || Array.isArray(s.boss)) return null;
+  const hero = s.hero as Record<string, any>;
+  const boss = s.boss as Record<string, any>;
+  if (!cleanId(hero.id || "tanya")) return null;
+  if (!cleanId(boss.id)) return null;
+  const list = (value: unknown, max: number): string[] | null => {
+    if (!Array.isArray(value) || value.length > max) return null;
+    const out = value.map((item) => cleanId(item));
+    return out.some((item) => !item) ? null : out;
+  };
+  const deck = list(s.deck, 40);
+  const hand = list(s.hand, 10);
+  const drawPile = list(s.draw_pile, 40);
+  const discardPile = list(s.discard_pile, 40);
+  const items = list(s.items ?? [], 10);
+  if (!deck || !hand || !drawPile || !discardPile || !items) return null;
+  if (!s.card_levels || typeof s.card_levels !== "object" || Array.isArray(s.card_levels)) return null;
+  const levels: Record<string, number> = {};
+  const levelEntries = Object.entries(s.card_levels as Record<string, unknown>);
+  if (levelEntries.length > 40) return null;
+  for (const [id, level] of levelEntries) {
+    const key = cleanId(id);
+    const n = int(level, 0);
+    if (!key || n < 1 || n > 10) return null;
+    levels[key] = n;
+  }
+  const moves = Array.isArray(boss.moves) ? boss.moves.slice(0, 12) : [];
+  return {
+    seed: 0,
+    hero: {
+      id: cleanId(hero.id || "tanya", 32),
+      hp: int(hero.hp),
+      max_hp: int(hero.max_hp),
+      energy: int(hero.energy),
+      energy_per_turn: int(hero.energy_per_turn, 3),
+      block: int(hero.block),
+      rage: int(hero.rage),
+      combo: int(hero.combo),
+      crit_next: Number(hero.crit_next) || 0,
+      crit_buff_turns: int(hero.crit_buff_turns),
+      crit_buff_pct: Number(hero.crit_buff_pct) || 0,
+    },
+    boss: {
+      id: cleanId(boss.id, 64),
+      name: cleanId(boss.name, 120),
+      hp: int(boss.hp),
+      max_hp: int(boss.max_hp),
+      block: int(boss.block),
+      atk: int(boss.atk),
+      atk_bonus: int(boss.atk_bonus),
+      moves: moves as CombatSetup["boss"]["moves"],
+      phase2: boss.phase2 && typeof boss.phase2 === "object" ? boss.phase2 : null,
+      mechanic: boss.mechanic && typeof boss.mechanic === "object" ? boss.mechanic : null,
+    },
+    deck,
+    hand,
+    draw_pile: drawPile,
+    discard_pile: discardPile,
+    card_levels: levels,
+    items,
+  };
+}
+
+export function parseCombatPayload(raw: unknown): { ok: true; payload: CombatPayload } | { ok: false; reason: string } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, reason: "malformed" };
+  const c = raw as Record<string, any>;
+  const ticket = typeof c.ticket === "string" ? c.ticket : "";
+  const runId = cleanId(c.run_id);
+  const battleId = cleanId(c.battle_id);
+  if (!ticket || !runId || !battleId) return { ok: false, reason: "malformed" };
+  if (!Array.isArray(c.actions) || !c.actions.length || c.actions.length > MAX_ACTIONS) {
+    return { ok: false, reason: "malformed" };
+  }
+  const actions: CombatPayload["actions"] = [];
+  for (const item of c.actions) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return { ok: false, reason: "malformed" };
+    const row = item as Record<string, any>;
+    const type = String(row.type || "");
+    if (type !== "play" && type !== "end") return { ok: false, reason: "unsupported_action" };
+    if (type === "play") {
+      const card = cleanId(row.card);
+      if (!card) return { ok: false, reason: "malformed" };
+      actions.push({ action: { type: "play", card }, rolls: [] });
+    } else {
+      actions.push({ action: { type: "end" }, rolls: [] });
+    }
+  }
+  if (!c.claimed || typeof c.claimed !== "object" || Array.isArray(c.claimed)) {
+    return { ok: false, reason: "malformed" };
+  }
+  const claimed = c.claimed as Record<string, any>;
+  const battleDamage = int(claimed.battle_damage, -1);
+  const battleTurns = int(claimed.battle_turns, -1);
+  if (battleDamage < 0 || battleDamage > 999999 || battleTurns < 0 || battleTurns > 9999) {
+    return { ok: false, reason: "malformed" };
+  }
+  const setup = parseSetup(c.setup);
+  if (!setup) return { ok: false, reason: "malformed" };
+  return {
+    ok: true,
+    payload: {
+      ticket,
+      run_id: runId,
+      battle_id: battleId,
+      setup,
+      actions,
+      claimed: { battle_damage: battleDamage, battle_turns: battleTurns, won: Boolean(claimed.won) },
+    },
+  };
+}
