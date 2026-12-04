@@ -460,6 +460,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
         tags: tagList(summon.tags),
         value: int(summon.value),
         deathrattle_dmg: Math.max(0, int(summon.deathrattle_dmg)),
+        stun_turns: 0,
       };
     }),
     cooldowns: {} as Record<string, number>,
@@ -779,6 +780,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       tags: tagList(info.tags),
       value: Math.max(0, int(info.value)),
       deathrattle_dmg: Math.max(0, int(info.deathrattle_dmg)),
+      stun_turns: 0,
     });
   };
 
@@ -1037,7 +1039,11 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       for (const summon of state.enemy_summons.slice()) {
         if (summon.hp <= 0) continue;
         summon.hp = Math.max(0, summon.hp - aoe);
-        if (summon.hp <= 0) state.enemy_summons.splice(state.enemy_summons.indexOf(summon), 1);
+        if (summon.hp <= 0) {
+          state.enemy_summons.splice(state.enemy_summons.indexOf(summon), 1);
+        } else {
+          summon.stun_turns = Math.max(summon.stun_turns, int(ult?.summon_stun, 1));
+        }
       }
       return null;
     }
@@ -1196,7 +1202,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       const stolen = Math.floor(hero.block * 0.5);
       if (stolen > 0) {
         hero.block -= stolen;
-        boss.block += stolen;
+        if (boss.buff_ban_turns <= 0) boss.block += stolen;
       }
       takeHeroDamage(int(move.dmg));
     } else if (kind === "debuff_depress") {
@@ -1248,11 +1254,11 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       if (Number(p2?.shield_steal) > 0 && hero.block >= 15) {
         const stolen = Math.min(hero.block, Math.max(0, int(p2?.shield_steal)));
         hero.block -= stolen;
-        boss.block += stolen;
+        if (boss.buff_ban_turns <= 0) boss.block += stolen;
       } else if (Number(p2?.shield_steal) > 0) {
         hero.vuln_turns = Math.max(hero.vuln_turns, 2);
       }
-      if (Number(p2?.regen_shield) > 0 && (boss.id !== "egor" || boss.block > 0)) {
+      if (Number(p2?.regen_shield) > 0 && (boss.id !== "egor" || boss.block > 0) && boss.buff_ban_turns <= 0) {
         boss.block += Math.max(0, int(p2?.regen_shield));
       }
       if (Number(p2?.cleanse_poison) > 0) {
@@ -1272,7 +1278,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       if (boss.mechanic?.id === "regen_hp") {
         boss.hp = Math.min(boss.max_hp, boss.hp + Math.max(0, int(boss.mechanic.val, 5)));
       }
-      if (boss.mechanic?.id === "shield_every_turn") {
+      if (boss.mechanic?.id === "shield_every_turn" && boss.buff_ban_turns <= 0) {
         boss.block += Math.max(0, int(boss.mechanic.val, 6));
       }
       if (boss.mechanic?.id === "cleanse_debuff") {
@@ -1349,7 +1355,12 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     bossTurn();
     if (boss.hp <= 0 || hero.hp <= 0) return;
     for (const summon of state.enemy_summons.slice()) {
-      if (summon.hp > 0 && summon.atk > 0) takeHeroDamage(summon.atk, false);
+      if (summon.hp <= 0) continue;
+      if (summon.stun_turns > 0) {
+        summon.stun_turns -= 1;
+        continue;
+      }
+      if (summon.atk > 0) takeHeroDamage(summon.atk, false);
       if (hero.hp <= 0) return;
     }
     if (hero.reflect_turns > 0) {

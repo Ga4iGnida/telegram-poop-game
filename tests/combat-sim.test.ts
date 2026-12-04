@@ -153,6 +153,20 @@ describe("server combat simulator", () => {
     expect(ult.damage).toBe(12);
   });
 
+  it("stuns enemy summons that survive Rita's ult", () => {
+    const result = simulateBattle(setup({
+      boss: { id: "vanya", hp: 1000, max_hp: 1000, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
+      hero: { id: "tanya", hp: 84, max_hp: 84, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      ally_levels: { rita: 5 },
+      enemy_summons: [{ id: "add", name: "Суммон", atk: 10, hp: 100, tags: {} }],
+    }), [
+      { action: { type: "ally", ally: "rita", skill: "rita_ult" }, rolls: [] },
+      { action: { type: "end" }, rolls: [] },
+    ]);
+    expect(result.reason).toBe("battle_not_finished");
+    expect(result.hero_hp).toBe(84);
+  });
+
   it("applies Liza's shield and Rita's cleanse semantics", () => {
     const shield = simulateBattle(setup({
       boss: { id: "vanya", hp: 100, max_hp: 100, block: 0, atk: 10, moves: [{ type: "attack", dmg: 10 }] },
