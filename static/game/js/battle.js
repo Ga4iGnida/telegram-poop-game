@@ -3435,10 +3435,9 @@ function recordCombatAction(action) {
     finishCombatAction();
     return;
   }
-  const entry = { ...action, rolls: [] };
+  const entry = { ...action, rolls: [], tutorial: Boolean(typeof tutActive !== "undefined" && tutActive) };
   COMBAT_CAPTURE.actions.push(entry);
   COMBAT_CAPTURE.currentRolls = entry.rolls;
-  COMBAT_CAPTURE.setup.tutorial = Boolean(typeof tutActive !== "undefined" && tutActive);
 }
 
 async function combatPayloadForScore(battleLog, battleWon) {

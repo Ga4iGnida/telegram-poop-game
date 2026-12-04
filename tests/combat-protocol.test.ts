@@ -72,8 +72,8 @@ describe("combat protocol", () => {
       claimed: { battle_damage: 10, battle_turns: 0, won: true },
     };
     expect(parseCombatPayload(base).ok).toBe(true);
-    const rolled = parseCombatPayload({ ...base, actions: [{ type: "play", card: "chair_pgvgv", rolls: [0.25] }] });
-    expect(rolled.ok && rolled.payload.actions[0]).toMatchObject({ rolls: [0.25], has_rolls: true });
+    const rolled = parseCombatPayload({ ...base, actions: [{ type: "play", card: "chair_pgvgv", rolls: [0.25], tutorial: true }] });
+    expect(rolled.ok && rolled.payload.actions[0]).toMatchObject({ rolls: [0.25], has_rolls: true, tutorial: true });
     expect(parseCombatPayload({ ...base, actions: [{ type: "play", card: "chair_pgvgv", rolls: [2] }] })).toEqual({ ok: false, reason: "malformed" });
     expect(parseCombatPayload({ ...base, actions: [{ type: "cast" }] })).toEqual({ ok: false, reason: "unsupported_action" });
     expect(parseCombatPayload({ ...base, actions: [{ type: "ult" }] }).ok).toBe(true);

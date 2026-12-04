@@ -100,6 +100,16 @@ describe("server combat simulator", () => {
     expect(result.damage).toBe(45);
   });
 
+  it("uses per-action tutorial state before the first crit roll", () => {
+    const result = simulateBattle(setup({
+      boss: { id: "creep_vanya_1", hp: 30, max_hp: 30, block: 6, atk: 6, is_creep: true, stage: 1, moves: [{ type: "attack", dmg: 6 }] },
+      hand: ["u_tanya_chair"],
+      card_levels: { u_tanya_chair: 1 },
+    }), [{ action: { type: "play", card: "u_tanya_chair" }, rolls: [], has_rolls: true, tutorial: true }]);
+    expect(result.reason).toBe("battle_not_finished");
+    expect(result.damage).toBe(13);
+  });
+
   it("applies the gold fist crit damage item", () => {
     const result = simulateBattle(setup({
       boss: { id: "vanya", hp: 50, max_hp: 100, block: 0, atk: 5, moves: [{ type: "attack", dmg: 5 }] },

@@ -6,7 +6,7 @@ import type { CombatAction, CombatSetup } from "./sim";
 export const COMBAT_PROTOCOL_VERSION = 1;
 // Bump whenever reducer semantics change so old tickets cannot be scored under
 // a different implementation.
-export const COMBAT_SIM_VERSION = 6;
+export const COMBAT_SIM_VERSION = 7;
 const TICKET_TYPE = "combat_ticket";
 const TICKET_MAX_AGE_SEC = 6 * 60 * 60;
 const MAX_ACTIONS = 300;
@@ -253,7 +253,8 @@ export function parseCombatPayload(raw: unknown): { ok: true; payload: CombatPay
         ? { type: "ult" }
         : { type: "end" };
     if (action.type === "play" && !action.card) return { ok: false, reason: "malformed" };
-    actions.push({ action, rolls, has_rolls: hasRolls });
+    const tutorial = row.tutorial === true ? true : row.tutorial === false ? false : undefined;
+    actions.push({ action, rolls, has_rolls: hasRolls, ...(tutorial === undefined ? {} : { tutorial }) });
   }
   if (!c.claimed || typeof c.claimed !== "object" || Array.isArray(c.claimed)) {
     return { ok: false, reason: "malformed" };

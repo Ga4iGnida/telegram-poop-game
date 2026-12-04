@@ -84,6 +84,7 @@ export interface CombatActionRecord {
   action: CombatAction;
   rolls: number[];
   has_rolls?: boolean;
+  tutorial?: boolean;
 }
 
 interface CombatSummon {
@@ -233,6 +234,7 @@ function drawCards(state: {
 export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]): CombatResult {
   const heroId = String(setup.hero.id || "tanya");
   const tutorial = Boolean(setup.tutorial);
+  let currentTutorial = tutorial;
   const hero = {
     id: heroId,
     hp: Math.max(0, int(setup.hero.hp)),
@@ -434,7 +436,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
       + (hero.crit_buff_turns > 0 ? hero.crit_buff_pct : 0)
       + (hero.id === "jenya" ? 0.15 : 0)
       + (boss.vuln_turns > 0 ? 0.2 : 0));
-    const crit = canCrit && (!tutorial || hero.crit_next >= 1) && (guaranteedCrit || roll() < critChance);
+    const crit = canCrit && (!currentTutorial || hero.crit_next >= 1) && (guaranteedCrit || roll() < critChance);
     if (crit) {
       dmg = Math.round(dmg * ((hero.id === "jenya" ? 1.75 : 1.55) + hero.crit_dmg_bonus
         + (state.items.includes("zolotoy_kastet_94") ? 0.35 : 0)));
@@ -839,6 +841,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     if (!action) return unsupported("malformed_action");
     currentRolls = Array.isArray(record.rolls) ? record.rolls : [];
     currentHasRolls = record.has_rolls === true;
+    currentTutorial = record.tutorial === true ? true : record.tutorial === false ? false : tutorial;
     rollIndex = 0;
     rollError = false;
     state.blocked = 0;
