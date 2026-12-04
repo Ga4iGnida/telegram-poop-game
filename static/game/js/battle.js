@@ -3360,10 +3360,10 @@ function ensureCombatCapture() {
     items: Array.isArray(state.items) ? state.items.slice() : []
   };
   const battleId = `s1w0-${runId}-${Date.now()}`.slice(0, 64);
-  COMBAT_CAPTURE = { runId, battleId, setup, actions: [], ticket: "", ready: false };
+  COMBAT_CAPTURE = { runId, battleId, setup, actions: [], ticket: "", ready: false, ticketPromise: null };
   const capture = COMBAT_CAPTURE;
   if (!TOKEN || typeof fetch !== "function") return;
-  fetch("/api/game/run/start", {
+  capture.ticketPromise = fetch("/api/game/run/start", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -3395,7 +3395,14 @@ function recordCombatAction(action) {
 
 async function combatPayloadForScore(battleLog, battleWon) {
   const capture = COMBAT_CAPTURE;
-  if (!capture || !capture.ready || !capture.ticket || !capture.actions.length) return null;
+  if (!capture) return null;
+  if (!capture.ready && capture.ticketPromise) {
+    await Promise.race([
+      capture.ticketPromise,
+      new Promise((resolve) => setTimeout(resolve, 1200)),
+    ]);
+  }
+  if (!capture.ready || !capture.ticket || !capture.actions.length) return null;
   if (String(state.runId || "") !== capture.runId) return null;
   if (Number(state.stageIndex) !== 0 || Number(state.waveIndex) !== 0) return null;
   return {

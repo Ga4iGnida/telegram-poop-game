@@ -1413,6 +1413,7 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
   drawCards(4 + Math.max(0, Math.round(T("turn1_draw"))));
   dealAnimationNeeded = true;
   pickNextBossMove();
+  if (typeof ensureCombatCapture === "function") ensureCombatCapture();
 
   const headerLabel = isCreep ? `${tpl.name} (${tpl.subtitle})` : `${tpl.name} (${tpl.rating}/10)`;
   logMsg(`${headerLabel}: ${tpl.intro}`);
