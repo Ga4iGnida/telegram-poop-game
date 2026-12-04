@@ -167,6 +167,20 @@ describe("score regression", () => {
     expect(Number(row?.max_stage || 0)).toBe(1);
   });
 
+  it("blocks a stage-12 clear without a verified combat replay", async () => {
+    const uid = 110;
+    unlockAct1(env, uid, 11);
+    const tok = await token(env, uid);
+    const res = await score(env, tok, {
+      mode: "story", stage: 12, won: true, enemy_kind: "boss",
+      turns: 30, battle_turns: 2, score: 4000,
+      damage: 1000, battle_damage: 1000, battle_log: battleLog(1000, 2, 2), run_id: "final-no-combat",
+    });
+    expect(res.status).toBe(200);
+    expect(res.data.stats.max_stage).toBe(11);
+    expect(res.data.stats.wins_count).toBe(0);
+  });
+
   it("rejects the forged 19x50k endless wave claim", async () => {
     const uid = 107;
     const tok = await token(env, uid);

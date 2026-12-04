@@ -347,7 +347,25 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   const endlessValid = endlessPlausible && endlessDamageOk;
 
   const enemyKind = String(body.enemy_kind || "");
-  const storyFinalWin = mode === "story" && won && stage >= 12;
+  // Final story clears are the highest-value target, so require a server replay
+  // verdict before granting the stage/wins. Hardmode has no recorder yet.
+  let combatShadow: CombatShadowResult | null = null;
+  if (body.combat !== undefined) {
+    try {
+      combatShadow = await evaluateCombatShadow(env, body.combat, {
+        userId: user.uid,
+        runId,
+        mode,
+        stage,
+        difficulty,
+      });
+    } catch (e) {
+      console.error("combat shadow:", e);
+    }
+  }
+  const finalCombatRequired = mode === "story" && stage >= 12 && difficulty === 0;
+  const finalCombatOk = !finalCombatRequired || combatShadow?.verdict === "verified";
+  const storyFinalWin = mode === "story" && won && stage >= 12 && finalCombatOk;
   const battleWonRaw = Boolean(body.battle_won) || (mode === "story" && won && !storyFinalWin);
   const bossWinClaim = enemyKind === "boss" && Boolean(body.battle_won);
   // A final clear needs a real run; a boss cannot die on the first battle turn.
@@ -391,7 +409,7 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   const rewardWon = storyFinalWin && !wonDuplicate && !impossibleSpeed && !invalidStage && !invalidCombatLog;
   // max_stage advances only on a real boss clear or the stage-12 final; a
   // creep/elite post (even with a forged won:true) keeps stage 0.
-  const clearedStage = storyFinalWin || (battleWon && enemyKind === "boss");
+  const clearedStage = storyFinalWin || (battleWon && enemyKind === "boss" && finalCombatOk);
   const stageToWrite = !invalidCombatLog && clearedStage && !invalidStage ? stage : 0;
 
   if (maint.frozen) {
@@ -510,23 +528,6 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
       battleDamage,
       log: combatLog,
     });
-  }
-  // Server re-simulation is telemetry only in this pass. It never changes the
-  // score, rewards or saved run; malformed transcripts fall back to the legacy
-  // battle-log validation above.
-  let combatShadow: CombatShadowResult | null = null;
-  if (body.combat !== undefined) {
-    try {
-      combatShadow = await evaluateCombatShadow(env, body.combat, {
-        userId: user.uid,
-        runId,
-        mode,
-        stage,
-        difficulty,
-      });
-    } catch (e) {
-      console.error("combat shadow:", e);
-    }
   }
   const lbMeta = await getGameLeaderboardMeta(env, user.uid);
   return json({

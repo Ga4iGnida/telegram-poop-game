@@ -672,7 +672,9 @@ function renderDeckPresets() {
   }
   const listEl = $("db-presets-list");
   const saveBtn = $("btn-db-save-preset");
-  if (saveBtn) saveBtn.disabled = !workingDeck || workingDeck.cards.length !== 10;
+  // Keep the button clickable: saveCurrentDeckAsPreset() explains what is missing
+  // (9/10 cards, empty name, 5/5 presets) instead of a silent disabled button.
+  if (saveBtn) saveBtn.disabled = false;
   if (!listEl) return;
   const presets = loadDeckPresets();
   listEl.innerHTML = "";

@@ -1546,7 +1546,13 @@ function playHandCard(idx) {
       if (st.block_retain) { h.blockRetainNext = 1; parts.push("броня не сгорает"); }
       if (st.debuff_immune) { h.debuffImmuneTurns = Math.max(h.debuffImmuneTurns || 0, st.debuff_immune); parts.push(`иммунитет ${st.debuff_immune} х.`); }
       if (st.evade) { h.evadeTurns = Math.max(h.evadeTurns || 0, st.evade); parts.push(`уклонение ${st.evade} х.`); }
-      if (st.summon) { spawnSummon(st.summon); parts.push("призыв"); }
+      if (st.summon) {
+        spawnSummon(st.summon);
+        // Repaint immediately: a summon card used to leave the old hand visible
+        // until the next click if a later animation hook threw.
+        renderBattle();
+        parts.push("призыв");
+      }
       if (st.summon_buff) {
         const buff = st.summon_buff;
         const bAtk = (buff && typeof buff === "object") ? (Number(buff.atk) || 0) : Math.round(buff);
