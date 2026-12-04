@@ -7072,3 +7072,9 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
 .reward-case { margin: 8px 0 10px; padding: 8px 10px; border: 1px solid #3d7d55; background: rgba(24, 48, 31, 0.62); text-align: left; }
 .reward-case-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
 .reward-case-clue { color: #d8d2c2; font-size: calc(12px * var(--fs)); line-height: 1.35; }
+
+/* Touch targets: keep the compact 90s look but never below 44px. */
+.db-filter-btn { min-width: 44px; }
+.dossier-creep-btn { min-height: 44px; }
+.ally-btn { min-height: 44px; }
+.ult-btn { min-height: 44px; }

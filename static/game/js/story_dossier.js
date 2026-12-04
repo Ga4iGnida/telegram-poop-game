@@ -117,17 +117,21 @@ function renderStoryActPicker() {
   const act2Open = storyActUnlocked(2);
   if (!act2Open && storyAct === 2) storyAct = 1;
   const tierLabel = hard ? hardmodeTierLabel(tier) : "Обычный";
+  const caseRows = getCaseProgress().rows;
+  const closedIn = (from, to) => caseRows.filter((row) => row.stage >= from && row.stage <= to && row.closed).length;
+  const act1Cases = closedIn(1, 8);
+  const act2Cases = closedIn(9, 12);
   box.classList.remove("hidden");
   box.innerHTML = `
     <button class="story-act-card ${storyAct === 1 ? "is-active" : ""}" data-story-act="1" type="button">
       <strong>АКТ I</strong>
       <small>Бывшие Тани · этапы 1–8</small>
-      <small>${hard ? `Сложность: ${escHtml(tierLabel)}` : "Обычный режим"}</small>
+      <small>${hard ? `Сложность: ${escHtml(tierLabel)}` : "Обычный режим"} · Дела: ${act1Cases}/8</small>
     </button>
     <button class="story-act-card ${storyAct === 2 ? "is-active" : ""}" data-story-act="2" type="button" ${act2Open ? "" : "disabled aria-disabled=\"true\""}>
       <strong>АКТ II</strong>
       <small>Бывшие подруг · этапы 9–12</small>
-      <small>${act2Open ? (hard ? `Сложность: ${escHtml(tierLabel)}` : "Обычный режим") : "Сначала пройди Акт I"}</small>
+      <small>${act2Open ? (hard ? `Сложность: ${escHtml(tierLabel)}` : "Обычный режим") : "Сначала пройди Акт I"} · Дела: ${act2Cases}/4</small>
       ${act2Open ? "" : `<span class="story-act-lock">ЗАКРЫТО</span>`}
     </button>
   `;
