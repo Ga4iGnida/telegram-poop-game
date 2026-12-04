@@ -727,9 +727,10 @@ function caseFile(stage) {
 }
 
 function getCaseProgress() {
-  const stats = (META && META.profile && META.profile.stats) || (typeof PLAYER !== "undefined" && PLAYER && PLAYER.stats) || {};
-  const seen = stats.story_stage_seen || {};
-  const clears = stats.story_stage_clears || {};
+  const metaStats = (META && META.profile && META.profile.stats) || {};
+  const playerStats = (typeof PLAYER !== "undefined" && PLAYER && PLAYER.stats) || {};
+  const seen = { ...(metaStats.story_stage_seen || {}), ...(playerStats.story_stage_seen || {}) };
+  const clears = { ...(metaStats.story_stage_clears || {}), ...(playerStats.story_stage_clears || {}) };
   const rows = [];
   for (let stage = 1; stage <= 12; stage += 1) {
     const clue = caseFile(stage);

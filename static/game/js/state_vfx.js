@@ -2140,6 +2140,12 @@ function renderMenuProfile() {
     if (achLbl) achLbl.textContent = readyAchs > 0 ? `ДОСТИЖЕНИЯ (${readyAchs}!)` : "ДОСТИЖЕНИЯ";
   }
 
+  const dossierLbl = $("btn-dossier-label");
+  if (dossierLbl && typeof getCaseProgress === "function") {
+    const closedCases = getCaseProgress().closed;
+    dossierLbl.textContent = closedCases > 0 ? `ДЕЛА ${closedCases}/12` : "ДОСЬЕ (1–10)";
+  }
+
   const banner = $("admin-event-banner");
   const st = (CONFIG && CONFIG.admin_settings) || {};
   const mult = (CONFIG && CONFIG.multipliers) || {};
