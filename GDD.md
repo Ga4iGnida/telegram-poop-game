@@ -323,7 +323,7 @@ npm run deploy       # wrangler deploy
 - **Не проверено:** реальный Telegram WebView/iOS, полный 12-этапный проход в Telegram, BotFather, нагрузка D1/аналитики.
 
 ### 11.6. Что осталось из P2
-1. **Deterministic replay:** текущий лог `{t,d,hp,e,s,u,k}` не воспроизводит бой; нужен seed + init + action log/чекпоинты + общий серверный combat-движок. В v4.12 уже работает shadow-MVP: action log с RNG, тикет, `combat_runs`, симулятор карт/героев/саммонов и stages 1-12 реплеи; рейды/endless ещё не покрыты, enforcement не включён.
+1. **Deterministic replay:** текущий лог `{t,d,hp,e,s,u,k}` не воспроизводит бой; нужен seed + init + action log/чекпоинты + общий серверный combat-движок. В v4.12 уже работает shadow-MVP: action log с RNG, тикет, `combat_runs`, симулятор карт/героев/саммонов и stages 1-12 реплеи; рейды ещё не покрыты, enforcement не включён.
 2. **Монетизация:** отложена до retention; GDD прямо это фиксирует.
 3. **Арт:** запечённые рамки, альфа-чистка, выборочный upscale, единый стиль портретов.
 4. **CSS:** разбить `style.css` без `@import` (отдельные `<link>`/сборка), затем проверить каскад.
