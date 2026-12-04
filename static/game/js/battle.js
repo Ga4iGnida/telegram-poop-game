@@ -2964,7 +2964,7 @@ function checkBattleOutcome(victoryDelayMs = VIS(700)) {
     state.score += earned;
     state.actScore = (Number(state.actScore) || 0) + earned;
 
-    const progressStage = b.isCreep ? state.stageIndex : state.stageIndex + 1;
+    const progressStage = state.stageIndex + 1;
     const isFinalBoss = state.mode !== "endless" && !b.isCreep && state.stageIndex >= CONFIG.bosses.length - 1;
     if (isFinalBoss) {
       // Финальный клир отправляем одним запросом: и победа над боссом, и награда за забег.
@@ -3686,7 +3686,7 @@ async function finishRun(won) {
     ? CONFIG.bosses.length
     : (state.mode === "endless"
       ? Math.max(1, state.endlessWave || 1)
-      : (state.boss && state.boss.isCreep ? state.stageIndex : state.stageIndex + 1));
+      : state.stageIndex + 1);
   state.runWon = !!won;
   const archiveClosed = (typeof getCaseProgress === "function" ? getCaseProgress().closed : 0) >= 12
     || Number(state.caseClosedNow) === 12;
