@@ -3336,6 +3336,8 @@ function ensureCombatCapture() {
       crit_next: Number(h.critNextBonus) || 0,
       crit_buff_turns: Number(h.critBuffTurns) || 0,
       crit_buff_pct: 0.2,
+      crit_chance_bonus: typeof T === "function" ? Number(T("crit")) || 0 : 0,
+      crit_dmg_bonus: typeof T === "function" ? Number(T("crit_dmg")) || 0 : 0,
       atk_transfer: Number(h.atkTransfer) || 0,
       skip_enemy_turn: Number(h.skipEnemyTurn) || 0,
       hero_dmg_buff_pct: Number(h.heroDmgBuffPct) || 0,

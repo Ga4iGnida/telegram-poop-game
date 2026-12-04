@@ -57,7 +57,7 @@ describe("combat RNG replay", () => {
     state.boss.id = "elite_vanya";
     state.boss.hp = 10000;
     state.boss.max_hp = 10000;
-    state.items = ["kassovyy_shchit"];
+    state.items = ["kassovyy_shchit", "propusk_na_sklad"];
     const result = simulateBattle(state, [
       { action: { type: "end" }, rolls: [], has_rolls: true },
     ]);

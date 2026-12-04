@@ -23,6 +23,8 @@ export interface CombatSetup {
     crit_next?: number;
     crit_buff_turns?: number;
     crit_buff_pct?: number;
+    crit_chance_bonus?: number;
+    crit_dmg_bonus?: number;
     frost_turns?: number;
     evade_turns?: number;
     block_retain_next?: number;
@@ -124,7 +126,7 @@ for (const [id, hero] of Object.entries((CONFIG.heroes || {}) as Record<string, 
   }
 }
 const SYNERGY_PAIRS = Array.isArray(CONFIG.synergies) ? CONFIG.synergies as Array<Record<string, any>> : [];
-const SUPPORTED_ITEMS = new Set(["kassovyy_shchit"]);
+const SUPPORTED_ITEMS = new Set(["kassovyy_shchit", "propusk_na_sklad"]);
 
 function mulberry32(seed: number): () => number {
   let a = Math.trunc(seed) >>> 0;
@@ -222,6 +224,8 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     crit_next: Math.max(0, Number(setup.hero.crit_next || 0)),
     crit_buff_turns: Math.max(0, int(setup.hero.crit_buff_turns)),
     crit_buff_pct: Math.max(0, Number(setup.hero.crit_buff_pct || 0)),
+    crit_chance_bonus: Math.max(0, Number(setup.hero.crit_chance_bonus || 0)),
+    crit_dmg_bonus: Math.max(0, Number(setup.hero.crit_dmg_bonus || 0)),
     frost_turns: Math.max(0, int(setup.hero.frost_turns)),
     evade_turns: Math.max(0, int(setup.hero.evade_turns)),
     block_retain_next: Math.max(0, int(setup.hero.block_retain_next)),
@@ -385,11 +389,12 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     }
     if (boss.vuln_turns > 0) dmg = Math.round(dmg * 1.35);
     const critChance = Math.min(1, 0.08 + Math.max(0, hero.combo - 1) * 0.04 + hero.crit_next
-      + critBonus + (hero.crit_buff_turns > 0 ? hero.crit_buff_pct : 0)
+      + critBonus + hero.crit_chance_bonus
+      + (hero.crit_buff_turns > 0 ? hero.crit_buff_pct : 0)
       + (hero.id === "jenya" ? 0.15 : 0)
       + (boss.vuln_turns > 0 ? 0.2 : 0));
     const crit = canCrit && (!tutorial || hero.crit_next >= 1) && (guaranteedCrit || roll() < critChance);
-    if (crit) dmg = Math.round(dmg * (hero.id === "jenya" ? 1.75 : 1.55));
+    if (crit) dmg = Math.round(dmg * ((hero.id === "jenya" ? 1.75 : 1.55) + hero.crit_dmg_bonus));
     const wasBlock = boss.block;
     if (!pierce && boss.block > 0) {
       const absorbed = Math.min(boss.block, dmg);
@@ -467,8 +472,9 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     const info = raw as Record<string, any>;
     const id = String(info.id || "summon").slice(0, 64);
     const existing = state.summons.find((summon) => summon.id === id);
-    const atk = Math.max(0, int(info.atk));
-    const hp = Math.max(1, int(info.hp, 1));
+    const warehouse = state.items.includes("propusk_na_sklad");
+    const atk = Math.max(0, int(info.atk)) + (warehouse ? 1 : 0);
+    const hp = Math.max(1, int(info.hp, 1)) + (warehouse ? 6 : 0);
     if (existing) {
       existing.atk += atk;
       existing.hp += hp;
@@ -769,6 +775,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
     hero.combo = 0;
     if (hero.block_retain_next > 0) hero.block_retain_next = 0;
     else hero.block = 0;
+    if (state.items.includes("propusk_na_sklad")) hero.block += 3;
     if (hero.frost_turns > 0) hero.frost_turns -= 1;
     if (hero.evade_turns > 0) hero.evade_turns -= 1;
     if (hero.debuff_immune_turns > 0) hero.debuff_immune_turns -= 1;

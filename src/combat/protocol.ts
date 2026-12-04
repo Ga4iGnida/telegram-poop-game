@@ -147,6 +147,8 @@ function parseSetup(raw: unknown): CombatSetup | null {
       crit_next: Number(hero.crit_next) || 0,
       crit_buff_turns: int(hero.crit_buff_turns),
       crit_buff_pct: Number(hero.crit_buff_pct) || 0,
+      crit_chance_bonus: Number(hero.crit_chance_bonus) || 0,
+      crit_dmg_bonus: Number(hero.crit_dmg_bonus) || 0,
       atk_transfer: int(hero.atk_transfer),
       skip_enemy_turn: int(hero.skip_enemy_turn),
       hero_dmg_buff_pct: Number(hero.hero_dmg_buff_pct) || 0,
