@@ -13,6 +13,59 @@ export const COMBAT_HERO_COVERAGE: Record<string, CombatCoverage> = {
   ruslan: "simulated",
 };
 
+// Boss/creep/elite coverage. Stage 1 is the only simulated slice for now;
+// every later encounter is explicitly pending so new bosses cannot disappear.
+export const COMBAT_BOSS_COVERAGE: Record<string, CombatCoverage> = {
+  vanya: "simulated",
+  creep_vanya_1: "simulated",
+  creep_vanya_2: "simulated",
+  elite_vanya: "simulated",
+  vova: "pending",
+  creep_vova_1: "pending",
+  creep_vova_2: "pending",
+  elite_vova: "pending",
+  egor: "pending",
+  creep_egor_1: "pending",
+  creep_egor_2: "pending",
+  elite_egor: "pending",
+  denis: "pending",
+  creep_denis_1: "pending",
+  creep_denis_2: "pending",
+  elite_denis: "pending",
+  vlad1: "pending",
+  creep_vlad1_1: "pending",
+  creep_vlad1_2: "pending",
+  elite_vlad1: "pending",
+  tolya: "pending",
+  creep_tolya_1: "pending",
+  creep_tolya_2: "pending",
+  elite_tolya: "pending",
+  vlad2: "pending",
+  creep_vlad2_1: "pending",
+  creep_vlad2_2: "pending",
+  elite_vlad2: "pending",
+  nikita: "pending",
+  creep_nikita_1: "pending",
+  creep_nikita_2: "pending",
+  elite_nikita: "pending",
+  kidala_bilety: "pending",
+  creep_kidala_1: "pending",
+  creep_kidala_2: "pending",
+  elite_kidala_bilety: "pending",
+  alena_ploskogubcy: "pending",
+  creep_alena_1: "pending",
+  creep_alena_2: "pending",
+  elite_alena_ploskogubcy: "pending",
+  arina_vozvrat: "pending",
+  creep_arina_1: "pending",
+  creep_arina_2: "pending",
+  elite_arina_vozvrat: "pending",
+  pyatiletnyaya: "pending",
+  creep_final_1: "pending",
+  creep_final_2: "pending",
+  elite_pyatiletnyaya: "pending",
+};
+
 export const COMBAT_CARD_COVERAGE: Record<string, CombatCoverage> = {
   "balans_kassy_soshelsya": 'simulated',
   "balms_6": 'simulated',
@@ -98,6 +151,15 @@ export const COMBAT_CARD_COVERAGE: Record<string, CombatCoverage> = {
 
 export function cardCoverageSummary(): { simulated: number; pending: number; total: number } {
   const values = Object.values(COMBAT_CARD_COVERAGE);
+  return {
+    simulated: values.filter((v) => v === "simulated").length,
+    pending: values.filter((v) => v === "pending").length,
+    total: values.length,
+  };
+}
+
+export function bossCoverageSummary(): { simulated: number; pending: number; total: number } {
+  const values = Object.values(COMBAT_BOSS_COVERAGE);
   return {
     simulated: values.filter((v) => v === "simulated").length,
     pending: values.filter((v) => v === "pending").length,

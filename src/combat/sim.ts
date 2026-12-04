@@ -1,4 +1,5 @@
 import { baseGameConfig } from "../game/config";
+import { COMBAT_BOSS_COVERAGE } from "./coverage";
 
 // Deterministic reducer for the first server-side battle slice. It deliberately
 // supports only a closed set of simple effects; callers must treat every other
@@ -191,6 +192,12 @@ export function combatHeroSupport(id: string): { supported: boolean; reason?: st
   return { supported: true };
 }
 
+export function combatBossSupport(id: string): { supported: boolean; reason?: string } {
+  return COMBAT_BOSS_COVERAGE[String(id || "")] === "simulated"
+    ? { supported: true }
+    : { supported: false, reason: "boss_not_supported" };
+}
+
 function cardStats(id: string, level: number): Record<string, any> | null {
   const def = cardDef(id);
   if (!def) return null;
@@ -359,9 +366,7 @@ export function simulateBattle(setup: CombatSetup, actions: CombatActionRecord[]
 
   if (state.items.some((id) => !SUPPORTED_ITEMS.has(id))) return unsupported("items_not_supported");
   if (!HERO_CACHE.has(heroId)) return unsupported("hero_not_supported");
-  if (!["creep_vanya_1", "creep_vanya_2", "elite_vanya", "vanya"].includes(boss.id)) {
-    return unsupported("boss_not_supported");
-  }
+  if (!combatBossSupport(boss.id).supported) return unsupported("boss_not_supported");
 
   const triggerPhase2 = () => {
     if (!boss.phase2 || boss.phase2_done) return;
