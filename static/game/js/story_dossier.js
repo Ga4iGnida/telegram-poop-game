@@ -745,7 +745,8 @@ function getCaseProgress() {
   }
   const closed = rows.filter((row) => row.closed).length;
   const seenCount = rows.filter((row) => row.seen || row.closed).length;
-  return { rows, closed, seenCount };
+  const evidence = rows.reduce((sum, row) => sum + (row.closed ? 2 : row.seen ? 1 : 0), 0);
+  return { rows, closed, seenCount, evidence };
 }
 
 function getArchiveBonuses() {
@@ -761,7 +762,7 @@ function getArchiveBonuses() {
 function renderCaseArchiveCard() {
   const archive = getArchiveBonuses();
   const total = 12;
-  const evidence = archive.closed * 2;
+  const evidence = getCaseProgress().evidence;
   const bonus = archive.hp
     ? `+${archive.hp} HP${archive.block ? ` · +${archive.block} стартового щита` : ""}${archive.energy ? " · +1 ОД на старте" : ""}`
     : "Пока без бонусов — закрой первое дело.";
