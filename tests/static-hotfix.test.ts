@@ -31,6 +31,18 @@ describe("post-hotfix static regressions", () => {
     expect(read("src/db/meta.ts")).toContain("requires.every");
   });
 
+  it("marks legacy saves and provisional results in the existing UI", () => {
+    const deck = read("static/game/js/deck.js");
+    expect(deck).toContain("Number(saved.combatProtocol || 0) !== 3");
+    expect(deck).toContain("if (state.legacyRun)");
+    const battle = read("static/game/js/battle.js");
+    expect(battle).toContain("Legacy-забег: результат не попал в verified-рейтинг");
+    expect(battle).toContain("Provisional-результат");
+    const dossier = read("static/game/js/story_dossier.js");
+    expect(dossier).toContain("provisional_client_damage");
+    expect(dossier).toContain(">legacy</span>");
+  });
+
   it("keeps the compact battle hand from shrinking on short phones", () => {
     const css = read("static/game/style.css");
     expect(css).toContain("@media (max-height: 900px)");

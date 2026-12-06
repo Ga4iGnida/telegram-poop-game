@@ -8,8 +8,11 @@ import { getRaidEvent, getRaidLeaderboard, getRaidParticipant } from "../db/raid
 import { getDmBlockedUids } from "../db/targets";
 import { getOrCreateMetaProfile, getTalentsState, awardRunRewards, getPlayerAllies, getPlayerAchievements, getPublicPlayerProfile, enrichLeaderboardDifficulty, ensureDailyQuests } from "../db/meta";
 import { getPlayerCards, getDailyShop, getPityStates } from "../db/shop";
+import { getCampaignProgress } from "../db/campaign";
 import { beginRiskPurchase, claimRiskToken, completeRiskPurchase, getRiskResult, type RiskResult } from "../db/risk";
 import { baseGameConfig, buildGameConfig } from "../game/config";
+import { actForStage, finalCampaignStage, firstStageOfAct } from "../game/campaign";
+import { LEGACY_POLICY } from "../game/features";
 import { issueCombatTicket } from "../combat/protocol";
 import { getActiveBattle, getFinishedBattleOutcome, startBattle } from "../combat/battle";
 import { evaluateCombatShadow, type CombatShadowResult } from "../combat/shadow";
@@ -94,15 +97,16 @@ export async function getGameConfigJson(_env: Env, overrides: Record<string, any
 
 export async function buildMetaBundle(env: Env, uid: number): Promise<Record<string, unknown>> {
   const profile = await getOrCreateMetaProfile(env, uid);
-  const [talents, allies, cards, daily, pity, achievements] = await Promise.all([
+  const [talents, allies, cards, daily, pity, achievements, campaign] = await Promise.all([
     getTalentsState(env, uid),
     getPlayerAllies(env, uid),
     getPlayerCards(env, uid),
     getDailyShop(env, uid),
     getPityStates(env, uid),
     getPlayerAchievements(env, uid),
+    getCampaignProgress(env, uid, profile),
   ]);
-  return { profile, talents, allies, cards, daily_shop: daily, pity, achievements, daily_quests: ensureDailyQuests(profile.stats) };
+  return { profile, talents, allies, cards, daily_shop: daily, pity, achievements, daily_quests: ensureDailyQuests(profile.stats), campaign };
 }
 
 export async function handleGameConfig(req: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
@@ -397,7 +401,9 @@ export async function handleRunStart(req: Request, env: Env): Promise<Response> 
   const runId = String(body.run_id || "").trim().slice(0, 64);
   if (!runId) return apiError(400, "bad_run_id");
   const mode = String(body.mode || "story");
-  const maxStage = mode === "endless" ? 9999 : 12;
+  const finalStage = finalCampaignStage() || 12;
+  const act2Start = firstStageOfAct(2) || 9;
+  const maxStage = mode === "endless" ? 9999 : finalStage;
   const stage = safeInt(body.stage, 0, maxStage, 0);
   const difficulty = safeInt(body.difficulty, 0, 10, 0);
   const wave = safeInt(body.wave_index, 0, 3, 0);
@@ -432,7 +438,7 @@ export async function handleRunStart(req: Request, env: Env): Promise<Response> 
   if (mode === "story" && stage > 1) {
     const prior = await getPlayerGameStats(env, user.uid);
     const priorMaxStage = Math.max(0, Number(prior?.max_stage || 0));
-    const act2Entry = stage === 9 && Boolean(runProfile.story_cleared_tanya);
+    const act2Entry = stage === act2Start && Boolean(runProfile.story_cleared_tanya);
     if (!act2Entry && priorMaxStage < stage - 1) return apiError(403, "stage_locked");
   }
   const battleId = String(body.battle_id || crypto.randomUUID()).trim().slice(0, 64);
@@ -586,7 +592,9 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
 
   let mode = String(body.mode || "story") === "endless" ? "endless" : "story";
   let difficulty = safeInt(body.difficulty, 0, 10, 0);
-  let stage = safeInt(body.stage, 0, 12, 0);
+  const finalStage = finalCampaignStage() || 12;
+  const act2Start = firstStageOfAct(2) || 9;
+  let stage = safeInt(body.stage, 0, finalStage, 0);
   const runId = String(body.run_id || "").trim().slice(0, 64);
   if (!runId) return apiError(400, "bad_run_id");
   const postedBattleId = String(
@@ -612,7 +620,7 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
     const prevStats: Record<string, any> = prevProfile.stats;
     const priorScore = mode === "story" ? await getPlayerGameStats(env, user.uid) : null;
     const priorMaxStage = Math.max(0, Number(priorScore?.max_stage || 0));
-    const act2Entry = stage === 9 && Boolean(prevProfile.story_cleared_tanya);
+    const act2Entry = stage === act2Start && Boolean(prevProfile.story_cleared_tanya);
     const invalidStage = mode === "story" && stage > 1 && !act2Entry && priorMaxStage < stage - 1;
     if (mode === "story" && difficulty > 0 && difficulty > unlockedHardmodeTier(prevStats)) difficulty = 0;
 
@@ -660,12 +668,15 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
       }
     }
 
-    const unavailable = async (reason: string): Promise<Response> => {
+    const unavailable = async (reason: string, opts: { legacy?: boolean } = {}): Promise<Response> => {
+      const legacy = opts.legacy === true;
       const lbMeta = await getGameLeaderboardMeta(env, user.uid);
       return json({
         ok: true,
         accepted: false,
-        verification: "unverified",
+        verification: legacy ? (LEGACY_POLICY.verified_scores ? "verified" : "legacy") : "unverified",
+        legacy,
+        reward_blocked: legacy && !LEGACY_POLICY.rewards ? "legacy" : null,
         reason,
         stats: (await getPlayerGameStats(env, user.uid)) || emptyStats(user),
         meta_rewards: null,
@@ -680,21 +691,30 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
 
     if (finishedMismatch) return unavailable("battle_run_mismatch");
     if (invalidStage) return unavailable("stage_locked");
-    if (!postedBattleId) return unavailable("combat_unverified");
+    if (!postedBattleId) {
+      try {
+        await recordAnalyticsEvent(env, "legacy_score_blocked", user.uid, JSON.stringify({
+          mode,
+          stage,
+          reason: "combat_unverified",
+        }));
+      } catch {}
+      return unavailable("combat_unverified", { legacy: true });
+    }
     if (mode === "endless") {
       const route = await getEndlessRoute(env, user.uid, runId);
       if (!route) {
         // New Endless scores must come from a server-owned route. Legacy
         // local-generation battles stay readable in history but cannot write
         // verified score/rewards.
-        return unavailable("endless_route_required");
+        return unavailable("endless_route_required", { legacy: true });
       }
       if (finished && Number(finished.battle.endless_cycle) <= 0) {
         return unavailable("endless_route_required");
       }
     }
 
-    const finalAlreadyCleared = Number(prevStats?.story_stage_clears?.["12"] || 0) > 0;
+    const finalAlreadyCleared = Number(prevStats?.story_stage_clears?.[String(finalStage)] || 0) > 0;
     let ledger: Awaited<ReturnType<typeof recordVerifiedBattle>> | null = null;
     if (finished && combatShadow?.verdict === "verified" && combatShadow.battle_damage !== undefined
       && combatShadow.battle_score !== undefined && combatShadow.battle_id) {
@@ -702,10 +722,10 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
       if (!encounter) return unavailable("encounter_unverified");
       const battleWon = Boolean(combatShadow.battle_won);
       const enemyKind = encounter.kind === "endless" ? "endless" : encounter.kind;
-      const clearedStage = mode === "story" && battleWon && (encounter.kind === "boss" || stage >= 12)
+      const clearedStage = mode === "story" && battleWon && (encounter.kind === "boss" || stage >= finalStage)
         ? stage
         : 0;
-      const finalWon = mode === "story" && stage >= 12 && battleWon && !finalAlreadyCleared;
+      const finalWon = mode === "story" && stage >= finalStage && battleWon && !finalAlreadyCleared;
       ledger = await recordVerifiedBattle(env, {
         userId: user.uid,
         username: user.username,
@@ -722,7 +742,7 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
         won: battleWon,
         finalWon,
         clearedStage,
-        act: stage >= 9 ? 2 : 1,
+        act: actForStage(stage),
         endlessWave: mode === "endless"
           ? (Number(finished.battle.endless_cycle) > 0
             ? endlessWaveFor(Number(finished.battle.endless_cycle), Number(finished.battle.endless_node))
@@ -756,7 +776,7 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
         won: stored.battle_won,
         finalWon: Boolean(stored.final_won),
         clearedStage: Number(stored.ended_cleared_stage || 0),
-        act: stage >= 9 ? 2 : 1,
+        act: actForStage(stage),
         endlessWave: mode === "endless" ? stored.endless_wave : 0,
         endlessWaveTrusted: mode === "endless",
       });

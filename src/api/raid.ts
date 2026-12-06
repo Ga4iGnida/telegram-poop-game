@@ -2,6 +2,7 @@
 import { first, jparse, run } from "../db/client";
 import { getRaidEvent, getRaidLeaderboard, getRaidParticipant, syncRaidDamage, saveRaidProgressState, getRaidSoloRun, startRaidSoloRun, saveRaidSoloProgress, finishRaidSoloRun } from "../db/raid";
 import { getOrCreateMetaProfile } from "../db/meta";
+import { recordAnalyticsEvent } from "../db/analytics";
 import { baseGameConfig } from "../game/config";
 import { apiError, json, readJson, safeInt } from "../lib/http";
 import { allowRate } from "../lib/rate-limit";
@@ -340,6 +341,14 @@ export async function handleSoloFinish(req: Request, env: Env): Promise<Response
   // A finish is only credible if the run did the boss damage and cleared the required kents.
   const won = Boolean(r.data.won) && proven && bossDamage >= Number(solo.hp || 0) && killed >= kentCount;
   const res = await finishRaidSoloRun(env, r.uid, r.eventId, won, false);
+  try {
+    await recordAnalyticsEvent(env, "provisional_result", r.uid, JSON.stringify({
+      mode: "raid_solo",
+      event_id: r.eventId,
+      won,
+      reason: "client_checkpoint",
+    }));
+  } catch {}
   // Solo checkpoints are client-supplied. Completion can be recorded, but XP/Tugriki
   // stay blocked until the server can replay the run.
   return json({

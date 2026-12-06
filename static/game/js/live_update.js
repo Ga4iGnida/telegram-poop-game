@@ -9,6 +9,18 @@
   let loadedVersion = null;
   let applying = false;
 
+  // Read-only gate for future PHASE features. Missing/false flags stay off.
+  function gameFeatureEnabled(name) {
+    const features = (typeof CONFIG !== "undefined" && CONFIG && CONFIG.admin_settings && CONFIG.admin_settings.features) || {};
+    return features[name] === true;
+  }
+  window.gameFeatureEnabled = gameFeatureEnabled;
+
+  function gameLegacyPolicy() {
+    return (typeof CONFIG !== "undefined" && CONFIG && CONFIG.admin_settings && CONFIG.admin_settings.legacy_policy) || {};
+  }
+  window.gameLegacyPolicy = gameLegacyPolicy;
+
   function safeToApply() {
     return !(typeof state !== "undefined" && state && state.busy);
   }

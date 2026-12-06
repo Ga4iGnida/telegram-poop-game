@@ -45,6 +45,9 @@ describe("PHASE 5 score integrity", () => {
     });
     expect(res.status).toBe(200);
     expect(res.data.accepted).toBe(false);
+    expect(res.data.verification).toBe("legacy");
+    expect(res.data.legacy).toBe(true);
+    expect(res.data.reward_blocked).toBe("legacy");
     expect(res.data.stats.total_damage).toBe(0);
     expect(res.data.stats.best_score).toBe(0);
     expect(res.data.meta_rewards).toBeFalsy();
@@ -128,6 +131,9 @@ describe("PHASE 5 score integrity", () => {
       turns: 10, damage: 5000, score: 5000, run_id: "legacy-forge",
     });
     expect(res.data.accepted).toBe(false);
+    expect(res.data.verification).toBe("legacy");
+    expect(res.data.legacy).toBe(true);
+    expect(res.data.reward_blocked).toBe("legacy");
     expect(res.data.stats.best_score).toBe(700);
     expect(res.data.stats.total_damage).toBe(1234);
     expect(res.data.stats.verification_status).toBe("legacy");

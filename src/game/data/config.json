@@ -1,4 +1,629 @@
 {
+  "campaign": {
+    "acts": [
+      {
+        "id": 1,
+        "order": 1,
+        "name": "Акт I",
+        "stages": [1, 2, 3, 4, 5, 6, 7, 8]
+      },
+      {
+        "id": 2,
+        "order": 2,
+        "name": "Акт II",
+        "stages": [9, 10, 11, 12]
+      }
+    ]
+  },
+  "content_ids": {
+    "version": 1,
+    "namespaces": {
+      "act": "act:<legacy_act_id>",
+      "chapter": "chapter:<legacy_chapter_key>",
+      "scene": "scene:<legacy_path>",
+      "boss": "boss:<legacy_boss_id>",
+      "ex": "ex:<legacy_boss_id>"
+    },
+    "runtime_ids": {
+      "act": "act_<legacy_act_id>",
+      "chapter": "chapter_<legacy_chapter_key>"
+    },
+    "rules": [
+      "Legacy ids remain readable aliases: campaign.acts[].id, config.bosses[].id, story.chapters keys, story.creeps keys, story.boss_aftermath keys.",
+      "Canonical ids are additive: add new entities, never rename or delete a legacy id.",
+      "Scene ids mirror the stable story path as scene:<legacy_path>.",
+      "Runtime progress aliases are act_<legacy_act_id> and chapter_<legacy_chapter_key> for player_campaign_progress.act_id/chapter_id.",
+      "The final story boss has aftermath null by design; its closure scene is epilogue."
+    ],
+    "acts": {
+      "act:1": {
+        "legacy_id": 1,
+        "runtime_id": "act_1",
+        "order": 1,
+        "stages": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ]
+      },
+      "act:2": {
+        "legacy_id": 2,
+        "runtime_id": "act_2",
+        "order": 2,
+        "stages": [
+          9,
+          10,
+          11,
+          12
+        ]
+      }
+    },
+    "chapters": {
+      "chapter:vanya": {
+        "legacy_key": "vanya",
+        "runtime_id": "chapter_vanya",
+        "act": "act:1",
+        "boss": "boss:vanya"
+      },
+      "chapter:vova": {
+        "legacy_key": "vova",
+        "runtime_id": "chapter_vova",
+        "act": "act:1",
+        "boss": "boss:vova"
+      },
+      "chapter:egor": {
+        "legacy_key": "egor",
+        "runtime_id": "chapter_egor",
+        "act": "act:1",
+        "boss": "boss:egor"
+      },
+      "chapter:denis": {
+        "legacy_key": "denis",
+        "runtime_id": "chapter_denis",
+        "act": "act:1",
+        "boss": "boss:denis"
+      },
+      "chapter:vlad1": {
+        "legacy_key": "vlad1",
+        "runtime_id": "chapter_vlad1",
+        "act": "act:1",
+        "boss": "boss:vlad1"
+      },
+      "chapter:tolya": {
+        "legacy_key": "tolya",
+        "runtime_id": "chapter_tolya",
+        "act": "act:1",
+        "boss": "boss:tolya"
+      },
+      "chapter:vlad2": {
+        "legacy_key": "vlad2",
+        "runtime_id": "chapter_vlad2",
+        "act": "act:1",
+        "boss": "boss:vlad2"
+      },
+      "chapter:nikita": {
+        "legacy_key": "nikita",
+        "runtime_id": "chapter_nikita",
+        "act": "act:1",
+        "boss": "boss:nikita"
+      },
+      "chapter:kidala_bilety": {
+        "legacy_key": "kidala_bilety",
+        "runtime_id": "chapter_kidala_bilety",
+        "act": "act:2",
+        "boss": "boss:kidala_bilety"
+      },
+      "chapter:alena_ploskogubcy": {
+        "legacy_key": "alena_ploskogubcy",
+        "runtime_id": "chapter_alena_ploskogubcy",
+        "act": "act:2",
+        "boss": "boss:alena_ploskogubcy"
+      },
+      "chapter:arina_vozvrat": {
+        "legacy_key": "arina_vozvrat",
+        "runtime_id": "chapter_arina_vozvrat",
+        "act": "act:2",
+        "boss": "boss:arina_vozvrat"
+      },
+      "chapter:pyatiletnyaya": {
+        "legacy_key": "pyatiletnyaya",
+        "runtime_id": "chapter_pyatiletnyaya",
+        "act": "act:2",
+        "boss": "boss:pyatiletnyaya"
+      }
+    },
+    "scenes": {
+      "scene:prologue": {
+        "legacy_path": "prologue",
+        "act": "act:1"
+      },
+      "scene:interludes.act2": {
+        "legacy_path": "interludes.act2",
+        "act": "act:2"
+      },
+      "scene:chapters.vanya": {
+        "legacy_path": "chapters.vanya",
+        "act": "act:1",
+        "chapter": "chapter:vanya",
+        "boss": "boss:vanya"
+      },
+      "scene:chapters.vova": {
+        "legacy_path": "chapters.vova",
+        "act": "act:1",
+        "chapter": "chapter:vova",
+        "boss": "boss:vova"
+      },
+      "scene:chapters.egor": {
+        "legacy_path": "chapters.egor",
+        "act": "act:1",
+        "chapter": "chapter:egor",
+        "boss": "boss:egor"
+      },
+      "scene:chapters.denis": {
+        "legacy_path": "chapters.denis",
+        "act": "act:1",
+        "chapter": "chapter:denis",
+        "boss": "boss:denis"
+      },
+      "scene:chapters.vlad1": {
+        "legacy_path": "chapters.vlad1",
+        "act": "act:1",
+        "chapter": "chapter:vlad1",
+        "boss": "boss:vlad1"
+      },
+      "scene:chapters.tolya": {
+        "legacy_path": "chapters.tolya",
+        "act": "act:1",
+        "chapter": "chapter:tolya",
+        "boss": "boss:tolya"
+      },
+      "scene:chapters.vlad2": {
+        "legacy_path": "chapters.vlad2",
+        "act": "act:1",
+        "chapter": "chapter:vlad2",
+        "boss": "boss:vlad2"
+      },
+      "scene:chapters.nikita": {
+        "legacy_path": "chapters.nikita",
+        "act": "act:1",
+        "chapter": "chapter:nikita",
+        "boss": "boss:nikita"
+      },
+      "scene:chapters.kidala_bilety": {
+        "legacy_path": "chapters.kidala_bilety",
+        "act": "act:2",
+        "chapter": "chapter:kidala_bilety",
+        "boss": "boss:kidala_bilety"
+      },
+      "scene:chapters.alena_ploskogubcy": {
+        "legacy_path": "chapters.alena_ploskogubcy",
+        "act": "act:2",
+        "chapter": "chapter:alena_ploskogubcy",
+        "boss": "boss:alena_ploskogubcy"
+      },
+      "scene:chapters.arina_vozvrat": {
+        "legacy_path": "chapters.arina_vozvrat",
+        "act": "act:2",
+        "chapter": "chapter:arina_vozvrat",
+        "boss": "boss:arina_vozvrat"
+      },
+      "scene:chapters.pyatiletnyaya": {
+        "legacy_path": "chapters.pyatiletnyaya",
+        "act": "act:2",
+        "chapter": "chapter:pyatiletnyaya",
+        "boss": "boss:pyatiletnyaya"
+      },
+      "scene:creeps.creep_vanya_1": {
+        "legacy_path": "creeps.creep_vanya_1",
+        "act": "act:1",
+        "chapter": "chapter:vanya",
+        "boss": "boss:vanya"
+      },
+      "scene:creeps.creep_vanya_2": {
+        "legacy_path": "creeps.creep_vanya_2",
+        "act": "act:1",
+        "chapter": "chapter:vanya",
+        "boss": "boss:vanya"
+      },
+      "scene:creeps.creep_vova_1": {
+        "legacy_path": "creeps.creep_vova_1",
+        "act": "act:1",
+        "chapter": "chapter:vova",
+        "boss": "boss:vova"
+      },
+      "scene:creeps.creep_vova_2": {
+        "legacy_path": "creeps.creep_vova_2",
+        "act": "act:1",
+        "chapter": "chapter:vova",
+        "boss": "boss:vova"
+      },
+      "scene:creeps.creep_egor_1": {
+        "legacy_path": "creeps.creep_egor_1",
+        "act": "act:1",
+        "chapter": "chapter:egor",
+        "boss": "boss:egor"
+      },
+      "scene:creeps.creep_egor_2": {
+        "legacy_path": "creeps.creep_egor_2",
+        "act": "act:1",
+        "chapter": "chapter:egor",
+        "boss": "boss:egor"
+      },
+      "scene:creeps.creep_denis_1": {
+        "legacy_path": "creeps.creep_denis_1",
+        "act": "act:1",
+        "chapter": "chapter:denis",
+        "boss": "boss:denis"
+      },
+      "scene:creeps.creep_denis_2": {
+        "legacy_path": "creeps.creep_denis_2",
+        "act": "act:1",
+        "chapter": "chapter:denis",
+        "boss": "boss:denis"
+      },
+      "scene:creeps.creep_vlad1_1": {
+        "legacy_path": "creeps.creep_vlad1_1",
+        "act": "act:1",
+        "chapter": "chapter:vlad1",
+        "boss": "boss:vlad1"
+      },
+      "scene:creeps.creep_vlad1_2": {
+        "legacy_path": "creeps.creep_vlad1_2",
+        "act": "act:1",
+        "chapter": "chapter:vlad1",
+        "boss": "boss:vlad1"
+      },
+      "scene:creeps.creep_tolya_1": {
+        "legacy_path": "creeps.creep_tolya_1",
+        "act": "act:1",
+        "chapter": "chapter:tolya",
+        "boss": "boss:tolya"
+      },
+      "scene:creeps.creep_tolya_2": {
+        "legacy_path": "creeps.creep_tolya_2",
+        "act": "act:1",
+        "chapter": "chapter:tolya",
+        "boss": "boss:tolya"
+      },
+      "scene:creeps.creep_vlad2_1": {
+        "legacy_path": "creeps.creep_vlad2_1",
+        "act": "act:1",
+        "chapter": "chapter:vlad2",
+        "boss": "boss:vlad2"
+      },
+      "scene:creeps.creep_vlad2_2": {
+        "legacy_path": "creeps.creep_vlad2_2",
+        "act": "act:1",
+        "chapter": "chapter:vlad2",
+        "boss": "boss:vlad2"
+      },
+      "scene:creeps.creep_nikita_1": {
+        "legacy_path": "creeps.creep_nikita_1",
+        "act": "act:1",
+        "chapter": "chapter:nikita",
+        "boss": "boss:nikita"
+      },
+      "scene:creeps.creep_nikita_2": {
+        "legacy_path": "creeps.creep_nikita_2",
+        "act": "act:1",
+        "chapter": "chapter:nikita",
+        "boss": "boss:nikita"
+      },
+      "scene:creeps.creep_kidala_1": {
+        "legacy_path": "creeps.creep_kidala_1",
+        "act": "act:2",
+        "chapter": "chapter:kidala_bilety",
+        "boss": "boss:kidala_bilety"
+      },
+      "scene:creeps.creep_kidala_2": {
+        "legacy_path": "creeps.creep_kidala_2",
+        "act": "act:2",
+        "chapter": "chapter:kidala_bilety",
+        "boss": "boss:kidala_bilety"
+      },
+      "scene:creeps.creep_alena_1": {
+        "legacy_path": "creeps.creep_alena_1",
+        "act": "act:2",
+        "chapter": "chapter:alena_ploskogubcy",
+        "boss": "boss:alena_ploskogubcy"
+      },
+      "scene:creeps.creep_alena_2": {
+        "legacy_path": "creeps.creep_alena_2",
+        "act": "act:2",
+        "chapter": "chapter:alena_ploskogubcy",
+        "boss": "boss:alena_ploskogubcy"
+      },
+      "scene:creeps.creep_arina_1": {
+        "legacy_path": "creeps.creep_arina_1",
+        "act": "act:2",
+        "chapter": "chapter:arina_vozvrat",
+        "boss": "boss:arina_vozvrat"
+      },
+      "scene:creeps.creep_arina_2": {
+        "legacy_path": "creeps.creep_arina_2",
+        "act": "act:2",
+        "chapter": "chapter:arina_vozvrat",
+        "boss": "boss:arina_vozvrat"
+      },
+      "scene:creeps.creep_final_1": {
+        "legacy_path": "creeps.creep_final_1",
+        "act": "act:2",
+        "chapter": "chapter:pyatiletnyaya",
+        "boss": "boss:pyatiletnyaya"
+      },
+      "scene:creeps.creep_final_2": {
+        "legacy_path": "creeps.creep_final_2",
+        "act": "act:2",
+        "chapter": "chapter:pyatiletnyaya",
+        "boss": "boss:pyatiletnyaya"
+      },
+      "scene:boss_aftermath.vanya": {
+        "legacy_path": "boss_aftermath.vanya",
+        "act": "act:1",
+        "chapter": "chapter:vanya",
+        "boss": "boss:vanya"
+      },
+      "scene:boss_aftermath.vova": {
+        "legacy_path": "boss_aftermath.vova",
+        "act": "act:1",
+        "chapter": "chapter:vova",
+        "boss": "boss:vova"
+      },
+      "scene:boss_aftermath.egor": {
+        "legacy_path": "boss_aftermath.egor",
+        "act": "act:1",
+        "chapter": "chapter:egor",
+        "boss": "boss:egor"
+      },
+      "scene:boss_aftermath.denis": {
+        "legacy_path": "boss_aftermath.denis",
+        "act": "act:1",
+        "chapter": "chapter:denis",
+        "boss": "boss:denis"
+      },
+      "scene:boss_aftermath.vlad1": {
+        "legacy_path": "boss_aftermath.vlad1",
+        "act": "act:1",
+        "chapter": "chapter:vlad1",
+        "boss": "boss:vlad1"
+      },
+      "scene:boss_aftermath.tolya": {
+        "legacy_path": "boss_aftermath.tolya",
+        "act": "act:1",
+        "chapter": "chapter:tolya",
+        "boss": "boss:tolya"
+      },
+      "scene:boss_aftermath.vlad2": {
+        "legacy_path": "boss_aftermath.vlad2",
+        "act": "act:1",
+        "chapter": "chapter:vlad2",
+        "boss": "boss:vlad2"
+      },
+      "scene:boss_aftermath.nikita": {
+        "legacy_path": "boss_aftermath.nikita",
+        "act": "act:1",
+        "chapter": "chapter:nikita",
+        "boss": "boss:nikita"
+      },
+      "scene:boss_aftermath.kidala_bilety": {
+        "legacy_path": "boss_aftermath.kidala_bilety",
+        "act": "act:2",
+        "chapter": "chapter:kidala_bilety",
+        "boss": "boss:kidala_bilety"
+      },
+      "scene:boss_aftermath.alena_ploskogubcy": {
+        "legacy_path": "boss_aftermath.alena_ploskogubcy",
+        "act": "act:2",
+        "chapter": "chapter:alena_ploskogubcy",
+        "boss": "boss:alena_ploskogubcy"
+      },
+      "scene:boss_aftermath.arina_vozvrat": {
+        "legacy_path": "boss_aftermath.arina_vozvrat",
+        "act": "act:2",
+        "chapter": "chapter:arina_vozvrat",
+        "boss": "boss:arina_vozvrat"
+      },
+      "scene:epilogue": {
+        "legacy_path": "epilogue",
+        "act": "act:2"
+      },
+      "scene:epilogue_hard": {
+        "legacy_path": "epilogue_hard",
+        "act": "act:2"
+      },
+      "scene:epilogue_hardcore": {
+        "legacy_path": "epilogue_hardcore",
+        "act": "act:2"
+      },
+      "scene:epilogue_archive": {
+        "legacy_path": "epilogue_archive",
+        "act": "act:2"
+      }
+    },
+    "bosses": {
+      "boss:vanya": {
+        "legacy_id": "vanya",
+        "kind": "story",
+        "stage": 1,
+        "act": "act:1",
+        "chapter": "chapter:vanya",
+        "ex": "ex:vanya",
+        "aftermath": "scene:boss_aftermath.vanya"
+      },
+      "boss:vova": {
+        "legacy_id": "vova",
+        "kind": "story",
+        "stage": 2,
+        "act": "act:1",
+        "chapter": "chapter:vova",
+        "ex": "ex:vova",
+        "aftermath": "scene:boss_aftermath.vova"
+      },
+      "boss:egor": {
+        "legacy_id": "egor",
+        "kind": "story",
+        "stage": 3,
+        "act": "act:1",
+        "chapter": "chapter:egor",
+        "ex": "ex:egor",
+        "aftermath": "scene:boss_aftermath.egor"
+      },
+      "boss:denis": {
+        "legacy_id": "denis",
+        "kind": "story",
+        "stage": 4,
+        "act": "act:1",
+        "chapter": "chapter:denis",
+        "ex": "ex:denis",
+        "aftermath": "scene:boss_aftermath.denis"
+      },
+      "boss:vlad1": {
+        "legacy_id": "vlad1",
+        "kind": "story",
+        "stage": 5,
+        "act": "act:1",
+        "chapter": "chapter:vlad1",
+        "ex": "ex:vlad1",
+        "aftermath": "scene:boss_aftermath.vlad1"
+      },
+      "boss:tolya": {
+        "legacy_id": "tolya",
+        "kind": "story",
+        "stage": 6,
+        "act": "act:1",
+        "chapter": "chapter:tolya",
+        "ex": "ex:tolya",
+        "aftermath": "scene:boss_aftermath.tolya"
+      },
+      "boss:vlad2": {
+        "legacy_id": "vlad2",
+        "kind": "story",
+        "stage": 7,
+        "act": "act:1",
+        "chapter": "chapter:vlad2",
+        "ex": "ex:vlad2",
+        "aftermath": "scene:boss_aftermath.vlad2"
+      },
+      "boss:nikita": {
+        "legacy_id": "nikita",
+        "kind": "story",
+        "stage": 8,
+        "act": "act:1",
+        "chapter": "chapter:nikita",
+        "ex": "ex:nikita",
+        "aftermath": "scene:boss_aftermath.nikita"
+      },
+      "boss:kidala_bilety": {
+        "legacy_id": "kidala_bilety",
+        "kind": "story",
+        "stage": 9,
+        "act": "act:2",
+        "chapter": "chapter:kidala_bilety",
+        "ex": "ex:kidala_bilety",
+        "aftermath": "scene:boss_aftermath.kidala_bilety"
+      },
+      "boss:alena_ploskogubcy": {
+        "legacy_id": "alena_ploskogubcy",
+        "kind": "story",
+        "stage": 10,
+        "act": "act:2",
+        "chapter": "chapter:alena_ploskogubcy",
+        "ex": "ex:alena_ploskogubcy",
+        "aftermath": "scene:boss_aftermath.alena_ploskogubcy"
+      },
+      "boss:arina_vozvrat": {
+        "legacy_id": "arina_vozvrat",
+        "kind": "story",
+        "stage": 11,
+        "act": "act:2",
+        "chapter": "chapter:arina_vozvrat",
+        "ex": "ex:arina_vozvrat",
+        "aftermath": "scene:boss_aftermath.arina_vozvrat"
+      },
+      "boss:pyatiletnyaya": {
+        "legacy_id": "pyatiletnyaya",
+        "kind": "story",
+        "stage": 12,
+        "act": "act:2",
+        "chapter": "chapter:pyatiletnyaya",
+        "ex": "ex:pyatiletnyaya",
+        "aftermath": null
+      },
+      "boss:revisor_rynka": {
+        "legacy_id": "revisor_rynka",
+        "kind": "extra",
+        "stage": null,
+        "act": null,
+        "chapter": null,
+        "ex": null,
+        "aftermath": null
+      },
+      "boss:svekrov_klyuchi": {
+        "legacy_id": "svekrov_klyuchi",
+        "kind": "extra",
+        "stage": null,
+        "act": null,
+        "chapter": null,
+        "ex": null,
+        "aftermath": null
+      }
+    },
+    "exes": {
+      "ex:vanya": {
+        "legacy_id": "vanya",
+        "boss": "boss:vanya"
+      },
+      "ex:vova": {
+        "legacy_id": "vova",
+        "boss": "boss:vova"
+      },
+      "ex:egor": {
+        "legacy_id": "egor",
+        "boss": "boss:egor"
+      },
+      "ex:denis": {
+        "legacy_id": "denis",
+        "boss": "boss:denis"
+      },
+      "ex:vlad1": {
+        "legacy_id": "vlad1",
+        "boss": "boss:vlad1"
+      },
+      "ex:tolya": {
+        "legacy_id": "tolya",
+        "boss": "boss:tolya"
+      },
+      "ex:vlad2": {
+        "legacy_id": "vlad2",
+        "boss": "boss:vlad2"
+      },
+      "ex:nikita": {
+        "legacy_id": "nikita",
+        "boss": "boss:nikita"
+      },
+      "ex:kidala_bilety": {
+        "legacy_id": "kidala_bilety",
+        "boss": "boss:kidala_bilety"
+      },
+      "ex:alena_ploskogubcy": {
+        "legacy_id": "alena_ploskogubcy",
+        "boss": "boss:alena_ploskogubcy"
+      },
+      "ex:arina_vozvrat": {
+        "legacy_id": "arina_vozvrat",
+        "boss": "boss:arina_vozvrat"
+      },
+      "ex:pyatiletnyaya": {
+        "legacy_id": "pyatiletnyaya",
+        "boss": "boss:pyatiletnyaya"
+      }
+    }
+  },
   "hero": {
     "id": "tanya",
     "name": "Таня",

@@ -398,6 +398,9 @@ function applySavedRunState(saved) {
   // Saves created before PHASE 6 have no server battle session. They remain
   // playable as legacy, but the client never marks them as verified.
   state.legacyRun = Boolean(saved.legacyRun) || Number(saved.combatProtocol || 0) !== 3;
+  if (state.legacyRun && typeof trackEvent === "function") {
+    trackEvent("legacy_run_open", { mode: state.mode, stage: Math.max(1, Number(state.stageIndex) + 1) });
+  }
   state.battleLog = [];
   state.battleLogTotal = Math.max(0, Number(state.totalDamage) || 0);
   state.activeAllies = state.activeAllies || [];
@@ -529,7 +532,12 @@ async function resumeSavedRun() {
   // Ступень хардмода живёт только в window.HARDMODE_TIER и умирает при релоаде
   // страницы: без восстановления финал +1 уходит на сервер как «Обычный» и AP не платят.
   if (typeof applyHardmodeToConfig === "function") applyHardmodeToConfig(saved.hardmodeTier || 0);
-  if (saved.legacyRun) showToast("Старый забег восстановлен как legacy: рейтинг и серверные награды за него не начисляются.");
+  if (state.legacyRun) {
+    const policy = typeof gameLegacyPolicy === "function" ? gameLegacyPolicy() : {};
+    showToast(policy.rewards === true
+      ? "Старый забег восстановлен как legacy: результат не попадёт в verified-рейтинг."
+      : "Старый забег восстановлен как legacy: рейтинг и серверные награды за него не начисляются.");
+  }
   showResumedBattle();
 }
 

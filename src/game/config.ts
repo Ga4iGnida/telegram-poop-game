@@ -1,4 +1,5 @@
 import baseConfig from "./data/config.json";
+import { LEGACY_POLICY, normalizeFeatures } from "./features";
 
 export type AnyObj = Record<string, any>;
 export type GameConfig = AnyObj;
@@ -270,6 +271,8 @@ function settingsFromOverrides(ov: AnyObj, includeTesters = false): AnyObj {
     announcement: String(s.announcement || "").trim(),
     patch_note_id: String(s.patch_note_id || "").trim(),
     patch_note_text: String(s.patch_note_text || "").trim(),
+    features: normalizeFeatures(s.features),
+    legacy_policy: { ...LEGACY_POLICY },
   };
 }
 
@@ -284,7 +287,11 @@ export function buildGameConfig(overrides: AnyObj, activeEventId: string): GameC
   const raidEvents: AnyObj[] = (BASE.raid_events || []) as AnyObj[];
   const activeRaid = raidEvents.find((e) => e.id === activeEventId || e.event_id === activeEventId) || raidEvents[0] || null;
   if (!overrides || Object.keys(overrides).length === 0) {
-    return { ...BASE, raid_event: activeRaid ? structuredClone(activeRaid) : null };
+    return {
+      ...BASE,
+      admin_settings: settingsFromOverrides(overrides || {}),
+      raid_event: activeRaid ? structuredClone(activeRaid) : null,
+    };
   }
   const key = `${activeEventId}|${JSON.stringify(overrides)}`;
   const hit = cache.get(key);

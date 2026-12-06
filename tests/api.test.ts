@@ -909,6 +909,8 @@ describe("http api", () => {
       token: tok, event_id: "sonya_syphilis", won: true, damage: 999999,
     })).json() as any;
     expect(finish.rewards).toBeNull();
+    expect(finish.verification).toBe("provisional");
+    expect(finish.verified).toBe(false);
     expect(finish.reward_blocked).toBe("unverified");
   });
 });

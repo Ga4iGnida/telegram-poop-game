@@ -2,6 +2,13 @@
 // Этап «FINAL VISUAL POLISH» Фаза 2: множитель визуальных таймингов (×2).
 // Pure helpers extracted to static/game/js/combat/combat-core.js — loaded first in index.html.
 
+function campaignActForStage(stage) {
+  const n = Math.trunc(Number(stage));
+  const acts = (CONFIG && CONFIG.campaign && CONFIG.campaign.acts) || [];
+  const act = acts.find((candidate) => Array.isArray(candidate.stages) && candidate.stages.includes(n));
+  return act ? Number(act.id) : 1;
+}
+
 function cycleHandSort() {
   const order = ["none", "cost_desc", "cost_asc", "type"];
   const nextIdx = (order.indexOf(uiPrefs.handSort) + 1) % order.length;
@@ -4002,7 +4009,7 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
         token: TOKEN,
         score: state.score,
         act_score: Math.max(0, Number(state.actScore) || 0),
-        act: (Number(state.stageIndex) || 0) >= 8 ? 2 : 1,
+        act: campaignActForStage(Number(state.stageIndex) + 1),
         stage: stageReached,
         won,
         turns: Math.max(1, state.totalTurns),
@@ -4028,7 +4035,15 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
     if (!data || data.ok !== true) throw new Error(`score rejected: ${(data && data.error) || "unknown"}`);
     if (data.ok) {
       if (data.accepted === false) {
-        if (typeof showToast === "function") showToast("Результат не подтверждён сервером — проверь соединение.");
+        const legacy = data.legacy === true || data.verification === "legacy" || Boolean(state && state.legacyRun);
+        if (legacy && state) state.legacyRun = true;
+        if (legacy) {
+          if (typeof showToast === "function") showToast("Legacy-забег: результат не попал в verified-рейтинг, награды не начислены.");
+        } else if (data.verification === "provisional") {
+          if (typeof showToast === "function") showToast("Результат provisional: виден в статистике, но награды и verified-рейтинг заблокированы.");
+        } else if (typeof showToast === "function") {
+          showToast("Результат не подтверждён сервером — проверь соединение.");
+        }
       }
       if (data.meta_rewards && data.meta_rewards.allies && META) {
         META.allies = data.meta_rewards.allies;
@@ -4075,14 +4090,16 @@ async function finishSoloRaid(won) {
   }
   const rewards = (result && result.rewards) || null;
   const completions = (result && result.completions_count) || 0;
+  const provisional = Boolean(result && result.verification === "provisional");
   const bossName = (r.eventCfg && r.eventCfg.boss && r.eventCfg.boss.name) || (state.boss && state.boss.name) || "Босс";
   window.GameSFX[won ? "win" : "lose"]();
   state.runWon = !!won;
   $("end-badge").textContent = won ? "АРХИВ ПРОЙДЕН!" : "СОЛО-ЗАБЕГ ЗАВЕРШЁН";
   $("end-title").textContent = won ? `${bossName} повержен в соло!` : `${bossName} дожал Артёма`;
-  $("end-desc").textContent = won
+  $("end-desc").textContent = (won
     ? `Соло-архив закрыт за ${state.totalTurns} ходов. Награды: +${rewards ? rewards.xp : 0} XP, +${rewards ? rewards.tugriki : 0} Тугр.${rewards && rewards.clear_bonus ? ` (включая бонус за закрытие ${rewards.clear_bonus})` : ""}. Закрытий: ${completions}.`
-    : `Урон за заход: ${runDmg.toLocaleString("ru-RU")}. Забег не закрыт — прогресс сохранён.`;
+    : `Урон за заход: ${runDmg.toLocaleString("ru-RU")}. Забег не закрыт — прогресс сохранён.`)
+    + (provisional ? " Provisional-результат: награды и verified-рейтинг заблокированы." : "");
   $("end-stats-grid").innerHTML = `
     <div class="stat-cell"><strong>${runDmg.toLocaleString("ru-RU")}</strong><div class="muted">Урон за заход</div></div>
     <div class="stat-cell"><strong>${r.kentsKilled || 0}</strong><div class="muted">Кентов убито</div></div>
@@ -4150,8 +4167,10 @@ async function finishRun(won) {
       ? Math.max(1, state.endlessWave || 1)
       : state.stageIndex + 1);
   state.runWon = !!won;
-  const archiveClosed = (typeof getCaseProgress === "function" ? getCaseProgress().closed : 0) >= 12
-    || Number(state.caseClosedNow) === 12;
+  const archive = typeof getCaseProgress === "function" ? getCaseProgress() : null;
+  const archiveTotal = (archive && archive.total) || (CONFIG.bosses ? CONFIG.bosses.length : 12);
+  const archiveClosedCount = Math.max(archive ? archive.closed : 0, Number(state.caseClosedNow) || 0);
+  const archiveClosed = archiveTotal > 0 && archiveClosedCount >= archiveTotal;
   if (won) {
     const scoreMult = (CONFIG.multipliers && CONFIG.multipliers.score != null) ? CONFIG.multipliers.score : 1;
     state.score += Math.round(500 * scoreMult);
@@ -4159,10 +4178,10 @@ async function finishRun(won) {
     window.GameSFX.win();
     $("end-badge").innerHTML = `${ico("trophy", "px-ico-sm")} ПОЛНАЯ ПОБЕДА!`;
     $("end-title").innerHTML = `ВСЕ БЫВШИЕ ОПУЩЕНЫ В ${ico("poop", "px-ico-md")}!`;
-    $("end-desc").textContent = state.boss && state.boss.stage >= 9
+    $("end-desc").textContent = state.boss && campaignActForStage(state.boss.stage) === 2
       ? "Бывшая, с которой пять лет, разъехалась, Хор Бывших умолк, а Акт II закрыт. +2 Очка Восхождения!"
       : "Никита 10/10 повержен, Лиза и Рита празднуют у Немировича, 147, а в Бийске снова спокойно.";
-    if (archiveClosed) $("end-desc").textContent += " Архив: 12/12 дел закрыто.";
+    if (archiveClosed) $("end-desc").textContent += ` Архив: ${archiveClosedCount}/${archiveTotal} дел закрыто.`;
   } else {
     window.GameSFX.lose();
     $("end-badge").textContent = "ЗАБЕГ ОКОНЧЕН";
@@ -4185,6 +4204,9 @@ async function finishRun(won) {
   `;
 
   showScreen("end");
+  if (state.legacyRun || (scoreResult && scoreResult.verification === "legacy")) {
+    $("end-desc").textContent += " Legacy-забег: verified-рейтинг и награды недоступны.";
+  }
   markEndResult(won);
   if (won && CONFIG.story) {
     const tier = Number(window.HARDMODE_TIER) || 0;
@@ -4265,7 +4287,7 @@ function renderBattle() {
   if (typeof document !== "undefined" && document.body) {
     const biome = (state.mode === "raid" || state.mode === "archive")
       ? "raid"
-      : (state.mode === "endless" ? "endless" : ((state.stageIndex || 0) >= 8 ? "act2" : "act1"));
+      : (state.mode === "endless" ? "endless" : (campaignActForStage(Number(state.stageIndex) + 1) === 2 ? "act2" : "act1"));
     document.body.dataset.biome = biome;
   }
 

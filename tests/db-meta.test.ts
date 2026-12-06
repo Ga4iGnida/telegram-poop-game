@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createTestEnv, queryTestDb } from "./helpers/d1";
+import { baseGameConfig } from "../src/game/config";
 import {
   addTugriki,
   adminMetaAction,
@@ -480,9 +481,82 @@ describe("achievements", () => {
 
     const list = await getPlayerAchievements(env, 533);
     const archive = list.find((a) => a.id === "ach_archive_12")!;
+    expect(archive.target).toBe(12);
     expect(archive.progress).toBe(12);
     expect(archive.ready).toBe(true);
     expect((await claimAchievement(env, 533, "ach_archive_12")).ok).toBe(true);
+  });
+
+  it("counts closed cases by stable chapter ids and ignores aliases or unknown stages", async () => {
+    const env = createTestEnv();
+    const prof = await getOrCreateMetaProfile(env, 536);
+    const clears: Record<string, number> = { "1": 1, "01": 1, "1.0": 1, "13": 1 };
+    for (let stage = 2; stage <= 11; stage += 1) clears[String(stage)] = 1;
+    const writeStats = (stats: Record<string, unknown>) =>
+      env.__db
+        .prepare("UPDATE player_meta SET stats = ? WHERE user_id = ?")
+        .run(JSON.stringify({ ...prof.stats, story_stage_clears: stats }), 536);
+
+    writeStats(clears);
+    // Eleven real chapters: the "1" aliases collapse into chapter one, stage 13 has no content id.
+    let archive = (await getPlayerAchievements(env, 536)).find((a) => a.id === "ach_archive_12")!;
+    expect(archive.ready).toBe(false);
+
+    writeStats({ ...clears, "12": 1 });
+    archive = (await getPlayerAchievements(env, 536)).find((a) => a.id === "ach_archive_12")!;
+    expect(archive.progress).toBe(12);
+    expect(archive.ready).toBe(true);
+  });
+
+  it("falls back to legacy stage keys when content_ids is missing", async () => {
+    const env = createTestEnv();
+    const prof = await getOrCreateMetaProfile(env, 537);
+    const clears: Record<string, number> = {};
+    for (let stage = 1; stage <= 12; stage += 1) clears[String(stage)] = 1;
+    env.__db
+      .prepare("UPDATE player_meta SET stats = ? WHERE user_id = ?")
+      .run(JSON.stringify({ ...prof.stats, story_stage_clears: clears }), 537);
+
+    const cfg = baseGameConfig() as Record<string, any>;
+    const savedContentIds = cfg.content_ids;
+    delete cfg.content_ids;
+    try {
+      const archive = (await getPlayerAchievements(env, 537)).find((a) => a.id === "ach_archive_12")!;
+      expect(archive.progress).toBe(12);
+      expect(archive.ready).toBe(true);
+    } finally {
+      cfg.content_ids = savedContentIds;
+    }
+  });
+
+  it("preserves a claimed archive achievement through progress backfill", async () => {
+    const env = createTestEnv();
+    const prof = await getOrCreateMetaProfile(env, 538);
+    const clears: Record<string, number> = {};
+    for (let stage = 1; stage <= 12; stage += 1) clears[String(stage)] = 1;
+    env.__db
+      .prepare("UPDATE player_meta SET stats = ? WHERE user_id = ?")
+      .run(JSON.stringify({ ...prof.stats, story_stage_clears: clears }), 538);
+    // Old claimed row below the current target: backfill must raise progress, not re-award.
+    env.__db
+      .prepare("INSERT INTO player_achievements (user_id, achievement_id, progress, claimed) VALUES (?, ?, ?, ?)")
+      .run(538, "ach_archive_12", 11, 1);
+
+    const archive = (await getPlayerAchievements(env, 538)).find((a) => a.id === "ach_archive_12")!;
+    expect(archive.progress).toBe(12);
+    expect(archive.claimed).toBe(true);
+    expect(archive.ready).toBe(false);
+    expect(queryTestDb<{ progress: number; claimed: number }>(
+      env,
+      "SELECT progress, claimed FROM player_achievements WHERE user_id=? AND achievement_id=?",
+      538,
+      "ach_archive_12",
+    )[0]).toEqual({ progress: 12, claimed: 1 });
+
+    const claim = await claimAchievement(env, 538, "ach_archive_12");
+    expect(claim.ok).toBe(false);
+    expect(claim.error).toContain("уже забрана");
+    expect((await getOrCreateMetaProfile(env, 538)).tugriki).toBe(prof.tugriki);
   });
 });
 

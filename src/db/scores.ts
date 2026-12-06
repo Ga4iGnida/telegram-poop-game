@@ -2,6 +2,7 @@ import type { Env } from "../env";
 import type { AnyObj, GameStats } from "../types";
 import { all, batch, first, run, stmt } from "./client";
 import { getRaidTop3Ids } from "./raid";
+import { actForStage, finalCampaignStage } from "../game/campaign";
 
 const TURN_RECORD_NONE = 9999;
 
@@ -94,7 +95,7 @@ export interface SubmitGameRunArgs {
   endlessWave?: number;
   runId?: string;
   difficulty?: number;
-  /** Story act the run is currently in (1 or 2). Defaults to stage >= 9 ? 2 : 1. */
+  /** Story act the run is currently in (1 or 2). Defaults to the campaign stage mapping. */
   act?: number;
   /** Points earned within the current act; falls back to `score` for old clients. */
   actScore?: number;
@@ -125,7 +126,8 @@ export async function submitGameRun(env: Env, args: SubmitGameRunArgs): Promise<
   const cleanUser = String(args.username || "").trim().replace(/^@+/, "");
   const cleanName = (String(args.displayName || "") || cleanUser || `Игрок ${userId}`).slice(0, 120);
   const score = Math.max(0, toInt(args.score));
-  const stage = Math.max(0, Math.min(12, toInt(args.stage)));
+  const maxStage = finalCampaignStage() || 12;
+  const stage = Math.max(0, Math.min(maxStage, toInt(args.stage)));
   const turns = Math.max(1, toInt(args.turns));
   const damage = Math.max(0, toInt(args.damage));
   const isEndless = args.mode === "endless";
@@ -138,7 +140,7 @@ export async function submitGameRun(env: Env, args: SubmitGameRunArgs): Promise<
   // the hardmode multiplier there; store the values as given.
   const difficulty = Math.max(0, Math.min(10, toInt(args.difficulty)));
   const actRaw = toInt(args.act);
-  const act = actRaw === 1 || actRaw === 2 ? actRaw : stage >= 9 ? 2 : 1;
+  const act = actRaw === 1 || actRaw === 2 ? actRaw : actForStage(stage);
   const actScore = isEndless ? 0 : Math.max(0, Math.min(999999, toInt(args.actScore ?? args.score)));
   const actDifficulty = actScore > 0 ? difficulty : 0;
   const inAct1 = !isEndless && act === 1;

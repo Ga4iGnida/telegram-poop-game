@@ -5,6 +5,7 @@ import {
   getPlayerAchievements, claimAchievement, setActiveLoadout, ensureDailyQuests, claimDailyQuest,
 } from "../db/meta";
 import { getPlayerCards, getDailyShop, getPityStates, rerollDailyShop, buyDailyShopSlot, openCaseBanner } from "../db/shop";
+import { getCampaignProgress } from "../db/campaign";
 import { apiError, json, readJson } from "../lib/http";
 import { allowRate } from "../lib/rate-limit";
 import { extractToken, gameUser, hasMaintenanceAccess, maintenanceState } from "./common";
@@ -23,15 +24,16 @@ async function authBody(req: Request, env: Env): Promise<{ user: { uid: number; 
 
 async function metaBundle(env: Env, uid: number): Promise<Record<string, unknown>> {
   const profile = await getOrCreateMetaProfile(env, uid);
-  const [talents, allies, cards, daily, pity, achievements] = await Promise.all([
+  const [talents, allies, cards, daily, pity, achievements, campaign] = await Promise.all([
     getTalentsState(env, uid),
     getPlayerAllies(env, uid),
     getPlayerCards(env, uid),
     getDailyShop(env, uid),
     getPityStates(env, uid),
     getPlayerAchievements(env, uid),
+    getCampaignProgress(env, uid, profile),
   ]);
-  return { ok: true, profile, talents, allies, cards, daily_shop: daily, pity, achievements, daily_quests: ensureDailyQuests(profile.stats) };
+  return { ok: true, profile, talents, allies, cards, daily_shop: daily, pity, achievements, daily_quests: ensureDailyQuests(profile.stats), campaign };
 }
 
 export async function handleMetaState(req: Request, env: Env): Promise<Response> {

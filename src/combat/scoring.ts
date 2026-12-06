@@ -1,4 +1,5 @@
 import { baseGameConfig } from "../game/config";
+import { finalCampaignStage } from "../game/campaign";
 import type { CombatResult, CombatSetup } from "./sim";
 import type { TrustedEncounter } from "./trust";
 
@@ -50,7 +51,7 @@ function storyBattleScore(
   const speedBonus = Math.max(15, 160 - turns * 15);
   const heroHp = Math.max(0, Number(result.hero_hp) || 0);
   const hpBonus = encounter.kind === "creep" ? Math.floor(heroHp / 2) : heroHp;
-  const finalBonus = stage >= 12 && encounter.kind === "boss" && result.winner === "hero"
+  const finalBonus = stage >= (finalCampaignStage() || 12) && encounter.kind === "boss" && result.winner === "hero"
     ? Math.round(500 * Math.max(0, Number((baseGameConfig() as AnyObj).multipliers?.score ?? 1)))
     : 0;
   return Math.max(0, Math.round(reward + speedBonus + hpBonus + finalBonus));

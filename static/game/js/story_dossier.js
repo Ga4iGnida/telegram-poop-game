@@ -41,6 +41,79 @@ let storyTab = "main";
 let storyAct = 1;
 let storyRailButtons = [];
 
+function campaignProgressAct(act) {
+  const campaign = META && META.campaign;
+  if (!campaign || !Array.isArray(campaign.acts)) return null;
+  return campaign.acts.find((row) => Number(row.act) === Number(act)) || null;
+}
+
+function campaignProgressChapter(stage, chapterId = null) {
+  const campaign = META && META.campaign;
+  if (!campaign || !Array.isArray(campaign.acts)) return null;
+  if (chapterId) {
+    for (const act of campaign.acts) {
+      const row = (act.chapters || []).find((chapter) => String(chapter.chapter_id || "") === String(chapterId));
+      if (row) return row;
+    }
+  }
+  for (const act of campaign.acts) {
+    const row = (act.chapters || []).find((chapter) => Number(chapter.stage) === Number(stage));
+    if (row) return row;
+  }
+  return null;
+}
+
+// Acts come from CONFIG.campaign.acts; configs from before the campaign block
+// keep the original Act I (1–8) / Act II (9–12) split.
+function storyActs() {
+  const raw = (CONFIG && CONFIG.campaign && CONFIG.campaign.acts) || [];
+  const acts = (Array.isArray(raw) ? raw : [])
+    .filter((act) => act && Array.isArray(act.stages) && act.stages.length)
+    .map((act, index) => ({
+      id: Number(act.id),
+      order: Number(act.order) || index + 1,
+      name: String(act.name || `Акт ${act.id}`),
+      stages: act.stages.map(Number).filter((stage) => Number.isInteger(stage) && stage > 0),
+    }))
+    .filter((act) => act.stages.length)
+    .sort((a, b) => a.order - b.order);
+  if (acts.length) return acts;
+  const bosses = (CONFIG && CONFIG.bosses) || [];
+  const stages = bosses.map((b) => Number(b.stage)).filter((stage) => Number.isInteger(stage) && stage > 0);
+  const last = stages.length ? Math.max(...stages) : 12;
+  const split = Math.min(8, last);
+  const first = [];
+  const second = [];
+  for (let stage = 1; stage <= last; stage += 1) (stage <= split ? first : second).push(stage);
+  return [
+    { id: 1, order: 1, name: "Акт I", stages: first },
+    { id: 2, order: 2, name: "Акт II", stages: second },
+  ].filter((act) => act.stages.length);
+}
+
+function storyActById(act) {
+  return storyActs().find((row) => row.id === Number(act)) || null;
+}
+
+function storyActName(act) {
+  const row = storyActById(act);
+  return row ? row.name : `Акт ${act}`;
+}
+
+function stageSpan(stages) {
+  const list = [...new Set((stages || []).map(Number).filter((stage) => Number.isInteger(stage) && stage > 0))]
+    .sort((a, b) => a - b);
+  if (!list.length) return "—";
+  return list.length === 1 ? String(list[0]) : `${list[0]}–${list[list.length - 1]}`;
+}
+
+// Stable runtime chapter id from content_ids, with the legacy fallback for old configs.
+function chapterRuntimeId(boss) {
+  const chapters = (CONFIG && CONFIG.content_ids && CONFIG.content_ids.chapters) || {};
+  const entry = chapters[`chapter:${boss && boss.id}`];
+  return (entry && entry.runtime_id) || `chapter_${boss && boss.id}`;
+}
+
 // Главы = те же карточки хроники, что рендерит renderStoryChronicle: якорная перемотка + подсветка.
 function jumpToStoryCard(key, btn) {
   const list = $("story-chronicle-list");
@@ -75,15 +148,18 @@ function renderStoryChapterRail() {
   rail.classList.toggle("hidden", storyTab !== "main");
   if (storyTab !== "main" || !CONFIG || !CONFIG.story) return;
   const story = CONFIG.story;
+  const acts = storyActs();
+  const act = storyActById(storyAct) || acts[0];
+  if (!act) return;
+  const actStages = new Set(act.stages);
+  const firstAct = acts[0];
   const entries = [];
-  const actStart = storyAct === 2 ? 8 : 0;
-  const actEnd = storyAct === 2 ? 12 : 8;
-  if (storyAct === 1 && story.prologue && story.prologue.lines) {
+  if (act.id === firstAct.id && story.prologue && story.prologue.lines) {
     entries.push({ key: "prologue", label: "Пролог", title: story.prologue.title });
   }
   const newbie = isStoryNewbie();
   (CONFIG.bosses || []).forEach((b, i) => {
-    if (i < actStart || i >= actEnd) return;
+    if (!actStages.has(Number(b.stage))) return;
     if (newbie && i > 0) return;
     const ch = story.chapters && story.chapters[b.id];
     if (ch) entries.push({ key: `ch:${i}`, label: `Глава ${i + 1}`, title: ch.title });
@@ -103,15 +179,26 @@ function renderStoryChapterRail() {
 }
 
 function storyActUnlocked(act) {
-  if (act === 1) return true;
+  const acts = storyActs();
+  const current = acts.find((row) => row.id === Number(act)) || null;
+  const first = acts[0];
+  if (!current || !first) return false;
+  if (current.id === first.id) return true;
   const st = (META && META.profile && META.profile.stats) || {};
   const tier = Number(hardmodePick || 0);
-  if (tier > 0) {
+  const second = acts[1];
+  if (tier > 0 && second && current.id === second.id) {
     // Hard Act II requires a hard Act I clear. Existing players who already
     // cleared a hard tier keep access via the best-tier fallback.
     return Boolean(st.hardmode_act1_cleared) || hardmodeBestTier() >= 1;
   }
-  return Boolean(META && META.profile && META.profile.story_cleared_tanya) || Boolean(st.act2_cleared);
+  const campaign = campaignProgressAct(current.id);
+  if (campaign) return Boolean(campaign.unlocked) || Boolean(campaign.cleared);
+  // Legacy configs only knew Act I / Act II; keep the old clear flag as fallback.
+  if (second && current.id === second.id) {
+    return Boolean(META && META.profile && META.profile.story_cleared_tanya) || Boolean(st.act2_cleared);
+  }
+  return false;
 }
 
 function renderStoryActPicker() {
@@ -121,34 +208,40 @@ function renderStoryActPicker() {
     box.classList.add("hidden");
     return;
   }
+  const acts = storyActs();
+  if (!acts.length) {
+    box.classList.add("hidden");
+    return;
+  }
   const tier = Number(hardmodePick || 0);
   const hard = tier > 0;
-  const act1Open = true;
-  const act2Open = storyActUnlocked(2);
-  if (!act2Open && storyAct === 2) storyAct = 1;
   const tierLabel = hard ? hardmodeTierLabel(tier) : "Обычный";
-  const caseRows = getCaseProgress().rows;
-  const closedIn = (from, to) => caseRows.filter((row) => row.stage >= from && row.stage <= to && row.closed).length;
-  const act1Cases = closedIn(1, 8);
-  const act2Cases = closedIn(9, 12);
+  const caseRows = getCaseProgress().rows.filter((row) => row.hasCase);
+  if (!storyActById(storyAct) || !storyActUnlocked(storyAct)) storyAct = acts[0].id;
   box.classList.remove("hidden");
-  box.innerHTML = `
-    <button class="story-act-card ${storyAct === 1 ? "is-active" : ""}" data-story-act="1" type="button">
-      <strong>АКТ I</strong>
-      <small>Бывшие Тани · этапы 1–8</small>
-      <small>${hard ? `Сложность: ${escHtml(tierLabel)}` : "Обычный режим"} · Дела: ${act1Cases}/8</small>
-    </button>
-    <button class="story-act-card ${storyAct === 2 ? "is-active" : ""}" data-story-act="2" type="button" ${act2Open ? "" : "disabled aria-disabled=\"true\""}>
-      <strong>АКТ II</strong>
-      <small>Чужие бывшие и финал Тани · этапы 9–12</small>
-      <small>${act2Open ? (hard ? `Сложность: ${escHtml(tierLabel)}` : "Обычный режим") : "Сначала пройди Акт I"} · Дела: ${act2Cases}/4</small>
-      ${act2Open ? "" : `<span class="story-act-lock">ЗАКРЫТО</span>`}
-    </button>
-  `;
+  box.innerHTML = acts.map((act, index) => {
+    const open = storyActUnlocked(act.id);
+    const actCases = caseRows.filter((row) => act.stages.includes(row.stage));
+    const closedCases = actCases.filter((row) => row.closed).length;
+    const casesText = actCases.length
+      ? `Дела: ${closedCases}/${actCases.length}`
+      : "Дела: контент не добавлен";
+    const prev = acts[index - 1];
+    const modeText = open
+      ? (hard ? `Сложность: ${escHtml(tierLabel)}` : "Обычный режим")
+      : `Сначала пройди ${escHtml(prev ? prev.name : "предыдущий акт")}`;
+    return `
+    <button class="story-act-card ${storyAct === act.id ? "is-active" : ""}" data-story-act="${act.id}" type="button" ${open ? "" : "disabled aria-disabled=\"true\""}>
+      <strong>${escHtml(String(act.name).toUpperCase())}</strong>
+      <small>Этапы ${escHtml(stageSpan(act.stages))}</small>
+      <small>${modeText} · ${escHtml(casesText)}</small>
+      ${open ? "" : `<span class="story-act-lock">ЗАКРЫТО</span>`}
+    </button>`;
+  }).join("");
   box.querySelectorAll("[data-story-act]").forEach((btn) => {
     btn.onclick = () => {
       if (btn.disabled) return;
-      const next = Number(btn.dataset.storyAct) === 2 ? 2 : 1;
+      const next = Number(btn.dataset.storyAct);
       if (!storyActUnlocked(next)) return;
       if (typeof sfx === "function") sfx("click");
       storyAct = next;
@@ -177,8 +270,13 @@ function renderStoryChronicle() {
   list.innerHTML = "";
   const story = CONFIG.story;
   const newbie = isStoryNewbie();
-  const actStart = storyAct === 2 ? 8 : 0;
-  const actEnd = storyAct === 2 ? 12 : 8;
+  const acts = storyActs();
+  const act = storyActById(storyAct) || acts[0];
+  if (!act) return;
+  storyAct = act.id;
+  const actStages = new Set(act.stages);
+  const firstAct = acts[0];
+  const lastAct = acts[acts.length - 1];
 
   const addSimpleCard = (sec, jumpKey = null) => {
     if (!sec) return;
@@ -215,14 +313,14 @@ function renderStoryChronicle() {
     return;
   }
 
-  if (storyAct === 1) addSimpleCard(story.prologue, "prologue");
-  if (storyAct === 2 && story.interludes && story.interludes.act2) {
+  if (act.id === firstAct.id) addSimpleCard(story.prologue, "prologue");
+  if (act.order === 2 && story.interludes && story.interludes.act2) {
     addSimpleCard(story.interludes.act2);
   }
 
   const caseRows = getCaseProgress().rows;
   CONFIG.bosses.forEach((b, i) => {
-    if (i < actStart || i >= actEnd) return;
+    if (!actStages.has(Number(b.stage))) return;
     if (newbie && i > 0) return;
     const ch = story.chapters && story.chapters[b.id];
     const creepsHtml = (b.creeps || []).map((c, idx) => {
@@ -237,9 +335,23 @@ function renderStoryChronicle() {
       <div class="story-subhead boss-subhead">БОСС ЭТАПА · ${escHtml(b.name)} (${b.rating}/10)</div>
       ${renderStoryLinesHtml(ch.lines)}
     ` : "";
-    if (!creepsHtml && !bossHtml) return;
+    if (!creepsHtml && !bossHtml) {
+      // Chapter exists in the campaign but its scene/case is not authored yet.
+      const card = document.createElement("div");
+      card.className = "story-chapter-card";
+      card.dataset.storyJump = `ch:${i}`;
+      card.innerHTML = `
+        <div class="story-chapter-head">
+          <strong>${escHtml(b.name)}</strong>
+          <span class="rating-chip">${escHtml(`${b.rating}/10`)}</span>
+        </div>
+        <div class="story-case-row"><span class="case-status is-locked">КОНТЕНТ НЕ ДОБАВЛЕН</span><span class="story-case-sep">·</span><span>Глава есть в кампании, сценарий и дело ещё не написаны.</span></div>
+      `;
+      list.appendChild(card);
+      return;
+    }
 
-    const caseRow = caseRows.find((row) => row.stage === Number(b.stage));
+    const caseRow = caseRows.find((row) => row.stage === Number(b.stage) && row.hasCase);
     const caseMeta = caseStatus(caseRow);
     const caseTitle = caseFile(b.stage)?.title || `Дело №${b.stage}`;
     const aftermath = caseRow?.closed && story.boss_aftermath && story.boss_aftermath[b.id];
@@ -262,23 +374,24 @@ function renderStoryChronicle() {
     list.appendChild(card);
   });
 
-  if (storyAct === 2) {
+  if (act.id === lastAct.id) {
     const tier = Number(hardmodePick) || Number(window.HARDMODE_TIER) || 0;
     const ending = (tier >= 8 && story.epilogue_hardcore)
       || (tier >= 1 && story.epilogue_hard)
       || story.epilogue;
     addSimpleCard(ending, "epilogue");
-    if (caseRows.filter((row) => row.closed).length >= 12
+    const { closed, total } = getCaseProgress();
+    if (total > 0 && closed >= total
       && typeof shouldShowArchiveEpilogue === "function"
       && shouldShowArchiveEpilogue()) {
       addSimpleCard(story.epilogue_archive);
     }
   }
-  if (newbie && storyAct === 1) {
+  if (newbie && act.id === firstAct.id && acts[1]) {
     const hint = document.createElement("div");
     hint.className = "muted";
     hint.style.marginTop = "8px";
-    hint.textContent = "Акт II откроется после закрытия Акта I (этап 8).";
+    hint.textContent = `${acts[1].name} откроется после закрытия ${firstAct.name} (этап ${Math.max(...firstAct.stages)}).`;
     list.appendChild(hint);
   }
   renderStoryChapterRail();
@@ -325,7 +438,7 @@ function renderHardmodePicker() {
       <div class="hm-tier-row" style="display:flex;flex-wrap:wrap;">${visibleTiers.map((t) => chip(t.tier)).join("")}</div>
       ${newbie && (hm.tiers || []).length > 1 ? `<div class="muted" style="margin:6px 0;">Остальные ступени AP откроются после первой победы.</div>` : ""}
       <div class="muted" style="margin:6px 0;">Моды ступени: ${mods.length ? escHtml(mods.map((m) => m.label).join(" · ")) : "нет (базовая сложность)"}</div>
-      <button id="btn-hardmode-start" class="btn-primary" type="button">В БОЙ · ${escHtml(hardmodeTierLabel(pick))} · ${storyAct === 2 ? "АКТ II" : "АКТ I"}</button>
+      <button id="btn-hardmode-start" class="btn-primary" type="button">В БОЙ · ${escHtml(hardmodeTierLabel(pick))} · ${escHtml(storyActName(storyAct).toUpperCase())}</button>
     </div>
   `;
   visibleTiers.forEach((t) => {
@@ -787,22 +900,40 @@ function getCaseProgress() {
   const seen = { ...(metaStats.story_stage_seen || {}), ...(playerStats.story_stage_seen || {}) };
   const clears = { ...(metaStats.story_stage_clears || {}), ...(playerStats.story_stage_clears || {}) };
   const rows = [];
-  for (let stage = 1; stage <= 12; stage += 1) {
-    const clue = caseFile(stage);
-    if (!clue) continue;
-    rows.push({
-      stage,
-      title: clue.title,
-      clueSeen: clue.clue_seen,
-      clueClear: clue.clue_clear,
-      seen: Boolean(Number(seen[stage])),
-      closed: Boolean(Number(clears[stage])),
-    });
-  }
-  const closed = rows.filter((row) => row.closed).length;
-  const seenCount = rows.filter((row) => row.seen || row.closed).length;
-  const evidence = rows.reduce((sum, row) => sum + (row.closed ? 2 : row.seen ? 1 : 0), 0);
-  return { rows, closed, seenCount, evidence };
+  const byStage = new Map();
+  const addRow = (stage, boss) => {
+    const n = Number(stage);
+    if (!Number.isInteger(n) || n <= 0 || byStage.has(n)) return;
+    const clue = caseFile(n);
+    const chapterId = boss
+      ? chapterRuntimeId(boss)
+      : (campaignProgressChapter(n)?.chapter_id || `chapter_${n}`);
+    const campaignChapter = campaignProgressChapter(n, chapterId);
+    const row = {
+      stage: n,
+      chapterId,
+      title: clue ? clue.title : (boss && boss.name) || `Этап ${n}`,
+      clueSeen: clue ? clue.clue_seen : "",
+      clueClear: clue ? clue.clue_clear : "",
+      hasCase: Boolean(clue),
+      seen: Boolean(Number(seen[n])),
+      closed: Boolean(Number(clears[n])) || Boolean(campaignChapter && campaignChapter.cleared),
+    };
+    byStage.set(n, row);
+    rows.push(row);
+  };
+  (CONFIG && CONFIG.bosses ? CONFIG.bosses : []).forEach((boss) => addRow(boss && boss.stage, boss));
+  // Legacy saves may hold stages that are no longer in CONFIG.bosses; keep their case files.
+  Object.keys({ ...seen, ...clears }).forEach((stage) => addRow(stage, null));
+  const campaign = (META && META.campaign) || null;
+  (campaign && Array.isArray(campaign.acts) ? campaign.acts : []).forEach((act) => {
+    (act.chapters || []).forEach((chapter) => addRow(chapter.stage, null));
+  });
+  const cases = rows.filter((row) => row.hasCase);
+  const closed = cases.filter((row) => row.closed).length;
+  const seenCount = cases.filter((row) => row.seen || row.closed).length;
+  const evidence = cases.reduce((sum, row) => sum + (row.closed ? 2 : row.seen ? 1 : 0), 0);
+  return { rows, total: cases.length, closed, seenCount, evidence };
 }
 
 function announceCaseClosure(stage) {
@@ -850,7 +981,8 @@ function getArchiveBonuses() {
 function renderCaseArchiveCard() {
   const progress = getCaseProgress();
   const archive = getArchiveBonuses();
-  const total = 12;
+  const total = progress.total;
+  const evidenceMax = total * 2;
   const critPct = Math.round(archive.crit * 100);
   const bonus = [
     archive.hp ? `+${archive.hp} HP` : "",
@@ -862,7 +994,7 @@ function renderCaseArchiveCard() {
     <div class="dossier-item case-archive-card">
       <div class="dossier-meta">
         <div><strong>ДЕЛО ВСЕЙ ЖИЗНИ</strong><span class="rating-chip">${archive.closed}/${total}</span></div>
-        <div style="color:#d8b870;margin:2px 0;">Улик: ${progress.evidence}/24 · Закрыто: ${archive.closed}/${total}</div>
+        <div style="color:#d8b870;margin:2px 0;">Улик: ${progress.evidence}/${evidenceMax} · Закрыто: ${archive.closed}/${total}</div>
         <div class="muted">${bonus}. Каждые 4 улики дают +1% крита. Дело закрывается после победы над боссом этапа; улики видны ниже.</div>
       </div>
     </div>`;
@@ -871,6 +1003,13 @@ function renderCaseArchiveCard() {
 function renderCaseBlock(stage) {
   const progress = getCaseProgress().rows.find((row) => row.stage === Number(stage));
   if (!progress) return "";
+  if (!progress.hasCase) {
+    return `
+    <div class="case-file is-locked">
+      <div class="case-file-head"><strong>${escHtml(progress.title)}</strong><span class="case-status">КОНТЕНТ НЕ ДОБАВЛЕН</span></div>
+      <div class="case-clue muted">Глава есть в кампании, но текст дела и улики ещё не добавлены.</div>
+    </div>`;
+  }
   const status = caseStatus(progress);
   return `
     <div class="case-file ${status.cls}">
@@ -1219,11 +1358,13 @@ function lbRankBadge(rank) {
 
 function lbProofBadge(row) {
   const status = row && row.verification_status;
-  if (row && row.endless_verified === false) return ' <span class="muted" title="\u0421\u0442\u0430\u0440\u044b\u0439 \u0440\u0435\u043a\u043e\u0440\u0434 \u0431\u0435\u0437 \u0441\u0435\u0440\u0432\u0435\u0440\u043d\u043e\u0433\u043e \u0434\u043e\u043a\u0430\u0437\u0430\u0442\u0435\u043b\u044c\u0441\u0442\u0432\u0430">legacy</span>';
-  if (status === "verified") return ' <span class="muted" title="\u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043d\u043e \u0441\u0435\u0440\u0432\u0435\u0440\u043e\u043c">\u2705</span>';
-  if (status === "mixed") return ' <span class="muted" title="\u0415\u0441\u0442\u044c \u0441\u0442\u0430\u0440\u044b\u0435 \u043d\u0435\u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043d\u043d\u044b\u0435 \u0437\u0430\u043f\u0438\u0441\u0438">\u26a0\ufe0f</span>';
-  if (status === "unverified") return ' <span class="muted" title="\u041d\u0435\u0442 \u0441\u0435\u0440\u0432\u0435\u0440\u043d\u043e\u0433\u043e replay">\u26a0\ufe0f</span>';
-  return ' <span class="muted" title="\u0421\u0442\u0430\u0440\u044b\u0439 \u0440\u0435\u043a\u043e\u0440\u0434 \u0431\u0435\u0437 \u0441\u0435\u0440\u0432\u0435\u0440\u043d\u043e\u0433\u043e \u0434\u043e\u043a\u0430\u0437\u0430\u0442\u0435\u043b\u044c\u0441\u0442\u0432\u0430">legacy</span>';
+  if (row && row.ranking_status === "provisional_client_damage") return ' <span class="muted" title="Клиентский урон без серверного replay; награды заблокированы">provisional</span>';
+  if (row && row.endless_verified === false) return ' <span class="muted" title="Старый рекорд без серверного доказательства">legacy</span>';
+  if (status === "provisional") return ' <span class="muted" title="Клиентский результат без серверного replay; награды заблокированы">provisional</span>';
+  if (status === "verified") return ' <span class="muted" title="Подтверждено сервером">✅</span>';
+  if (status === "mixed") return ' <span class="muted" title="Есть старые неподтверждённые записи">⚠️</span>';
+  if (status === "unverified") return ' <span class="muted" title="Нет серверного replay">⚠️</span>';
+  return ' <span class="muted" title="Старый рекорд без серверного доказательства">legacy</span>';
 }
 
 function renderLeaderboard() {

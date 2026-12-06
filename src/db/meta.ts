@@ -1,8 +1,10 @@
 import type { Env } from "../env";
 import type { AnyObj, PlayerMeta } from "../types";
 import { baseGameConfig } from "../game/config";
+import { actForStage, finalCampaignStage, lastStageOfAct } from "../game/campaign";
 import { all, batch, first, jparse, run, stmt } from "./client";
 import { claimRunReward } from "./scores";
+import { recordCampaignProgress } from "./campaign";
 
 // Meta constants live in config.json (meta_config) except the few pure Python
 // constants (story reward table, ally XP curve, mode coefficients, hardmode AP rules).
@@ -51,11 +53,38 @@ function intMap(raw: unknown): Record<string, number> {
   return raw as Record<string, number>;
 }
 
+// Closed cases are chapters, not raw stage keys: resolve each story boss stage to its
+// stable chapter id so alias keys and stages without content ids cannot inflate the count.
+function chapterStages(): Array<[string, number]> | null {
+  const contentIds = (baseGameConfig() as AnyObj).content_ids as AnyObj | undefined;
+  const chapters = contentIds?.chapters as AnyObj | undefined;
+  const bosses = contentIds?.bosses as AnyObj | undefined;
+  if (!chapters || typeof chapters !== "object" || !bosses || typeof bosses !== "object") return null;
+  const out: Array<[string, number]> = [];
+  for (const [chapterId, chapter] of Object.entries(chapters)) {
+    const bossId = String((chapter as AnyObj)?.boss || "");
+    const stage = Number((bosses[bossId] as AnyObj | undefined)?.stage);
+    if (Number.isInteger(stage) && stage > 0) out.push([chapterId, stage]);
+  }
+  return out.length ? out : null;
+}
+
 function countClosedCases(stats: AnyObj): number {
-  return Object.keys(intMap(stats.story_stage_clears)).filter((key) => {
-    const stageNum = Number(key);
-    return stageNum >= 1 && stageNum <= 12;
-  }).length;
+  const clears = intMap(stats.story_stage_clears);
+  const chapters = chapterStages();
+  if (!chapters) {
+    // Legacy stats without content ids: count the original 12 stage keys.
+    return Object.keys(clears).filter((key) => {
+      const stageNum = Number(key);
+      return stageNum >= 1 && stageNum <= 12;
+    }).length;
+  }
+  const clearedStages = new Set(
+    Object.entries(clears)
+      .filter(([, value]) => Number(value))
+      .map(([key]) => Number(key)),
+  );
+  return chapters.filter(([, stage]) => clearedStages.has(stage)).length;
 }
 
 // game_data/heroes.py — not exported into config.json.
@@ -633,6 +662,8 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   if (int(args.turns) > 300) damage = 0; // anti-farm: turn cap zeroes damage-based rewards
   const won = Boolean(args.won);
   const stage = int(args.stage);
+  const finalStage = finalCampaignStage() || 12;
+  const act1LastStage = lastStageOfAct(1) || 8;
   const endlessWave = int(args.endless_wave);
   const battleWon = Boolean(args.battle_won);
   const enemyKind = String(args.enemy_kind || "");
@@ -669,7 +700,7 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   let caseFilesClosed = 0;
   if (mode === "story") {
     const battle = won || battleWon;
-    const fullWin = won && stage >= 12;
+    const fullWin = won && stage >= finalStage;
     const stageKey = String(Math.max(1, stage));
     const seen = intMap(stats.story_stage_seen);
     const clears = intMap(stats.story_stage_clears);
@@ -749,7 +780,7 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
     stats.score_run_damage = Math.max(sameRun ? Math.max(0, int(stats.score_run_damage)) : 0, Math.max(0, runTotal));
     if (won) stats.score_won_run_id = runId;
   }
-  if (mode === "story" && won && stage >= 12) stats.story_wins = int(stats.story_wins) + 1;
+  if (mode === "story" && won && stage >= finalStage) stats.story_wins = int(stats.story_wins) + 1;
   if (mode === "endless") {
     stats.max_endless_wave = Math.max(int(stats.max_endless_wave), endlessWave || stage);
   }
@@ -761,17 +792,17 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   }
   if (mode === "event_archive" && won && winMetric) stats[winMetric] = int(stats[winMetric]) + 1;
 
-  // Act I (stages 1-8) opens Act II; boss kill of stage 8 counts too.
-  const act1Clear = mode === "story" && stage >= 8 && (won || (battleWon && enemyKind === "boss"));
+  // Act I opens Act II; the boss kill of the act's final stage counts too.
+  const act1Clear = mode === "story" && stage >= act1LastStage && (won || (battleWon && enemyKind === "boss"));
   if (act1Clear && difficulty > 0) stats.hardmode_act1_cleared = 1;
-  if (mode === "story" && (battleWon || won) && stage >= 12 && difficulty > 0) stats.hardmode_act2_cleared = 1;
+  if (mode === "story" && (battleWon || won) && stage >= finalStage && difficulty > 0) stats.hardmode_act2_cleared = 1;
   const clearedTanya = prof.story_cleared_tanya || act1Clear;
   let apBonus = prof.ascendancy_points_bonus;
   if (clearedTanya && apBonus < 2) apBonus = 2;
 
-  // Act II (stage 12): +2 AP milestone, once per profile. The claim table serializes
-  // two concurrent stage-12 wins so only one of them can add the AP.
-  if (mode === "story" && (battleWon || won) && stage >= 12 && !stats.act2_cleared) {
+  // Act II (final stage): +2 AP milestone, once per profile. The claim table serializes
+  // two concurrent final-stage wins so only one of them can add the AP.
+  if (mode === "story" && (battleWon || won) && stage >= finalStage && !stats.act2_cleared) {
     stats.act2_cleared = 1;
     if (await claimRunReward(env, uid, "act2-clear", "act2-ap")) apBonus = Math.min(8, apBonus + 2);
   }
@@ -780,12 +811,12 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   if (mode === "endless" && endlessWave >= 20 && !stats.endless_wave20) stats.endless_wave20 = 1;
 
   // AP follows the final boss kill, not the once-per-profile full-win reward.
-  const hardmodeApGained = mode === "story" && (battleWon || won) && stage >= 12
+  const hardmodeApGained = mode === "story" && (battleWon || won) && stage >= finalStage
     ? hardmodeApGain(stats, difficulty)
     : 0;
 
   // First Act I clear pays 600 once per player. The reward claim row is the arbiter:
-  // two concurrent stage-8/12 wins can read the same stale profile but only one INSERT wins.
+  // two concurrent act-boundary wins can read the same stale profile but only one INSERT wins.
   const firstClearBonus =
     act1Clear && !prof.story_cleared_tanya && (await claimRunReward(env, uid, "story-clear", "act1")) ? 600 : 0;
   const tugrikiDelta = gainedTugriki + firstClearBonus + bonusTugriki;
@@ -813,6 +844,36 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
     apBonus,
   });
 
+  // Campaign progress is additive: never let it fail the already-saved run rewards.
+  if (mode === "story") {
+    try {
+      const actId = actForStage(stage);
+      const bosses = (baseGameConfig().bosses as AnyObj[]) || [];
+      const chapterBoss = bosses[Math.max(1, stage) - 1];
+      const chapterCleared = won || (battleWon && enemyKind === "boss");
+      if (chapterBoss?.id) {
+        await recordCampaignProgress(env, uid, {
+          actId: `act_${actId}`,
+          chapterId: `chapter_${chapterBoss.id}`,
+          heroId: prof.active_hero,
+          unlocked: true,
+          cleared: chapterCleared,
+        });
+      }
+      if (chapterCleared && stage === lastStageOfAct(actId)) {
+        await recordCampaignProgress(env, uid, {
+          actId: `act_${actId}`,
+          chapterId: "",
+          heroId: prof.active_hero,
+          unlocked: true,
+          cleared: true,
+        });
+      }
+    } catch {
+      // Progress is a secondary record; the primary reward write above stands.
+    }
+  }
+
   let allyXp = 0;
   if (battleWon && (mode === "event_active" || mode === "event_archive")) allyXp = 30;
   else if (battleWon && enemyKind === "boss") allyXp = 20;
@@ -832,7 +893,7 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   };
   if (synergiesTriggered && combatMetricsFromLog) inc.synergies_triggered = synergiesTriggered;
   if (summonsSpawned && combatMetricsFromLog) inc.summons_spawned = summonsSpawned;
-  if (mode === "story" && won && stage >= 12) {
+  if (mode === "story" && won && stage >= finalStage) {
     inc.story_wins = 1;
     if (starterLv1) inc.starter_lv1_story_win = 1;
   }
@@ -1247,10 +1308,17 @@ export async function getPlayerAchievements(env: Env, userId: number): Promise<A
   );
   const rowMap = new Map(rows.map((r) => [String(r.achievement_id), { progress: int(r.progress), claimed: Boolean(r.claimed) }]));
   const closedCases = metaRow ? countClosedCases(jval<AnyObj>(metaRow.stats, {})) : 0;
+  const archive = ACH_BY_ID.get("ach_archive_12");
+  const archiveTarget = Math.max(1, int(archive?.target));
   const archiveRow = rowMap.get("ach_archive_12");
-  if (closedCases >= 12 && (!archiveRow || archiveRow.progress < 12)) {
+  // Backfill progress up to the configured target. The write only touches progress
+  // (claimed and rewards are never re-granted), so an old claim survives target growth.
+  if (archive && closedCases >= archiveTarget && (!archiveRow || archiveRow.progress < archiveTarget)) {
     await syncAchievementMetrics(env, uid, {}, { story_cases_closed: closedCases });
-    rowMap.set("ach_archive_12", { progress: 12, claimed: Boolean(archiveRow?.claimed) });
+    rowMap.set("ach_archive_12", {
+      progress: Math.min(archiveTarget, closedCases),
+      claimed: Boolean(archiveRow?.claimed),
+    });
   }
   return ACHIEVEMENTS.map((ach) => {
     const row = rowMap.get(String(ach.id));

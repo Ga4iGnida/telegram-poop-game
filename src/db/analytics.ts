@@ -5,7 +5,8 @@ import { all, jparse, run } from "./client";
 export const ANALYTICS_EVENTS = new Set([
   "app_open", "run_start", "run_end", "battle_start", "battle_end",
   "tutorial_start", "tutorial_finish", "shop_open", "case_open",
-  "result_share", "daily_tape_open",
+  "result_share", "daily_tape_open", "legacy_run_open",
+  "legacy_score_blocked", "provisional_result",
 ]);
 
 const DAY_MS = 86_400_000;

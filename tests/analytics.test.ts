@@ -98,6 +98,19 @@ describe("analytics", () => {
     expect(rows[0].day).toBe(analyticsDay());
   });
 
+  it("accepts legacy and provisional telemetry slices", async () => {
+    const tok = await token(env, 42, "slice", "Slice");
+    for (const event of ["legacy_run_open", "legacy_score_blocked", "provisional_result"]) {
+      expect((await track(env, { event, props: { mode: "story", stage: 3 } }, tok)).status).toBe(204);
+    }
+    const rows = queryTestDb<any>(env, "SELECT event FROM game_analytics_events ORDER BY id");
+    expect(rows.map((row) => row.event)).toEqual([
+      "legacy_run_open",
+      "legacy_score_blocked",
+      "provisional_result",
+    ]);
+  });
+
   it("ignores events outside the allowlist and oversized props", async () => {
     const tok = await token(env, 42);
     expect((await track(env, { event: "sql_injection_attempt" }, tok)).status).toBe(204);
