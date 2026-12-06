@@ -6,7 +6,7 @@ import { COMBAT_BOSS_COVERAGE } from "./coverage";
 // card/boss as unsupported rather than guess at client behavior.
 
 export type CombatAction =
-  | { type: "play"; card: string }
+  | { type: "play"; card: string; target_summon_id?: string }
   | { type: "end" }
   | { type: "ult" }
   | { type: "ally"; ally: string; skill: string };
@@ -555,8 +555,16 @@ export function simulateBattle(
     ) as Record<string, number>,
     allies: Object.fromEntries(Object.keys(setup.ally_levels || {}).map((id) => [
       id,
-      { cd: Math.max(0, Math.min(20, int(setup.ally_cd?.[id]))), uses: 0, ultReady: false },
-    ])) as Record<string, { cd: number; uses: number; ultReady: boolean }>,
+      {
+        cd: Math.max(0, Math.min(20, int(setup.ally_cd?.[id]))),
+        uses: 0,
+        ultReady: false,
+        charge: Math.max(0, Math.min(3, int((setup as Record<string, any>).ally_charge?.[id]))),
+        unavailable_turns: Math.max(0, int((setup as Record<string, any>).ally_unavailable?.[id])),
+        incapacitated: Boolean((setup as Record<string, any>).ally_incapacitated?.[id]),
+      },
+    ])) as Record<string, { cd: number; uses: number; ultReady: boolean; charge: number; unavailable_turns: number; incapacitated: boolean }>,
+    target_summon_id: "",
     turns: 0,
     damage: 0,
     blocked: 0,
@@ -662,7 +670,6 @@ export function simulateBattle(
     let dmg = Math.max(0, int(raw) + (addBossAtk ? boss.atk_bonus + boss.temp_atk_bonus : 0));
     if (boss.weak_turns > 0) dmg = Math.round(dmg * 0.65);
     if (boss.frost_turns > 0) dmg = Math.round(dmg * 0.75);
-    if (hero.frost_turns > 0) dmg = Math.round(dmg * 0.75);
     if (hero.vuln_turns > 0) dmg = Math.round(dmg * 1.25);
     if (hero.team_damage_reduction_next > 0) {
       dmg = Math.round(dmg * (1 - Math.min(1, hero.team_damage_reduction_next)));
@@ -706,6 +713,16 @@ export function simulateBattle(
       hero.revive_charge = false;
       hero.hp = Math.max(1, Math.round(hero.max_hp * 0.5));
     }
+    if (hero.hp <= 0 && Array.isArray((setup as Record<string, any>).team_roster)) {
+      const roster = ((setup as Record<string, any>).team_roster as string[]).map(String);
+      const injured = (state as Record<string, any>).injured_heroes || ((state as Record<string, any>).injured_heroes = []);
+      if (!injured.includes(hero.id)) injured.push(hero.id);
+      const nextHero = roster.find((hid) => hid !== hero.id && !injured.includes(hid));
+      if (nextHero) {
+        hero.id = nextHero;
+        hero.hp = Math.max(1, Math.round(hero.max_hp * 0.75));
+      }
+    }
     if (dmg > 0) {
       hero.rage = Math.min(100, hero.rage + Math.round(Math.min(25, Math.ceil(dmg * 1.2)) * (1 + talent("rage_mult"))));
       if (boss.mechanic?.id === "rage_drain_hit") {
@@ -741,6 +758,18 @@ export function simulateBattle(
         state.enemy_summons.splice(state.enemy_summons.indexOf(taunt), 1);
       }
       return 0;
+    }
+    if (direct && state.target_summon_id) {
+      const targetIdx = state.enemy_summons.findIndex((s) => s.hp > 0 && s.id === state.target_summon_id);
+      if (targetIdx >= 0) {
+        const target = state.enemy_summons[targetIdx];
+        target.hp = Math.max(0, target.hp - Math.min(target.hp, dmg));
+        if (target.hp <= 0) {
+          state.enemy_summons.splice(targetIdx, 1);
+          state.target_summon_id = "";
+        }
+        return 0;
+      }
     }
     if (direct) {
       dmg += hero.atk_transfer;
@@ -811,7 +840,7 @@ export function simulateBattle(
       boss.hp = Math.max(0, boss.hp - dmg);
       state.damage += dmg;
       if (boss.mechanic?.id === "enrage_on_hit") boss.atk_bonus += Math.max(0, int(boss.mechanic.val, 1));
-      if (boss.reflect > 0) takeHeroDamage(boss.reflect, false);
+      if (direct && boss.reflect > 0) takeHeroDamage(boss.reflect, false);
       if (direct && talent("lifesteal") > 0) healHero(talent("lifesteal"));
       if (hero.id === "rita" && bossIsDebuffed()) healHero(2);
     }
@@ -1014,7 +1043,14 @@ export function simulateBattle(
 
   const lightningDamage = (raw: number): number => {
     const hit = Math.max(1, int(raw));
-    return dealBossDamage(hit + boss.block, true, false);
+    const dealt = dealBossDamage(hit + boss.block, true, false);
+    for (let i = state.enemy_summons.length - 1; i >= 0; i--) {
+      const summon = state.enemy_summons[i];
+      if (!summon || summon.hp <= 0) continue;
+      summon.hp = Math.max(0, summon.hp - hit);
+      if (summon.hp <= 0) state.enemy_summons.splice(i, 1);
+    }
+    return dealt;
   };
 
   const reduceCooldowns = (amount: number, all = false) => {
@@ -1226,6 +1262,7 @@ export function simulateBattle(
   };
 
   const resolveAllyAction = (allyId: string, skillId: string): string | null => {
+    if (Boolean((setup as Record<string, any>).solo_mode)) return "solo_no_allies";
     const ally = ALLY_CACHE.get(allyId);
     if (!ally) return "ally_not_supported";
     const skills = Array.isArray(ally.skills) ? ally.skills as Array<Record<string, any>> : [];
@@ -1245,9 +1282,12 @@ export function simulateBattle(
     if (isUlt && ultLevel <= 0) return "ally_ult_locked";
     const allyState = state.allies[allyId];
     if (!allyState) return "ally_not_active";
-    if (!isUlt && allyState.cd > 0) return "ally_on_cooldown";
+    if (allyState.incapacitated || allyState.unavailable_turns > 0) return "ally_unavailable";
+    if (!isUlt && allyState.cd > 0 && allyState.charge < 3) return "ally_on_cooldown";
     if (isUlt && !allyState.ultReady) return "ally_ult_not_ready";
-    const skillScale = 1 + (skillLevel(skillIndex) - 1) * 0.2;
+    const rawSympathy = Number((setup as Record<string, any>).ally_sympathy_mult?.[allyId]);
+    const sympathyMult = Number.isFinite(rawSympathy) && rawSympathy > 0 ? Math.max(0.75, Math.min(1.25, rawSympathy)) : 1;
+    const skillScale = (1 + (skillLevel(skillIndex) - 1) * 0.2) * sympathyMult;
     const ultScale = 1 + (ultLevel - 1) * 0.25;
     // The client resets ally uses each encounter and requires three normal
     // skills before an ult. Enforce the same rule in the authoritative sim.
@@ -1261,6 +1301,7 @@ export function simulateBattle(
         allyState.ultReady = true;
       }
     }
+    allyState.charge = 0;
     allyState.cd = Math.max(1, int(ally.cooldown, 6));
 
     if (skillId === "liza_ult") {
@@ -1609,9 +1650,13 @@ export function simulateBattle(
     }
     for (const ally of Object.values(state.allies)) {
       if (ally.cd > 0) ally.cd -= 1;
+      if (!ally.incapacitated && ally.unavailable_turns <= 0) {
+        ally.charge = Math.min(3, (ally.charge || 0) + 1);
+      } else if (ally.unavailable_turns > 0) {
+        ally.unavailable_turns -= 1;
+      }
     }
     if (hero.crit_buff_turns > 0) hero.crit_buff_turns -= 1;
-    if (hero.debuff_immune_turns > 0) hero.debuff_immune_turns -= 1;
     if (hero.hero_dmg_buff_turns > 0) hero.hero_dmg_buff_turns -= 1;
     if (hero.hero_dmg_buff_turns <= 0) hero.hero_dmg_buff_pct = 0;
     // Client order: hero burn/poison, then boss poison/burn. A lethal hero tick
@@ -1729,6 +1774,7 @@ export function simulateBattle(
     }
     if (action.type !== "play") return unsupported("action_not_supported");
     const card = String(action.card || "");
+    state.target_summon_id = typeof action.target_summon_id === "string" ? action.target_summon_id.slice(0, 64) : "";
     const at = state.hand.indexOf(card);
     if (at < 0) return unsupported("card_not_in_hand");
     const def = cardDef(card);
@@ -1743,7 +1789,7 @@ export function simulateBattle(
     if (discount) state.cost2_used = true;
     hero.card_tax = 0;
     state.hand.splice(at, 1);
-    state.discard_pile.push(card);
+    if (!def.exhaust) state.discard_pile.push(card);
     hero.combo += 1;
     hero.rage = Math.min(100, hero.rage + Math.round(3 * (1 + talent("rage_mult"))));
     const baseCd = Math.max(0, int(st.cooldown ?? def.cooldown));

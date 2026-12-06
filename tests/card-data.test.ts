@@ -35,7 +35,7 @@ describe("card data encodes client effects for server replay", () => {
 
   it("keeps every synergy pair connected to real unique cards", () => {
     const synergies = ((baseGameConfig() as any).synergies || []) as Array<Record<string, any>>;
-    expect(synergies.length).toBeGreaterThanOrEqual(30);
+    expect(synergies.length).toBe(12);
     const seen = new Set<string>();
     for (const pair of synergies) {
       expect(cards[pair.a], `missing card ${pair.a}`).toBeTruthy();

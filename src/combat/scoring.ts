@@ -59,7 +59,10 @@ function storyBattleScore(
 
 function endlessBaseReward(bossId: string): number {
   const config = baseGameConfig() as AnyObj;
-  const bosses = Array.isArray(config.bosses) ? config.bosses : [];
+  const bosses = [
+    ...(Array.isArray(config.bosses) ? config.bosses : []),
+    ...(Array.isArray(config.extra_bosses) ? config.extra_bosses : []),
+  ];
   for (const boss of bosses) {
     if (String(boss.id) === bossId) return Number(boss.score_reward) || 0;
     const creeps = Array.isArray(boss.creeps) ? boss.creeps : [];

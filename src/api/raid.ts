@@ -11,9 +11,10 @@ import { extractToken, gameUser, hasMaintenanceAccess, maintenanceState, resolve
 const HIT_FEED: Array<Record<string, any>> = [];
 let HIT_SEQ = 0;
 
-function raidFeedStub(env: Env): any {
+function raidFeedStub(env: Env, eventId?: string): any {
   try {
-    return env.RAID_FEED ? env.RAID_FEED.get(env.RAID_FEED.idFromName("global")) : null;
+    const key = eventId ? `raid:${String(eventId).slice(0, 64)}` : "global";
+    return env.RAID_FEED ? env.RAID_FEED.get(env.RAID_FEED.idFromName(key)) : null;
   } catch {
     return null;
   }

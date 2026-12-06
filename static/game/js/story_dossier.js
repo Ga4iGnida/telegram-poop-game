@@ -1358,13 +1358,13 @@ function lbRankBadge(rank) {
 
 function lbProofBadge(row) {
   const status = row && row.verification_status;
-  if (row && row.ranking_status === "provisional_client_damage") return ' <span class="muted" title="Клиентский урон без серверного replay; награды заблокированы">provisional</span>';
-  if (row && row.endless_verified === false) return ' <span class="muted" title="Старый рекорд без серверного доказательства">legacy</span>';
-  if (status === "provisional") return ' <span class="muted" title="Клиентский результат без серверного replay; награды заблокированы">provisional</span>';
+  if (row && row.ranking_status === "provisional_client_damage") return ' <span class="muted" title="Клиентский урон без серверного replay; награды заблокированы">вне рейтинга</span>';
+  if (row && row.endless_verified === false) return ' <span class="muted" title="Старый рекорд без серверного доказательства">архив</span>';
+  if (status === "provisional") return ' <span class="muted" title="Клиентский результат без серверного replay; награды заблокированы">вне рейтинга</span>';
   if (status === "verified") return ' <span class="muted" title="Подтверждено сервером">✅</span>';
   if (status === "mixed") return ' <span class="muted" title="Есть старые неподтверждённые записи">⚠️</span>';
   if (status === "unverified") return ' <span class="muted" title="Нет серверного replay">⚠️</span>';
-  return ' <span class="muted" title="Старый рекорд без серверного доказательства">legacy</span>';
+  return ' <span class="muted" title="Старый рекорд без серверного доказательства">архив</span>';
 }
 
 function renderLeaderboard() {
@@ -2265,3 +2265,34 @@ function applyEndlessMutatorToBattle(mutatorId) {
 
 
 
+
+function renderTelegramChatHtml(messages) {
+  if (!Array.isArray(messages) || !messages.length) return "";
+  return `<div class="tg-chat-feed">${messages.map((m) => {
+    const side = m.self ? " is-self" : "";
+    const sender = escHtml(m.sender || "Неизвестный");
+    const text = escHtml(m.text || "");
+    const time = m.time ? `<span class="tg-msg-time">${escHtml(m.time)}</span>` : "";
+    return `<div class="tg-msg${side}"><div class="tg-msg-sender">${sender}</div><div class="tg-msg-text">${text}</div>${time}</div>`;
+  }).join("")}</div>`;
+}
+
+function renderComicFramesHtml(frames) {
+  if (!Array.isArray(frames) || !frames.length) return "";
+  return `<div class="comic-strip">${frames.map((f, idx) => {
+    const cap = f.caption ? `<div class="comic-caption">${escHtml(f.caption)}</div>` : "";
+    const img = f.art ? `<img class="comic-art" src="${escHtml(f.art)}" alt="Кадр ${idx + 1}" />` : "";
+    return `<div class="comic-frame">${img}${cap}</div>`;
+  }).join("")}</div>`;
+}
+
+function renderRelationsMatrixHtml(relations) {
+  if (!Array.isArray(relations) || !relations.length) {
+    return '<div class="muted">Отношения в компании пока нейтральные (Норм).</div>';
+  }
+  return `<div class="relations-grid">${relations.map((r) => {
+    const label = escHtml(r.tier?.label || "Норм");
+    const tierId = escHtml(r.tier?.id || "norm");
+    return `<div class="rel-card tier-${tierId}"><span class="rel-pair">${escHtml(r.from_id)} → ${escHtml(r.to_id)}</span><span class="rel-tier">${label}</span></div>`;
+  }).join("")}</div>`;
+}

@@ -1,0 +1,113 @@
+import type { Env } from "../env";
+import { all, first, run } from "./client";
+
+export type RelationTierId = "hate" | "dislike" | "norm" | "friends" | "bratany";
+
+export interface RelationTier {
+  id: RelationTierId;
+  label: string;
+  mult: number;
+  bonus3: boolean;
+}
+
+export interface RelationRow {
+  from_id: string;
+  to_id: string;
+  value: number;
+  tier: RelationTier;
+  flags: Record<string, boolean>;
+}
+
+const MAX_REL = 100;
+const MIN_REL = -100;
+
+export function relationTier(value: number): RelationTier {
+  const v = Math.trunc(Number(value) || 0);
+  if (v <= -40) return { id: "hate", label: "Ненависть", mult: 0.75, bonus3: false };
+  if (v <= -10) return { id: "dislike", label: "Неприязнь", mult: 0.85, bonus3: false };
+  if (v < 20) return { id: "norm", label: "Норм", mult: 1.0, bonus3: false };
+  if (v < 60) return { id: "friends", label: "Друзья", mult: 1.15, bonus3: false };
+  return { id: "bratany", label: "Братаны", mult: 1.25, bonus3: true };
+}
+
+function parseFlags(raw: unknown): Record<string, boolean> {
+  if (typeof raw !== "string" || !raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function getPlayerRelations(env: Env, userId: number): Promise<RelationRow[]> {
+  const uid = Math.trunc(Number(userId));
+  const rows = await all<{ from_id: string; to_id: string; value: number; flags: string }>(
+    env,
+    "SELECT from_id, to_id, value, flags FROM player_relations WHERE user_id = ? ORDER BY from_id, to_id",
+    uid,
+  );
+  return rows.map((r) => {
+    const val = Math.max(MIN_REL, Math.min(MAX_REL, Math.trunc(Number(r.value) || 0)));
+    return {
+      from_id: String(r.from_id),
+      to_id: String(r.to_id),
+      value: val,
+      tier: relationTier(val),
+      flags: parseFlags(r.flags),
+    };
+  });
+}
+
+export async function adjustRelation(
+  env: Env,
+  userId: number,
+  fromId: string,
+  toId: string,
+  delta: number,
+  flagKey?: string,
+): Promise<{ ok: true; row: RelationRow; applied: boolean } | { ok: false; error: string }> {
+  const uid = Math.trunc(Number(userId));
+  const from = String(fromId || "").trim().slice(0, 32);
+  const to = String(toId || "").trim().slice(0, 32);
+  const d = Math.trunc(Number(delta) || 0);
+  if (!from || !to || from === to) return { ok: false, error: "invalid_pair" };
+
+  await run(
+    env,
+    `INSERT OR IGNORE INTO player_relations (user_id, from_id, to_id, value, flags)
+     VALUES (?, ?, ?, 0, '{}')`,
+    uid,
+    from,
+    to,
+  );
+
+  const cur = await first<{ value: number; flags: string }>(
+    env,
+    "SELECT value, flags FROM player_relations WHERE user_id = ? AND from_id = ? AND to_id = ?",
+    uid,
+    from,
+    to,
+  );
+  const flags = parseFlags(cur?.flags);
+  const cleanFlag = flagKey ? String(flagKey).trim().slice(0, 64) : "";
+  if (cleanFlag && flags[cleanFlag]) {
+    const val = Math.max(MIN_REL, Math.min(MAX_REL, Math.trunc(Number(cur?.value) || 0)));
+    return { ok: true, applied: false, row: { from_id: from, to_id: to, value: val, tier: relationTier(val), flags } };
+  }
+
+  const nextVal = Math.max(MIN_REL, Math.min(MAX_REL, Math.trunc(Number(cur?.value) || 0) + d));
+  if (cleanFlag) flags[cleanFlag] = true;
+  await run(
+    env,
+    `UPDATE player_relations
+        SET value = ?, flags = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE user_id = ? AND from_id = ? AND to_id = ?`,
+    nextVal,
+    JSON.stringify(flags),
+    uid,
+    from,
+    to,
+  );
+  return { ok: true, applied: true, row: { from_id: from, to_id: to, value: nextVal, tier: relationTier(nextVal), flags } };
+}

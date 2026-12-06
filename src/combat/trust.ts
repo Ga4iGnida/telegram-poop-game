@@ -1,6 +1,6 @@
 import type { Env } from "../env";
 import { baseGameConfig } from "../game/config";
-import { getOrCreateMetaProfile, getTalentsState } from "../db/meta";
+import { getOrCreateMetaProfile, getPlayerAllies, getTalentsState } from "../db/meta";
 import { getPlayerCards } from "../db/shop";
 import type { CombatSetup } from "./sim";
 
@@ -145,10 +145,11 @@ export async function validateCombatSetup(
   if (setup.hero.id !== ctx.hero) return { ok: false, reason: "hero_mismatch" };
 
   const config = baseGameConfig() as AnyObj;
-  const [profile, talents, owned] = await Promise.all([
+  const [profile, talents, owned, playerAllies] = await Promise.all([
     getOrCreateMetaProfile(env, ctx.userId),
     getTalentsState(env, ctx.userId),
     getPlayerCards(env, ctx.userId),
+    getPlayerAllies(env, ctx.userId),
   ]);
   const stats = talents?.computed_stats || {};
   const trustedTalents: Record<string, number> = {};
@@ -162,15 +163,19 @@ export async function validateCombatSetup(
   if (!unlocked.includes(ctx.hero)) return { ok: false, reason: "hero_not_unlocked" };
 
   const expectedMaxHp = heroMaxHp(config, ctx.hero, talents, closedCaseCount(profile));
-  // Forks and camp rewards can add a small, documented amount of max HP.
-  if (setup.hero.max_hp !== expectedMaxHp && setup.hero.max_hp !== expectedMaxHp + 12) {
+  // Forks and camp rewards can add +12 max HP; Endless trader max_hp_up can stack +12 per purchase.
+  const validEndlessMaxHp = ctx.mode === "endless"
+    && setup.hero.max_hp >= expectedMaxHp
+    && (setup.hero.max_hp - expectedMaxHp) % 12 === 0
+    && setup.hero.max_hp <= expectedMaxHp + 120;
+  if (!validEndlessMaxHp && setup.hero.max_hp !== expectedMaxHp && setup.hero.max_hp !== expectedMaxHp + 12) {
     return { ok: false, reason: "hero_max_hp_mismatch" };
   }
   if (setup.hero.hp <= 0 || setup.hero.hp > setup.hero.max_hp) return { ok: false, reason: "hero_hp_invalid" };
-  if (setup.hero.energy < 0 || setup.hero.energy > 100) return { ok: false, reason: "hero_energy_invalid" };
-  if (setup.hero.energy_per_turn < 1 || setup.hero.energy_per_turn > 10) return { ok: false, reason: "hero_energy_invalid" };
-
   const heroObj = (config.heroes && config.heroes[ctx.hero]) || {};
+  const maxEnergyPerTurn = Math.max(3, int(heroObj.energy) || 3) + 2;
+  if (setup.hero.energy < 0 || setup.hero.energy > 100) return { ok: false, reason: "hero_energy_invalid" };
+  if (setup.hero.energy_per_turn < 1 || setup.hero.energy_per_turn > maxEnergyPerTurn) return { ok: false, reason: "hero_energy_invalid" };
   const allowedCards = new Set<string>([
     ...Object.keys(config.cards || {}),
     ...(((heroObj.unique_cards as AnyObj[]) || []).map((c) => c.id)),
@@ -210,13 +215,15 @@ export async function validateCombatSetup(
   }
   const knownItems = new Set((Array.isArray(config.items) ? config.items : []).map((item: AnyObj) => String(item.id)));
   const seenItems = new Set<string>();
+  if ((setup.items || []).length > 14) return { ok: false, reason: "item_invalid" };
   for (const item of setup.items || []) {
     if (!knownItems.has(item) || seenItems.has(item)) return { ok: false, reason: "item_invalid" };
     seenItems.add(item);
   }
   const knownAllies = new Set(Object.keys(config.allies || {}));
   for (const [allyId, level] of Object.entries(setup.ally_levels || {})) {
-    if (!knownAllies.has(allyId) || int(level) < 1 || int(level) > 10) {
+    const ownedAllyLv = Math.max(1, int(playerAllies?.[allyId]?.level) || 1);
+    if (!knownAllies.has(allyId) || int(level) < 1 || int(level) > ownedAllyLv) {
       return { ok: false, reason: "ally_invalid" };
     }
   }

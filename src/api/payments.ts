@@ -202,6 +202,9 @@ export async function handlePaymentsApi(req: Request, env: Env): Promise<Respons
     if (!orderId || !chargeId || !Number.isFinite(amount) || amount <= 0) return apiError(400, "bad_payment");
     const order = await getPaymentOrder(env, orderId);
     if (!order) return apiError(404, "order_not_found");
+    if (body.user_id !== undefined && body.user_id !== null && Math.trunc(Number(body.user_id)) !== Number(order.user_id)) {
+      return apiError(409, "user_mismatch");
+    }
     const res = await deliverPaymentOrder(env, {
       orderId,
       userId: Number(order.user_id),

@@ -445,9 +445,14 @@ function showResumedBattle() {
     return;
   }
   if (state.mode === "endless" && state.endless) {
-    // resumeEndlessNode is async; a Promise is not a successful resume signal.
-    const resumed = resumeEndlessNode();
-    if (resumed === true) return;
+    resumeEndlessNode().then((ok) => {
+      if (!ok && state.boss) {
+        sortHandCards();
+        renderBattle();
+        showScreen("battle");
+      }
+    });
+    return;
   }
   // Незакрытая развилка этапа: возвращаем игрока к выбору пути/события/лагеря.
   const fk = state.fork;

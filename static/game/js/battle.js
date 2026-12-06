@@ -472,9 +472,17 @@ function renderSummons() {
     };
     const sumArt = resolveSummonArt(s);
     const portHtml = `<img class="summon-portrait-img" src="${escHtml(sumArt)}" onerror="this.outerHTML='<span class=\\'summon-portrait\\'>${escHtml(glyph)}</span>'" alt="" />`;
-    return `<div class="summon-chip${enemy ? " is-enemy" : ""}${taunt ? " is-taunt" : ""}">${portHtml}${taunt ? `<span class="summon-shield" title="Таунт">${ico("shield", "px-ico-sm")}</span>` : ""}<span class="summon-name">${escHtml(s.name)}</span><span class="summon-stats">${Math.round(Number(s.atk) || 0)}/${Math.max(0, Math.round(Number(s.hp) || 0))}</span><span class="summon-tags">${tags.join(" · ")}</span></div>`;
+    const isTargeted = enemy && state.targetSummonId === s.id && !taunt;
+    return `<div class="summon-chip${enemy ? " is-enemy" : ""}${taunt ? " is-taunt" : ""}${isTargeted ? " is-targeted" : ""}"${enemy ? ` data-target-summon="${escHtml(s.id)}"` : ""}>${portHtml}${taunt ? `<span class="summon-shield" title="Таунт">${ico("shield", "px-ico-sm")}</span>` : ""}<span class="summon-name">${escHtml(s.name)}</span><span class="summon-stats">${Math.round(Number(s.atk) || 0)}/${Math.max(0, Math.round(Number(s.hp) || 0))}</span><span class="summon-tags">${tags.join(" · ")}</span></div>`;
   };
   bar.innerHTML = player.map((s) => chip(s, false)).join("") + enemies.map((s) => chip(s, true)).join("");
+  bar.querySelectorAll("[data-target-summon]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const sid = el.getAttribute("data-target-summon") || "";
+      state.targetSummonId = state.targetSummonId === sid ? "" : sid;
+      renderSummons();
+    });
+  });
 }
 
 // Подпрыгивание суммонов в их слотах при ударе/лечении (~700 мс, только визуал).
@@ -707,6 +715,23 @@ function dealDamageToBoss(rawDmg, { pierce = false, direct = true, applyDepressi
         renderSummons();
       }
       return 0;
+    }
+    if (direct && state.targetSummonId) {
+      const targetIdx = ensureEnemySummons().findIndex((s) => s.hp > 0 && s.id === state.targetSummonId);
+      if (targetIdx >= 0) {
+        const t = ensureEnemySummons()[targetIdx];
+        const dealt = Math.min(t.hp, Math.max(1, Math.round(rawDmg)));
+        t.hp -= dealt;
+        spawnFloat("boss-float-layer", `-${dealt} → ${t.name}`, "dmg");
+        logMsg(`Удар в цель ${t.name}: -${dealt} HP${t.hp <= 0 ? " — повержен!" : "."}`);
+        if (t.hp <= 0) {
+          enemySummonDeath(t);
+          ensureEnemySummons().splice(targetIdx, 1);
+          state.targetSummonId = "";
+          renderSummons();
+        }
+        return 0;
+      }
     }
   }
   const critMult = (hid === "jenya" ? 1.75 : 1.55) + getItemEffect("crit_dmg_bonus") + T("crit_dmg");
@@ -1097,8 +1122,12 @@ async function playHandCard(idx) {
   }
 
   ensureCombatCapture();
-  if (!(await beginServerAction({ type: "play", card: cardId }))) return;
-  recordCombatAction({ type: "play", card: cardId });
+  const playAction = { type: "play", card: cardId, ...(state.targetSummonId ? { target_summon_id: state.targetSummonId } : {}) };
+  if (!(await beginServerAction(playAction))) return;
+  if (card && card.type === "attack" && typeof triggerSceneLunge === "function") {
+    triggerSceneLunge("#screen-battle .hero-zone .portrait-box", "vfx-melee-lunge");
+  }
+  recordCombatAction(playAction);
   state.hero.energy -= cost;
   const costBase = card.cost + (state.hero.cardTax || 0) - (((state.costMods || {})[card.id]) || 0);
   if (T("cost2_discount") && !state.cost2DiscountUsed && costBase >= 2) state.cost2DiscountUsed = true;
@@ -1624,12 +1653,12 @@ async function playHandCard(idx) {
   if (rageMult !== 0 && h.rage > prevRage) {
     h.rage = Math.max(0, Math.min(100, h.rage + Math.round((h.rage - prevRage) * rageMult)));
   }
+  finishCombatAction();
   if (!checkBattleOutcome()) {
     renderBattle();
     saveRunProgress();
     advanceTutorial("play_card");
   }
-  finishCombatAction();
 }
 
 function getUltInfo() {
@@ -3761,7 +3790,12 @@ function applyTrustedBattleSnapshot(battle) {
   state.boss.vulnTurns = Math.max(0, n(boss.vuln_turns));
   state.boss.evadeTurns = Math.max(0, n(boss.evade_turns));
   state.boss.stunTurns = Math.max(0, n(boss.stun_turns));
-  state.boss.reflectTurns = Math.max(0, n(boss.reflect));
+  state.boss.stunned = state.boss.stunTurns > 0;
+  if (n(boss.reflect) > 0 && state.boss.phase2) {
+    state.boss.reflectTurns = Math.max(n(state.boss.reflectTurns), 99);
+  } else {
+    state.boss.reflectTurns = Math.max(0, n(boss.reflect));
+  }
   state.boss.mechanic = boss.mechanic || state.boss.mechanic || null;
   if (Array.isArray(boss.moves) && boss.moves.length) state.boss.moves = boss.moves.slice();
   state.boss.moveIndex = Math.max(0, n(boss.move_index));
@@ -3780,6 +3814,9 @@ function applyTrustedBattleSnapshot(battle) {
       state.allies[id].cd = Math.max(0, n(ally && ally.cd));
       state.allies[id].uses = Math.max(0, n(ally && ally.uses));
       state.allies[id].ultReady = Boolean(ally && ally.ultReady);
+      state.allies[id].charge = Math.max(0, Math.min(3, n(ally && ally.charge)));
+      state.allies[id].unavailable_turns = Math.max(0, n(ally && ally.unavailable_turns));
+      state.allies[id].incapacitated = Boolean(ally && ally.incapacitated);
     });
   }
   state.summons = Array.isArray(snap.summons) ? snap.summons.slice() : [];
@@ -4406,8 +4443,9 @@ function renderBattle() {
     if ((b.penalty || 0) > 0 && T("fine_atk_reduce") > 0) calcDmg = Math.round(calcDmg * 0.85);
     if (b.weakTurns > 0) calcDmg = Math.round(calcDmg * 0.65);
     if (b.frostTurns > 0) calcDmg = Math.round(calcDmg * (1 - DOT_FROST_WEAK));
+    const bossMaxHp = b.max_hp || b.maxHp || 0;
     const hmEnrage = getBossMechVal(b, "hm_enrage");
-    if (hmEnrage && (b.maxHp || 0) > 0 && b.hp < (b.maxHp || 0) * 0.2) calcDmg = Math.round(calcDmg * (1 + Number(hmEnrage)));
+    if (hmEnrage && bossMaxHp > 0 && b.hp < bossMaxHp * 0.2) calcDmg = Math.round(calcDmg * (1 + Number(hmEnrage)));
     if (h.vulnerableTurns > 0) calcDmg = Math.round(calcDmg * 1.25);
     if ((state.teamDamageReductionNext || 0) > 0) calcDmg = Math.round(calcDmg * (1 - state.teamDamageReductionNext));
     calcDmg = Math.max(0, calcDmg);
@@ -4424,15 +4462,24 @@ function renderBattle() {
     if (isPierce) {
       extras.push("пробивает Щит");
     }
-    if (mKind === "attack_tax") extras.push(`налог +${m.tax || 1} ОД`);
+    if (mKind === "attack_tax" || m.tax > 0) extras.push(`налог +${m.tax || 1} ОД`);
     if (mKind === "steal_block_hit") extras.push("крадёт Щит");
-    if (mKind === "lock_ally_cd") extras.push("замок напарницы + КД");
+    if (mKind === "lock_ally_cd") extras.push("замок кента + КД");
     if (mKind === "debuff_depress") extras.push("депрессия");
+    if (mKind === "evade") extras.push("уклонение");
+    if (mKind === "lock") extras.push("блок карты");
+    if (mKind === "steal_card") extras.push("кража карты");
+    if (mKind === "choke") extras.push("удушье");
+    if (m.summon) extras.push("призыв");
+    if (m.atk_up > 0) extras.push(`+${m.atk_up} АТК`);
+    if (b.mechanic && b.mechanic.id === "pierce_25") extras.push("пробой 25%");
     const hasExtraHit = !!(b.phase2 && b.phase2Cfg && b.phase2Cfg.extra_hit && m.dmg > 0);
     if (hasExtraHit) extras.push("добивающий удар");
     const intentTaunt = ensureSummons().find((s) => s.hp > 0 && summonTagVal(s, "taunt"));
     if (intentTaunt) extras.push(`примет ${intentTaunt.name}`);
-    const totalIncoming = calcDmg * hits + (hasExtraHit ? Math.round(calcDmg * 0.5) : 0) + (mKind === "lightning" ? Math.round(h.block || 0) : 0);
+    const enemySummonsDmg = ensureEnemySummons().reduce((sum, s) => sum + (s.hp > 0 && !(s.stunTurns > 0) ? Math.max(0, Number(s.atk) || 0) : 0), 0);
+    const pendingDots = (h.burn > 0 && h.burnTurns > 0 ? Math.max(0, Number(h.burn) || 0) : 0) + (h.poison > 0 ? Math.max(0, Number(h.poison) || 0) : 0);
+    const totalIncoming = calcDmg * hits + (hasExtraHit ? Math.max(4, Math.round(calcDmg * 0.6)) : 0) + (mKind === "lightning" ? Math.round(h.block || 0) : 0) + enemySummonsDmg + pendingDots;
     const effHp = (h.hp || 0) + ((isPierce || mKind === "lightning") ? 0 : (h.block || 0));
     const isLethal = !intentTaunt && totalIncoming > 0 && totalIncoming >= effHp;
     const isDanger = !isLethal && !intentTaunt && totalIncoming > 0 && totalIncoming >= Math.max(20, effHp * 0.4);
@@ -4858,13 +4905,15 @@ if ($("btn-export-data")) {
 if ($("btn-delete-data")) {
   $("btn-delete-data").onclick = async () => {
     const status = $("privacy-action-status");
-    const first = window.confirm("Удалить игровой профиль? Карты, прогресс, рейтинги и покупки будут удалены без восстановления.");
-    if (!first) return;
-    const phrase = window.prompt("Для подтверждения введи DELETE заглавными буквами:");
-    if (phrase !== "DELETE") {
-      if (status) status.textContent = "Удаление отменено.";
-      return;
-    }
+    const msg = "Удалить игровой профиль? Карты, прогресс, рейтинги и покупки будут удалены без восстановления.";
+    const tg = window.Telegram && window.Telegram.WebApp;
+    const confirmed = await new Promise((resolve) => {
+      if (tg && typeof tg.showConfirm === "function") {
+        try { tg.showConfirm(msg, (ok) => resolve(Boolean(ok))); return; } catch (_) {}
+      }
+      resolve(window.confirm(msg));
+    });
+    if (!confirmed) return;
     if (status) status.textContent = "Удаляю профиль...";
     const res = await metaApiPost("/api/game/privacy/delete", { confirm: "DELETE" });
     if (!res.ok) {
@@ -4978,4 +5027,17 @@ if (typeof document !== "undefined") {
       if (ultBtn && !ultBtn.disabled) { e.preventDefault(); ultBtn.click(); }
     }
   });
+}
+
+function triggerSceneLunge(selector, cls = "vfx-melee-lunge") {
+  try {
+    const el = document.querySelector(selector);
+    if (!el) return;
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+    const cleanup = () => el.classList.remove(cls);
+    el.addEventListener("animationend", cleanup, { once: true });
+    setTimeout(cleanup, 320);
+  } catch (_) {}
 }

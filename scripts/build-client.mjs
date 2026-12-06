@@ -5,26 +5,27 @@ import { transform } from "esbuild";
 
 const root = process.cwd();
 
-function collectJsFiles(dir, base) {
+function collectJsFiles(dir) {
   const results = [];
   for (const entry of fs.readdirSync(path.join(root, dir), { recursive: true })) {
     if (typeof entry === "string" && entry.endsWith(".js") && !entry.endsWith(".min.js")) {
-      results.push(`${dir}/${entry}`);
+      results.push(`${dir}/${entry.replace(/\\/g, "/")}`);
     }
   }
+  results.sort();
   return results;
 }
 
 const jsFiles = [
   "static/game/sfx.js",
-  ...collectJsFiles("static/game/js", root),
+  ...collectJsFiles("static/game/js"),
 ];
 
 let totalJs = 0;
 const jsOutputs = [];
 for (const rel of jsFiles) {
   const src = fs.readFileSync(path.join(root, rel), "utf8");
-  const out = await transform(src, { loader: "js", minify: true, target: "es2020" });
+  const out = await transform(src, { loader: "js", minify: true, target: "es2020", charset: "utf8" });
   fs.writeFileSync(path.join(root, rel.replace(/\.js$/, ".min.js")), out.code);
   jsOutputs.push(out.code);
   totalJs += out.code.length;

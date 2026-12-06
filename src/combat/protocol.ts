@@ -365,7 +365,11 @@ export function parseCombatPayload(raw: unknown): { ok: true; payload: CombatPay
       hasRolls = true;
     }
     const action: CombatAction = type === "play"
-      ? { type: "play", card: cleanId(row.card) }
+      ? {
+          type: "play",
+          card: cleanId(row.card),
+          ...(row.target_summon_id ? { target_summon_id: cleanId(row.target_summon_id, 64) } : {}),
+        }
       : type === "ult"
         ? { type: "ult" }
         : type === "ally"

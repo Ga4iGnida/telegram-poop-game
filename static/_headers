@@ -13,3 +13,18 @@
 
 /game/style.min.css
   Cache-Control: public, max-age=604800
+
+/game/sfx.min.js
+  Cache-Control: public, max-age=604800
+
+/game/fonts/*
+  Cache-Control: public, max-age=604800
+
+/game/data/*
+  Cache-Control: public, max-age=3600
+
+/game/
+  Cache-Control: no-cache
+
+/game/index.html
+  Cache-Control: no-cache

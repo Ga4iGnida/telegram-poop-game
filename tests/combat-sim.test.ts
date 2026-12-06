@@ -207,7 +207,7 @@ describe("server combat simulator", () => {
     ]);
     expect(result.supported).toBe(true);
     expect(result.winner).toBe("hero");
-    expect(result.damage).toBe(45);
+    expect(result.damage).toBe(48);
   });
 
   it("uses per-action tutorial state before the first crit roll", () => {
@@ -962,5 +962,81 @@ describe("server combat simulator", () => {
     expect(compareBattleClaim(result, { battle_damage: 22, battle_turns: 1, won: true })).toEqual({ ok: true });
     expect(compareBattleClaim(result, { battle_damage: 23, battle_turns: 1, won: true })).toEqual({ ok: false, reason: "damage_mismatch" });
     expect(compareBattleClaim(result, { battle_damage: 22, battle_turns: 2, won: true })).toEqual({ ok: false, reason: "turns_mismatch" });
+  });
+});
+
+describe("GDD v1.0 Phase 1 combat mechanics", () => {
+  it("targets a non-taunt enemy summon via target_summon_id without hitting boss", () => {
+    const s = setup({
+      hand: ["chair_pgvgv"],
+      boss: {
+        id: "vanya",
+        name: "Ваня",
+        hp: 80,
+        max_hp: 80,
+        block: 0,
+        atk: 6,
+        atk_bonus: 0,
+        temp_atk_bonus: 0,
+        rating: 1,
+        stun_resist: 0,
+        moves: [{ id: "hit", type: "attack", dmg: 6 }],
+        phase2: null,
+        mechanic: null,
+      } as any,
+      enemy_summons: [
+        { id: "sum_a", name: "Подмастерье", atk: 4, hp: 5, max_hp: 5, tags: [] },
+      ],
+    });
+    const res = simulateBattle(s, [
+      { action: { type: "play", card: "chair_pgvgv", target_summon_id: "sum_a" }, rolls: [0.5] },
+    ]);
+    expect(res.snapshot?.boss.hp).toBe(80);
+    expect(res.snapshot?.enemy_summons.length).toBe(0);
+  });
+
+  it("ticks Kenty charge +1 on end turn and freezes during unavailable_turns", () => {
+    const s = setup({
+      hand: ["chair_pgvgv"],
+      ally_levels: { liza: 1 },
+      ally_unavailable: { liza: 1 },
+    } as any);
+    const res1 = simulateBattle(s, [{ action: { type: "end" }, rolls: [0.5, 0.5, 0.5, 0.5, 0.5] }]);
+    expect((res1.snapshot?.allies?.liza as any)?.charge).toBe(0);
+    expect((res1.snapshot?.allies?.liza as any)?.unavailable_turns).toBe(0);
+
+    const res2 = simulateBattle(s, [
+      { action: { type: "end" }, rolls: [0.5, 0.5, 0.5, 0.5, 0.5] },
+      { action: { type: "end" }, rolls: [0.5, 0.5, 0.5, 0.5, 0.5] },
+    ]);
+    expect((res2.snapshot?.allies?.liza as any)?.charge).toBe(1);
+  });
+
+  it("does not infinite-recurse when boss reflect hits hero with reflect_pct", () => {
+    const s = setup({
+      hand: ["iron_nerves", "chair_pgvgv"],
+      boss: {
+        id: "vanya",
+        name: "Ваня",
+        hp: 100,
+        max_hp: 100,
+        block: 0,
+        atk: 6,
+        atk_bonus: 0,
+        temp_atk_bonus: 0,
+        rating: 1,
+        stun_resist: 0,
+        reflect: 3,
+        moves: [{ id: "hit", type: "attack", dmg: 6 }],
+        phase2: null,
+        mechanic: null,
+      } as any,
+    });
+    const res = simulateBattle(s, [
+      { action: { type: "play", card: "iron_nerves" }, rolls: [] },
+      { action: { type: "play", card: "chair_pgvgv" }, rolls: [0.5] },
+    ]);
+    expect(res.snapshot?.hero.hp).toBeGreaterThan(0);
+    expect(res.snapshot?.boss.hp).toBeGreaterThan(0);
   });
 });

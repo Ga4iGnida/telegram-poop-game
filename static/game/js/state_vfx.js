@@ -660,14 +660,14 @@ function showScreen(name) {
   }
   if (name === "battle") {
     try {
-      if (typeof tg?.isVersionAtLeast === "function" && tg.isVersionAtLeast("6.1") && typeof tg.disableVerticalSwipes === "function") tg.disableVerticalSwipes();
+      if (typeof tg?.isVersionAtLeast === "function" && tg.isVersionAtLeast("7.7") && typeof tg.disableVerticalSwipes === "function") tg.disableVerticalSwipes();
     } catch (_) {}
     try {
       if (typeof tg?.isVersionAtLeast === "function" && tg.isVersionAtLeast("6.2") && typeof tg.enableClosingConfirmation === "function") tg.enableClosingConfirmation();
     } catch (_) {}
   } else {
     try {
-      if (typeof tg?.isVersionAtLeast === "function" && tg.isVersionAtLeast("6.1") && typeof tg.enableVerticalSwipes === "function") tg.enableVerticalSwipes();
+      if (typeof tg?.isVersionAtLeast === "function" && tg.isVersionAtLeast("7.7") && typeof tg.enableVerticalSwipes === "function") tg.enableVerticalSwipes();
     } catch (_) {}
     try {
       if (typeof tg?.isVersionAtLeast === "function" && tg.isVersionAtLeast("6.2") && typeof tg.disableClosingConfirmation === "function") tg.disableClosingConfirmation();
@@ -1902,7 +1902,7 @@ function refreshTelegramToken() {
 
 // 401/403 на истёкшем токене: один refresh через initData и один повтор.
 // Повторяем только GET и идемпотентные POST (score/save/deck).
-const API_RETRY_POSTS = /\/api\/game\/(score|save|deck)(\/|\?|$)/;
+const API_RETRY_POSTS = /\/api\/game\/(score|save|deck|meta|shop|payments|privacy)(\/|\?|$)/;
 async function apiFetch(url, options = {}, timeoutMs = 8000) {
   const resp = await fetchWithTimeout(url, options, timeoutMs);
   if (resp.status !== 401 && resp.status !== 403) return resp;
@@ -1965,6 +1965,9 @@ async function init() {
     const tg = window.Telegram.WebApp;
     try { if (typeof tg.ready === "function") tg.ready(); } catch (_) {}
     try { if (typeof tg.expand === "function") tg.expand(); } catch (_) {}
+    try { if (typeof tg.setHeaderColor === "function") tg.setHeaderColor("#0e1110"); } catch (_) {}
+    try { if (typeof tg.setBackgroundColor === "function") tg.setBackgroundColor("#0e1110"); } catch (_) {}
+    try { if (typeof tg.isVersionAtLeast === "function" && tg.isVersionAtLeast("8.0") && typeof tg.setBottomBarColor === "function") tg.setBottomBarColor("#0e1110"); } catch (_) {}
     const applyGeometry = () => {
       try {
         const h = (typeof tg.isVersionAtLeast === "function" && tg.isVersionAtLeast("6.1") && tg.viewportStableHeight)
@@ -1984,7 +1987,7 @@ async function init() {
     };
     applyGeometry();
     try {
-      if (typeof tg.isVersionAtLeast === "function" && tg.isVersionAtLeast("7.0") && typeof tg.onEvent === "function") {
+      if (typeof tg.isVersionAtLeast === "function" && tg.isVersionAtLeast("8.0") && typeof tg.onEvent === "function") {
         tg.onEvent("safeAreaChanged", applyGeometry);
         tg.onEvent("contentSafeAreaChanged", applyGeometry);
       }
@@ -1995,6 +1998,12 @@ async function init() {
     if (tg.BackButton && typeof tg.BackButton.onClick === "function") {
       try {
         tg.BackButton.onClick(() => {
+          const openModals = Array.from(document.querySelectorAll(".modal:not(.hidden), .modal.open"));
+          if (openModals.length) {
+            const top = openModals[openModals.length - 1];
+            const closeBtn = top.querySelector('[data-modal-close], [id^="btn-close-"], #btn-patch-close');
+            if (closeBtn) { closeBtn.click(); return; }
+          }
           // Как «Свернуть» в бою: не терять забег при выходе из Mini App.
           const inBattle = screens.battle && screens.battle.classList.contains("active");
           if (inBattle) {

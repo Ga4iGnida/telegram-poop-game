@@ -396,7 +396,7 @@ export function buildGameConfig(overrides: AnyObj, activeEventId: string): GameC
     const [s0, s1, lu] = [liza.skills[0], liza.skills[1], liza.ult];
     s0.desc = `+${s0.block ?? 11} Щита, Отражение 50% урона на 1 ход и ${s0.dmg ?? 5} урона язвой`;
     s1.desc = `Снимает Щит и ярость босса, ${s1.dmg ?? 7} урона и -35% атаки врага (2 х.)`;
-    lu.desc = "Раз в бою возвращает ГГ к жизни с 50% HP. Авторская отсылка — не трогать.";
+    lu.desc = "Раз в бою возвращает ГГ к жизни с 50% HP.";
   }
   if (alliesOv.rita) {
     const rov = alliesOv.rita;

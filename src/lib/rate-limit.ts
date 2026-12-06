@@ -1,5 +1,6 @@
 interface Bucket {
   hits: number[];
+  windowMs: number;
 }
 
 const buckets = new Map<string, Bucket>();
@@ -14,14 +15,16 @@ export function allowRate(key: string, maxCalls: number, windowMs: number): bool
   if (now - lastSweep > 60_000) {
     lastSweep = now;
     for (const [k, b] of buckets) {
-      b.hits = b.hits.filter((t) => now - t < windowMs);
+      b.hits = b.hits.filter((t) => now - t < b.windowMs);
       if (b.hits.length === 0) buckets.delete(k);
     }
   }
   let bucket = buckets.get(key);
   if (!bucket) {
-    bucket = { hits: [] };
+    bucket = { hits: [], windowMs };
     buckets.set(key, bucket);
+  } else {
+    bucket.windowMs = windowMs;
   }
   bucket.hits = bucket.hits.filter((t) => now - t < windowMs);
   if (bucket.hits.length >= maxCalls) return false;

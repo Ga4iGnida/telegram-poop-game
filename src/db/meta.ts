@@ -571,21 +571,20 @@ export async function unlockHero(
   if (!free && prof.tugriki < HERO_UNLOCK_COST) {
     return { ok: false, error: `Нужно ${HERO_UNLOCK_COST} Тугриков` };
   }
-  const heroes = JSON.stringify([...prof.unlocked_heroes, hid]);
   const needle = JSON.stringify(hid);
   const changes = free
     ? await run(
         env,
-        "UPDATE player_meta SET unlocked_heroes=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND instr(unlocked_heroes, ?)=0",
-        heroes,
+        "UPDATE player_meta SET unlocked_heroes = json_set(COALESCE(unlocked_heroes, '[\"tanya\"]'), '$[#]', ?), updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND instr(unlocked_heroes, ?)=0",
+        hid,
         uid,
         needle,
       )
     : await run(
         env,
-        "UPDATE player_meta SET tugriki=tugriki-?, unlocked_heroes=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND (tugriki - COALESCE(tugriki_paid, 0)) >= ? AND instr(unlocked_heroes, ?)=0",
+        "UPDATE player_meta SET tugriki=tugriki-?, unlocked_heroes = json_set(COALESCE(unlocked_heroes, '[\"tanya\"]'), '$[#]', ?), updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND (tugriki - COALESCE(tugriki_paid, 0)) >= ? AND instr(unlocked_heroes, ?)=0",
         HERO_UNLOCK_COST,
-        heroes,
+        hid,
         uid,
         HERO_UNLOCK_COST,
         needle,
@@ -625,10 +624,12 @@ export async function handleCosmeticAction(
     const changes = await run(
       env,
       `UPDATE player_meta SET tugriki=tugriki-?,
+         tugriki_paid=MAX(0, COALESCE(tugriki_paid, 0) - ?),
          owned_cosmetics=json_set(COALESCE(owned_cosmetics,'[]'), '$[#]', ?),
          selected_cosmetics=json_set(COALESCE(selected_cosmetics,'{}'), ?, ?),
          updated_at=CURRENT_TIMESTAMP
-       WHERE user_id=? AND (tugriki - COALESCE(tugriki_paid, 0)) >= ? AND instr(COALESCE(owned_cosmetics,'[]'), ?)=0`,
+       WHERE user_id=? AND tugriki >= ? AND instr(COALESCE(owned_cosmetics,'[]'), ?)=0`,
+      price,
       price,
       cid,
       slotPath,
@@ -795,14 +796,15 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   // Act I opens Act II; the boss kill of the act's final stage counts too.
   const act1Clear = mode === "story" && stage >= act1LastStage && (won || (battleWon && enemyKind === "boss"));
   if (act1Clear && difficulty > 0) stats.hardmode_act1_cleared = 1;
-  if (mode === "story" && (battleWon || won) && stage >= finalStage && difficulty > 0) stats.hardmode_act2_cleared = 1;
+  const finalBossCleared = mode === "story" && stage >= finalStage && (won || (battleWon && enemyKind === "boss"));
+  if (finalBossCleared && difficulty > 0) stats.hardmode_act2_cleared = 1;
   const clearedTanya = prof.story_cleared_tanya || act1Clear;
   let apBonus = prof.ascendancy_points_bonus;
   if (clearedTanya && apBonus < 2) apBonus = 2;
 
   // Act II (final stage): +2 AP milestone, once per profile. The claim table serializes
   // two concurrent final-stage wins so only one of them can add the AP.
-  if (mode === "story" && (battleWon || won) && stage >= finalStage && !stats.act2_cleared) {
+  if (finalBossCleared && !stats.act2_cleared) {
     stats.act2_cleared = 1;
     if (await claimRunReward(env, uid, "act2-clear", "act2-ap")) apBonus = Math.min(8, apBonus + 2);
   }
@@ -811,7 +813,7 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   if (mode === "endless" && endlessWave >= 20 && !stats.endless_wave20) stats.endless_wave20 = 1;
 
   // AP follows the final boss kill, not the once-per-profile full-win reward.
-  const hardmodeApGained = mode === "story" && (battleWon || won) && stage >= finalStage
+  const hardmodeApGained = finalBossCleared
     ? hardmodeApGain(stats, difficulty)
     : 0;
 
@@ -1468,7 +1470,8 @@ export function ensureDailyQuests(stats: AnyObj, day = utc7DayKey()): { date: st
     return cur;
   }
   const seed = [...day].reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) >>> 0, 7);
-  const pool = [...DAILY_QUEST_POOL];
+  const closedCases = Object.values((stats?.story_stage_clears as Record<string, unknown>) || {}).filter((v) => Number(v) > 0).length;
+  const pool = closedCases >= 12 ? DAILY_QUEST_POOL.filter((q) => q.id !== "dq_case_file") : [...DAILY_QUEST_POOL];
   const picked: AnyObj[] = [];
   let s = seed;
   for (let i = 0; i < 3 && pool.length; i += 1) {

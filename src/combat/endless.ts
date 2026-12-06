@@ -227,7 +227,7 @@ async function canonicalDeckForRun(
   const unique = Array.isArray(hero.unique_cards) ? hero.unique_cards : [];
   for (const raw of unique) {
     const id = String(raw?.id || "");
-    if (!cardsCfg[id] || take.includes(id)) continue;
+    if (!id || take.includes(id)) continue;
     take.push(id);
     seen.set(id, 1);
   }
@@ -446,14 +446,15 @@ function buildCombatNode(
   };
 
   const summons: AnyObj[] = [];
-  if (Array.isArray(base.start_summons)) {
-    for (const raw of base.start_summons) {
-      summons.push({
-        ...raw,
-        hp: Math.max(1, Math.round(Number(raw.hp) || 1) * hpScale),
-        atk: Math.round(Number(raw.atk) || 0),
-      });
-    }
+  const rawStartSummons = Array.isArray(base.start_summons)
+    ? base.start_summons
+    : (Array.isArray(base.startSummons) ? base.startSummons : []);
+  for (const raw of rawStartSummons) {
+    summons.push({
+      ...raw,
+      hp: Math.max(1, Math.round((Number(raw.hp) || 1) * hpScale)),
+      atk: Math.round(Number(raw.atk) || 0),
+    });
   }
   const mut = mutators().find((m) => String(m.id) === String(mutatorId || ""));
   if (kind === "boss" && mut && Array.isArray(mut.summons)) {

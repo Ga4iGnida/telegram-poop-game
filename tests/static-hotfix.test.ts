@@ -40,7 +40,7 @@ describe("post-hotfix static regressions", () => {
     expect(battle).toContain("Provisional-результат");
     const dossier = read("static/game/js/story_dossier.js");
     expect(dossier).toContain("provisional_client_damage");
-    expect(dossier).toContain(">legacy</span>");
+    expect(dossier).toContain(">архив</span>");
   });
 
   it("keeps the compact battle hand from shrinking on short phones", () => {

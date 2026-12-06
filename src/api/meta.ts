@@ -6,6 +6,7 @@ import {
 } from "../db/meta";
 import { getPlayerCards, getDailyShop, getPityStates, rerollDailyShop, buyDailyShopSlot, openCaseBanner } from "../db/shop";
 import { getCampaignProgress } from "../db/campaign";
+import { adjustRelation, getPlayerRelations } from "../db/relations";
 import { apiError, json, readJson } from "../lib/http";
 import { allowRate } from "../lib/rate-limit";
 import { extractToken, gameUser, hasMaintenanceAccess, maintenanceState } from "./common";
@@ -24,7 +25,7 @@ async function authBody(req: Request, env: Env): Promise<{ user: { uid: number; 
 
 async function metaBundle(env: Env, uid: number): Promise<Record<string, unknown>> {
   const profile = await getOrCreateMetaProfile(env, uid);
-  const [talents, allies, cards, daily, pity, achievements, campaign] = await Promise.all([
+  const [talents, allies, cards, daily, pity, achievements, campaign, relations] = await Promise.all([
     getTalentsState(env, uid),
     getPlayerAllies(env, uid),
     getPlayerCards(env, uid),
@@ -32,8 +33,9 @@ async function metaBundle(env: Env, uid: number): Promise<Record<string, unknown
     getPityStates(env, uid),
     getPlayerAchievements(env, uid),
     getCampaignProgress(env, uid, profile),
+    getPlayerRelations(env, uid),
   ]);
-  return { ok: true, profile, talents, allies, cards, daily_shop: daily, pity, achievements, daily_quests: ensureDailyQuests(profile.stats), campaign };
+  return { ok: true, profile, talents, allies, cards, daily_shop: daily, pity, achievements, daily_quests: ensureDailyQuests(profile.stats), campaign, relations };
 }
 
 export async function handleMetaState(req: Request, env: Env): Promise<Response> {
@@ -108,6 +110,15 @@ export async function handleMetaApi(req: Request, env: Env): Promise<Response | 
     if (p === "/api/game/shop/daily/reroll") {
       const res = await rerollDailyShop(env, uid);
       return json(res, { status: res.ok ? 200 : 400 });
+    }
+    if (p === "/api/game/meta/relations/event") {
+      const fromId = String(data.from_id || "").trim().slice(0, 32);
+      const toId = String(data.to_id || "").trim().slice(0, 32);
+      const delta = Math.max(-50, Math.min(50, Math.trunc(Number(data.delta) || 0)));
+      const flagKey = data.flag_key ? String(data.flag_key).trim().slice(0, 64) : undefined;
+      const res = await adjustRelation(env, uid, fromId, toId, delta, flagKey);
+      if (!res.ok) return json(res, { status: 400 });
+      return json({ ok: true, applied: res.applied, row: res.row, relations: await getPlayerRelations(env, uid) });
     }
     if (p === "/api/game/shop/case/open") {
       const count = Number(data.count) === 5 ? 5 : 1;

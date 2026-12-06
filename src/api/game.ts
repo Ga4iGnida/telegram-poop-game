@@ -722,10 +722,10 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
       if (!encounter) return unavailable("encounter_unverified");
       const battleWon = Boolean(combatShadow.battle_won);
       const enemyKind = encounter.kind === "endless" ? "endless" : encounter.kind;
-      const clearedStage = mode === "story" && battleWon && (encounter.kind === "boss" || stage >= finalStage)
+      const clearedStage = mode === "story" && battleWon && encounter.kind === "boss"
         ? stage
         : 0;
-      const finalWon = mode === "story" && stage >= finalStage && battleWon && !finalAlreadyCleared;
+      const finalWon = mode === "story" && stage >= finalStage && battleWon && encounter.kind === "boss" && !finalAlreadyCleared;
       ledger = await recordVerifiedBattle(env, {
         userId: user.uid,
         username: user.username,

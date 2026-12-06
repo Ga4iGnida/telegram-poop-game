@@ -205,10 +205,15 @@ export async function recordVerifiedBattle(env: Env, args: VerifiedBattleInput):
   const difficulty = Math.max(0, Math.min(10, int(args.difficulty)));
   const runWon = Number(totals.final_won) > 0;
   const winTurns = runWon ? Math.max(1, totals.turns) : 9999;
-  const act1 = Number(totals.act1_score) > 0;
-  const act2 = Number(totals.act2_score) > 0;
-  const act1Stage = act1 ? totals.max_stage : 0;
+  const isEndless = args.mode === "endless";
+  const storyScore = isEndless ? 0 : totals.score;
+  const storyMaxStage = isEndless ? 0 : totals.max_stage;
+  const act1 = !isEndless && Number(totals.act1_score) > 0;
+  const act2 = !isEndless && Number(totals.act2_score) > 0;
+  const act1Stage = act1 ? Math.min(totals.max_stage, 8) : 0;
   const act2Stage = act2 ? totals.max_stage : 0;
+  const act1Score = isEndless ? 0 : totals.act1_score;
+  const act2Score = isEndless ? 0 : totals.act2_score;
 
   const statements = [
     stmt(
@@ -252,6 +257,7 @@ export async function recordVerifiedBattle(env: Env, args: VerifiedBattleInput):
          verified_endless_score = CASE WHEN ? THEN MAX(COALESCE(verified_endless_score, 0), ?) ELSE COALESCE(verified_endless_score, 0) END,
          verified_endless_wave = CASE WHEN ? THEN MAX(COALESCE(verified_endless_wave, 0), ?) ELSE COALESCE(verified_endless_wave, 0) END,
          verification_status = CASE
+           WHEN COALESCE(verification_status, 'legacy') = 'mixed' THEN 'mixed'
            WHEN COALESCE(verified_battles, 0) = 0
              AND (COALESCE(total_damage, 0) > 0 OR COALESCE(best_score, 0) > 0 OR COALESCE(total_runs, 0) > 0)
            THEN 'mixed' ELSE 'verified' END,
@@ -259,36 +265,36 @@ export async function recordVerifiedBattle(env: Env, args: VerifiedBattleInput):
        WHERE user_id = ?`,
       cleanUser,
       cleanName,
-      totals.score,
-      totals.max_stage,
+      storyScore,
+      storyMaxStage,
       winAdd ? 1 : 0,
       runWon ? 1 : 0,
       winTurns,
       newRun ? 1 : 0,
       deltaDamage,
-      args.mode === "endless" ? 1 : 0,
+      isEndless ? 1 : 0,
       totals.score,
-      args.mode === "endless" ? 1 : 0,
+      isEndless ? 1 : 0,
       totals.endless_wave,
-      totals.act1_score,
-      totals.act1_score,
+      act1Score,
+      act1Score,
       difficulty,
-      totals.act1_score,
+      act1Score,
       difficulty,
       act1Stage,
-      totals.act2_score,
-      totals.act2_score,
+      act2Score,
+      act2Score,
       difficulty,
-      totals.act2_score,
+      act2Score,
       difficulty,
       act2Stage,
       newBattles,
       deltaDamage,
+      storyScore,
+      storyMaxStage,
+      isEndless ? 1 : 0,
       totals.score,
-      totals.max_stage,
-      args.mode === "endless" ? 1 : 0,
-      totals.score,
-      args.mode === "endless" ? 1 : 0,
+      isEndless ? 1 : 0,
       totals.endless_wave,
       userId,
     ),

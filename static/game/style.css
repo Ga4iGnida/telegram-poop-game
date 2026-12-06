@@ -4786,10 +4786,10 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
 /* Top-center pixel toast plate */
 #toast-layer {
   position: fixed;
-  top: 10px;
+  top: 52px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 94;
+  z-index: 700;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -6394,7 +6394,7 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
   box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.55), 0 -3px 0 #000;
 }
 .tut-coach.tut-pos-top {
-  top: max(0px, env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px));
+  top: calc(48px + max(0px, env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)));
   bottom: auto;
   border-top: 0;
   padding-top: calc(10px + max(2px, env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)));
@@ -7644,7 +7644,7 @@ html.no-flash .ult-bg-flash { display: none !important; }
   #screen-battle .hero-zone { gap: 4px; }
   #screen-battle .hero-stats-box { padding: 4px 6px; }
   #screen-battle .hero-combat-stats { display: none; }
-  #screen-battle #hero-statuses { max-height: 26px; overflow: hidden; }
+  #screen-battle #hero-statuses { max-height: 44px; overflow-y: auto; }
   #screen-battle .hand-container { flex: 0 0 auto; min-height: 128px; }
   #screen-battle .hand-cards { flex: 0 0 auto; min-height: 88px; padding: 2px; }
   #screen-battle .play-card { min-height: 84px; }
@@ -7655,8 +7655,14 @@ html.no-flash .ult-bg-flash { display: none !important; }
 
 @media (max-height: 640px) {
   #screen-battle .battle-log { display: none; }
-  #screen-battle #boss-statuses { display: none; }
-  #screen-battle #hero-statuses { display: none; }
+  #screen-battle #boss-statuses,
+  #screen-battle #hero-statuses {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    max-height: 36px;
+    overflow-y: auto;
+  }
   #screen-battle .boss-zone .portrait-box { width: 48px; height: 48px; }
   #screen-battle .hand-container { min-height: 112px; }
   #screen-battle .hand-cards { min-height: 76px; }
@@ -7699,3 +7705,123 @@ html.animations-off .status-chip { animation: none !important; transition: none 
 .intent-box.is-danger { border-color: #ff9f2e !important; background: rgba(80, 40, 6, 0.9) !important; color: #ffe0a8 !important; }
 .intent-danger-badge { display: inline-block; margin-left: 4px; padding: 1px 5px; background: #a34400; color: #fff3dc; font-family: var(--font-compact); font-size: 9px; letter-spacing: 0.5px; }
 .db-empty { padding: 18px 10px; color: var(--text-muted); font-family: var(--font-compact); font-size: calc(12px * var(--fs)); text-align: center; }
+
+.summon-chip.is-enemy { cursor: pointer; }
+.summon-chip.is-enemy.is-targeted {
+  border-color: #ff4d4d;
+  box-shadow: 0 0 0 1px #ff4d4d, 0 0 10px rgba(255, 77, 77, 0.45);
+}
+
+/* GDD v1.0 Phase 2: Horizontal Landscape-First Battle Layout (Slay the Spire x Task Bar Hero) */
+@media (min-width: 640px), (orientation: landscape) {
+  #app:has(#screen-battle.active) {
+    max-width: min(960px, 96vw);
+  }
+  #screen-battle.active {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas:
+      "top top"
+      "hero boss"
+      "hand hand";
+    gap: 8px;
+    align-items: end;
+  }
+  #screen-battle .hp-text {
+    white-space: nowrap;
+  }
+  #screen-battle .btn-end-turn {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  #screen-battle .battle-topbar { grid-area: top; }
+  #screen-battle .hero-zone {
+    grid-area: hero;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  #screen-battle .boss-zone {
+    grid-area: boss;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  #screen-battle .hand-container,
+  #screen-battle .battle-footer {
+    grid-area: hand;
+  }
+}
+
+@keyframes vfxMeleeLunge {
+  0% { transform: translateX(0) scale(1); }
+  35% { transform: translateX(48px) scale(1.06); }
+  100% { transform: translateX(0) scale(1); }
+}
+.vfx-melee-lunge {
+  animation: vfxMeleeLunge 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vfx-melee-lunge { animation: none; }
+}
+
+/* GDD v1.0 Phase 2: Full-body pixel sprite framing & Boss/Phase2 lunges */
+@media (min-width: 640px), (orientation: landscape) {
+  #screen-battle .hero-zone .portrait-box,
+  #screen-battle .boss-zone .portrait-box {
+    width: 112px;
+    height: 112px;
+    image-rendering: pixelated;
+  }
+  #screen-battle .summon-bar {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+  #screen-battle #boss-statuses,
+  #screen-battle #hero-statuses {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+@keyframes vfxBossLunge {
+  0% { transform: translateX(0) scale(1); }
+  35% { transform: translateX(-48px) scale(1.06); }
+  100% { transform: translateX(0) scale(1); }
+}
+.vfx-boss-lunge {
+  animation: vfxBossLunge 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes vfxPhase2Transform {
+  0%, 100% { transform: scale(1); filter: none; }
+  30% { transform: scale(1.08) translateX(-6px); filter: saturate(1.8) contrast(1.2); }
+  60% { transform: scale(1.04) translateX(6px); filter: hue-rotate(-15deg); }
+}
+.vfx-phase2-transform {
+  animation: vfxPhase2Transform 480ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vfx-boss-lunge,
+  .vfx-phase2-transform { animation: none; }
+}
+
+/* GDD v1.0 Phase 3: Telegram-chat, 18+ Comic Strip & Sympathy Matrix UI */
+.tg-chat-feed { display: flex; flex-direction: column; gap: 8px; padding: 8px; background: #0b0e12; border: 1px solid #2b3440; }
+.tg-msg { align-self: flex-start; max-width: 82%; padding: 6px 10px; background: #18222d; border: 1px solid #2f4156; border-radius: 6px; }
+.tg-msg.is-self { align-self: flex-end; background: #233829; border-color: #3f6d4c; }
+.tg-msg-sender { font-size: 11px; color: #7cb7ff; margin-bottom: 2px; }
+.tg-msg-text { font-size: 13px; color: #e8ecef; line-height: 1.35; }
+.tg-msg-time { display: block; font-size: 10px; color: #7e8b99; text-align: right; margin-top: 2px; }
+.comic-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.comic-frame { border: 2px solid #35302a; background: #111; padding: 4px; }
+.comic-art { width: 100%; display: block; image-rendering: pixelated; }
+.comic-caption { font-size: 12px; color: #f2e4c9; padding: 4px 2px 0; }
+.relations-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+.rel-card { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; border: 1px solid #3a3a3a; background: #141716; font-size: 12px; }
+.rel-card.tier-bratany { border-color: #f6c945; color: #ffe89c; }
+.rel-card.tier-friends { border-color: #6bd968; color: #b6f7b4; }
+.rel-card.tier-hate { border-color: #ff4d4d; color: #ffb3b3; }

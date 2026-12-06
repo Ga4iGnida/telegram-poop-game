@@ -149,11 +149,17 @@ export async function refundPaymentOrder(
     await batch(env, [
       stmt(
         env,
-        "UPDATE player_meta SET tugriki = MAX(0, tugriki - ?), tugriki_paid = MAX(0, MIN(tugriki_paid - ?, MAX(0, tugriki - ?))), updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
+        `UPDATE player_meta
+            SET tugriki = MAX(0, tugriki - ?),
+                tugriki_paid = MAX(0, MIN(tugriki_paid - ?, MAX(0, tugriki - ?))),
+                updated_at = CURRENT_TIMESTAMP
+          WHERE user_id = ?
+            AND EXISTS (SELECT 1 FROM game_payment_orders WHERE id = ? AND status = 'delivered')`,
         product.tugriki,
         product.tugriki,
         product.tugriki,
         order.user_id,
+        args.orderId,
       ),
       stmt(
         env,

@@ -63,7 +63,8 @@ async function metaApiPost(url, body = {}) {
     return { ok: false, error: "Гостевой режим (локально): войди через Telegram, чтобы прогресс сохранялся." };
   }
   try {
-    const resp = await fetchWithTimeout(url, {
+    const fetcher = typeof apiFetch === "function" ? apiFetch : fetchWithTimeout;
+    const resp = await fetcher(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token: TOKEN, ...body }),

@@ -239,7 +239,8 @@ export async function buyDailyShopSlot(env: Env, userId: number, slotIdx: number
 
   const prof = await getOrCreateMetaProfile(env, uid);
   const price = Math.trunc(Number(slot.price));
-  if (Number(prof.tugriki) < price) return { ok: false, error: `Нужно ${price} Тугриков` };
+  const earnedTugriki = Math.max(0, Number(prof.tugriki || 0) - Number(prof.tugriki_paid || 0));
+  if (earnedTugriki < price) return { ok: false, error: `Нужно ${price} Тугриков` };
 
   // Stable idempotency key: a retried request returns the stored grant instead
   // of charging again, including when the first response was lost.
@@ -336,11 +337,13 @@ export async function buyDailyShopSlot(env: Env, userId: number, slotIdx: number
     // debit, slot claim and grant below are all-or-nothing.
     stmts.push(stmt(
       env,
-      `UPDATE player_meta SET tugriki = tugriki - ?, updated_at = CURRENT_TIMESTAMP
-        WHERE user_id = ? AND (tugriki - COALESCE(tugriki_paid, 0)) >= ? AND ${leaseSql}`,
+      `UPDATE player_meta
+          SET tugriki = CASE WHEN (tugriki - COALESCE(tugriki_paid, 0)) >= ? THEN tugriki - ? ELSE -1 END,
+              updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = ? AND ${leaseSql}`,
+      price,
       price,
       uid,
-      price,
       ...activeLease.args,
     ));
   }
@@ -694,25 +697,27 @@ export async function openCaseBanner(
       stmts.push(stmt(
         env,
         `UPDATE player_meta
-            SET stats = json_set(COALESCE(stats, '{}'), '$.free_standard_cases',
+            SET tugriki = CASE WHEN COALESCE(json_extract(stats, '$.free_standard_cases'), 0) >= ? THEN tugriki ELSE -1 END,
+                stats = json_set(COALESCE(stats, '{}'), '$.free_standard_cases',
                   CAST(COALESCE(json_extract(stats, '$.free_standard_cases'), 0) - ? AS INTEGER)),
                 updated_at = CURRENT_TIMESTAMP
-          WHERE user_id = ? AND COALESCE(json_extract(stats, '$.free_standard_cases'), 0) >= ?
-            AND ${activeLease.sql}`,
+          WHERE user_id = ? AND ${activeLease.sql}`,
+        usedFree,
         usedFree,
         uid,
-        usedFree,
         ...activeLease.args,
       ));
     }
     if (totalCost > 0) {
       stmts.push(stmt(
         env,
-        `UPDATE player_meta SET tugriki = tugriki - ?, updated_at = CURRENT_TIMESTAMP
-          WHERE user_id = ? AND (tugriki - COALESCE(tugriki_paid, 0)) >= ? AND ${activeLease.sql}`,
+        `UPDATE player_meta
+            SET tugriki = CASE WHEN (tugriki - COALESCE(tugriki_paid, 0)) >= ? THEN tugriki - ? ELSE -1 END,
+                updated_at = CURRENT_TIMESTAMP
+          WHERE user_id = ? AND ${activeLease.sql}`,
+        totalCost,
         totalCost,
         uid,
-        totalCost,
         ...activeLease.args,
       ));
     }
