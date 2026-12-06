@@ -7712,91 +7712,212 @@ html.animations-off .status-chip { animation: none !important; transition: none 
   box-shadow: 0 0 0 1px #ff4d4d, 0 0 10px rgba(255, 77, 77, 0.45);
 }
 
-/* GDD v1.0 Phase 2: Horizontal Landscape-First Battle Layout (Slay the Spire x Task Bar Hero) */
+/* GDD v1.0: Slay the Spire Landscape Battle Layout */
 @media (orientation: landscape) {
   #app {
-    padding-left: max(6px, env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px));
-    padding-right: max(6px, env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px));
+    padding-left: max(8px, env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px));
+    padding-right: max(8px, env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px));
   }
 }
 
 @media (min-width: 640px), (orientation: landscape) {
   #app:has(#screen-battle.active) {
-    max-width: min(960px, 96vw);
+    max-width: 100%;
+    width: 100%;
+  }
+  body:has(#screen-battle.active) #top-header {
+    background: rgba(10, 12, 11, 0.55);
+    border-bottom: none;
+    box-shadow: none;
   }
   #screen-battle.active {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto auto auto auto;
+    grid-template-columns: minmax(0, 3.4fr) minmax(0, 3.6fr) minmax(0, 3fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      "hero boss"
-      "log log"
-      "summon summon"
-      "hand hand";
-    gap: 6px 10px;
-    align-items: start;
-    align-content: start;
-    overflow-y: auto;
+      "top top top"
+      "hero summons boss"
+      "hand hand hand";
+    gap: 4px 8px;
+    height: 100%;
     min-height: 0;
+    overflow: hidden;
+    padding: 4px 8px 6px;
+    background: rgba(8, 10, 9, 0.42);
   }
+
+  /* 1. Top strip: unframed interface / hints / card preview */
+  #screen-battle .battle-log {
+    grid-area: top;
+    margin: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 2px 4px;
+    text-align: center;
+    font-size: calc(11px * var(--fs));
+    text-shadow: 0 1px 3px #000;
+  }
+  #screen-battle #card-preview {
+    grid-area: top;
+    position: relative;
+    z-index: 20;
+    margin: 0;
+    background: rgba(12, 15, 14, 0.92);
+    border: none;
+    border-bottom: 1px solid var(--nicotine);
+    box-shadow: none;
+    padding: 4px 8px;
+  }
+
+  /* 2. Middle battlefield: 70% player (Allies + Hero + Summons) / 30% enemy */
   #screen-battle .hero-zone {
     grid-area: hero;
+    display: flex;
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 6px;
     min-width: 0;
+    min-height: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+  }
+  #screen-battle .allies-col {
+    order: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex-shrink: 0;
+    width: auto;
+    min-width: 82px;
+  }
+  #screen-battle .hero-stats-box {
+    order: 2;
+    flex: 1 1 auto;
+    min-width: 0;
+    background: rgba(10, 13, 12, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: none;
+    padding: 5px 6px;
+  }
+  #screen-battle .summon-bar {
+    grid-area: summons;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    justify-content: flex-start;
+    gap: 6px;
+    min-width: 0;
+    min-height: 0;
+    overflow-x: auto;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0 2px;
+    margin: 0;
+  }
+  #screen-battle .summon-bar.hidden {
+    display: none;
+  }
+  #screen-battle .summon-chip {
+    flex: 0 0 auto;
+    background: rgba(12, 15, 14, 0.68);
+  }
+  #screen-battle .summon-chip.is-enemy {
+    margin-left: auto;
   }
   #screen-battle .boss-zone {
     grid-area: boss;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
     min-width: 0;
+    min-height: 0;
+    background: rgba(10, 13, 12, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: none;
+    padding: 5px 6px;
   }
-  #screen-battle .battle-log {
-    grid-area: log;
-    margin: 0;
-  }
-  #screen-battle .summon-bar {
-    grid-area: summon;
-    justify-content: center;
-  }
-  #screen-battle .hand-container {
-    grid-area: hand;
-    min-width: 0;
-    margin-top: 0;
+  #screen-battle .boss-top-meta {
+    margin-bottom: 4px;
+    font-size: calc(9px * var(--fs));
   }
   #screen-battle .hp-text {
-    white-space: nowrap;
-  }
-  #screen-battle .btn-end-turn {
-    flex-shrink: 0;
     white-space: nowrap;
   }
   #screen-battle #boss-statuses,
   #screen-battle #hero-statuses {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    gap: 3px;
     max-height: none;
     overflow: visible;
+  }
+
+  /* 3. Bottom strip: framed card tray */
+  #screen-battle .hand-container {
+    grid-area: hand;
+    position: relative;
+    z-index: 5;
+    min-width: 0;
+    margin: 0;
+    background: rgba(12, 15, 14, 0.88);
+    border: 2px solid var(--panel-border);
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.6);
+    padding: 4px 8px;
+  }
+  #screen-battle .hand-cards {
+    padding: 2px 0 4px;
+    gap: 6px;
+    justify-content: center;
+  }
+  #screen-battle .battle-footer {
+    margin-top: 2px;
+  }
+  #screen-battle .btn-end-turn {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 }
 
 @media (min-width: 720px) and (min-height: 600px) {
-  #screen-battle .hero-zone .portrait-box,
+  #screen-battle .hero-zone .portrait-mini,
   #screen-battle .boss-zone .portrait-box {
-    width: 88px;
-    height: 88px;
+    width: 76px;
+    height: 76px;
     image-rendering: pixelated;
   }
 }
 
 @media (orientation: landscape) and (max-height: 520px) {
-  #screen-battle .hero-zone .portrait-box,
+  #screen-battle .hero-zone .portrait-mini,
   #screen-battle .boss-zone .portrait-box {
-    width: 52px;
-    height: 52px;
+    width: 44px;
+    height: 44px;
   }
   #screen-battle .play-card {
-    min-height: 92px;
+    min-height: 78px;
+    width: clamp(92px, 13vw, 126px);
+    min-width: 92px;
+    padding: 4px;
   }
   #screen-battle .card-art {
-    height: 36px;
+    height: 28px;
+  }
+  #screen-battle .ally-btn {
+    padding: 3px 5px;
+  }
+  #screen-battle .ally-btn img {
+    width: 24px;
+    height: 24px;
+  }
+  #screen-battle .ult-btn {
+    padding: 4px 5px;
+    min-height: 26px;
+    font-size: calc(8.5px * var(--fs));
   }
 }
 
