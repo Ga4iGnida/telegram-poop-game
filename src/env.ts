@@ -12,4 +12,9 @@ export interface Env {
   PUBLIC_URL?: string;
   GAME_SHORT_NAME?: string;
   BOT_USERNAME?: string;
+
+  // Telegram Stars. Disabled unless explicitly switched on, and the bot must
+  // pass the same secret when it confirms a successful_payment.
+  PAYMENTS_ENABLED?: string;
+  PAYMENTS_WEBHOOK_SECRET?: string;
 }

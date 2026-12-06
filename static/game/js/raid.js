@@ -1,14 +1,21 @@
 // Module: raid.js
+let newRunArmedUntil = 0;
+
 function startNewRun(forceTut = false, mode = "story", startStage = 0) {
   if (!CONFIG) return;
   if (CONFIG.admin_settings && CONFIG.admin_settings.maintenance && !PLAYER.is_admin && !PLAYER.is_tester) return;
-  // Starting a new run clears both save slots. Never do that silently when a
-  // resumable story/raid run is visible on the menu.
+  // Native confirm is unreliable in Telegram iOS WebView (it can return false
+  // without showing anything). Require a deliberate second tap instead.
   const hasSavedStory = typeof loadSavedRun === "function" && Boolean(loadSavedRun());
   const hasSavedRaid = typeof loadRaidSavedRun === "function" && Boolean(loadRaidSavedRun());
-  if (!forceTut && (hasSavedStory || hasSavedRaid)
-    && typeof window.confirm === "function"
-    && !window.confirm("Начать новый забег? Текущий сохранённый прогресс будет удалён.")) return;
+  if (!forceTut && (hasSavedStory || hasSavedRaid) && Date.now() > newRunArmedUntil) {
+    newRunArmedUntil = Date.now() + 5000;
+    if (typeof showToast === "function") {
+      showToast("Есть сохранённый забег. Нажми ещё раз, чтобы начать новый.");
+    }
+    return;
+  }
+  newRunArmedUntil = 0;
   clearSavedRun();
   // хардмод — только сюжетка: сбрасываем ступень, чтобы не текла в рейд/бесконечный
   if (mode !== "story" && typeof applyHardmodeToConfig === "function") applyHardmodeToConfig(0);
@@ -167,6 +174,16 @@ async function refreshRaidStateFromServer() {
 
 let raidFeedTimer = null;
 let lastRaidFeedSeq = 0;
+let raidFeedInFlight = false;
+let raidFeedFailStreak = 0;
+let raidFeedAbort = null;
+let raidFeedEnabled = false;
+
+function abortRaidFeedRequest() {
+  if (!raidFeedAbort) return;
+  try { raidFeedAbort.abort(); } catch (_) {}
+  raidFeedAbort = null;
+}
 
 function getBossMechVal(b, id) {
   if (!b) return null;
@@ -368,13 +385,26 @@ function playLiveRaiderHitAnim(hit) {
 }
 
 async function pollRaidFeed() {
-  if (!state || state.mode !== "raid" || typeof fetch !== "function") return;
-  if (state.raid && state.raid.isSolo) return;
+  if (raidFeedInFlight) return false;
+  if (!state || state.mode !== "raid" || typeof fetch !== "function") return false;
+  if (state.raid && state.raid.isSolo) return false;
+  if (document.hidden) return false;
+  raidFeedInFlight = true;
+  const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
+  if (ac) raidFeedAbort = ac;
+  const tid = ac ? setTimeout(() => { try { ac.abort(); } catch (_) {} }, 8000) : null;
   try {
     const q = `since=${encodeURIComponent(String(lastRaidFeedSeq || 0))}`;
-    const resp = await fetch(`/api/game/raid/feed?${q}`, { headers: authHeaders() });
+    const resp = await fetch(`/api/game/raid/feed?${q}`, {
+      headers: authHeaders(),
+      ...(ac ? { signal: ac.signal } : {}),
+    });
+    if (!resp.ok) throw new Error(`feed HTTP ${resp.status}`);
     const d = await resp.json();
-    if (!d || !d.ok) return;
+    if (!d || !d.ok) {
+      raidFeedFailStreak += 1;
+      return false;
+    }
     if (typeof d.latest_seq === "number" && d.latest_seq > lastRaidFeedSeq) {
       lastRaidFeedSeq = d.latest_seq;
     }
@@ -398,22 +428,60 @@ async function pollRaidFeed() {
         setTimeout(() => playLiveRaiderHitAnim(h), idx * VIS(360));
       });
     }
-  } catch (_) {}
+    raidFeedFailStreak = 0;
+    return true;
+  } catch (_) {
+    if (!(ac && ac.signal.aborted)) raidFeedFailStreak += 1;
+    return false;
+  } finally {
+    if (tid) clearTimeout(tid);
+    raidFeedInFlight = false;
+    if (raidFeedAbort === ac) raidFeedAbort = null;
+  }
+}
+
+function scheduleRaidFeedPoll(delay) {
+  if (raidFeedTimer) clearTimeout(raidFeedTimer);
+  raidFeedTimer = setTimeout(async () => {
+    raidFeedTimer = null;
+    if (!raidFeedEnabled || !state || state.mode !== "raid" || (state.raid && state.raid.isSolo)) return;
+    if (document.hidden) return;
+    await pollRaidFeed();
+    if (!raidFeedEnabled) return;
+    // 2.6s → 5.2 → 10.4 → 20.8 → 41.6s max; успешный опрос сбрасывает backoff.
+    scheduleRaidFeedPoll(2600 * Math.pow(2, Math.min(4, raidFeedFailStreak)));
+  }, delay);
 }
 
 function startRaidFeedPolling() {
   stopRaidFeedPolling();
   if (state && state.raid && state.raid.isSolo) return;
-  if (typeof setInterval === "function") {
-    raidFeedTimer = setInterval(pollRaidFeed, 2600);
-  }
+  raidFeedEnabled = true;
+  raidFeedFailStreak = 0;
+  scheduleRaidFeedPoll(2600);
 }
 
 function stopRaidFeedPolling() {
-  if (raidFeedTimer && typeof clearInterval === "function") {
-    clearInterval(raidFeedTimer);
+  raidFeedEnabled = false;
+  if (raidFeedTimer) {
+    clearTimeout(raidFeedTimer);
     raidFeedTimer = null;
   }
+  abortRaidFeedRequest();
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      if (raidFeedTimer) {
+        clearTimeout(raidFeedTimer);
+        raidFeedTimer = null;
+      }
+      abortRaidFeedRequest();
+    } else if (raidFeedEnabled && !raidFeedTimer) {
+      scheduleRaidFeedPoll(600);
+    }
+  });
 }
 
 function syncBossRaidPhaseUI(b) {
@@ -1215,6 +1283,23 @@ function openRaidRoulette({ catchupLeft = 0, catchupTotal = 0, onDone = null } =
   }, VIS(2500));
 }
 
+function storyCreepIndex(stageIdx, waveIndex, creeps) {
+  const count = Array.isArray(creeps) ? creeps.length : 0;
+  if (count <= 2) return waveIndex === 0 ? 0 : (waveIndex === 2 ? 1 : -1);
+  const seed = `${state && state.runId ? state.runId : "run"}:${stageIdx}`;
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const first = Math.abs(hash) % count;
+  if (waveIndex === 0) return first;
+  if (waveIndex !== 2) return -1;
+  let second = Math.abs(hash + 17) % count;
+  if (second === first) second = (second + 1) % count;
+  return second;
+}
+
 function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
   if (typeof resetCombatCapture === "function") resetCombatCapture();
   const prevStageIdx = Number(state.stageIndex) || 0;
@@ -1224,14 +1309,29 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
   let isElite = false;
   let creepIdx = -1;
   let tpl = stageTpl;
+  const serverNode = isEndless ? state._serverEndlessNode : null;
 
-  if (isEndless) {
+  if (isEndless && serverNode && serverNode.boss) {
+    const kind = serverNode.kind || "wave";
+    isCreep = kind === "wave" || kind === "elite";
+    isElite = kind === "elite";
+    tpl = {
+      ...serverNode.boss,
+      max_hp: Math.max(10, Math.round(Number(serverNode.boss.max_hp) || 10)),
+      moves: Array.isArray(serverNode.boss.moves) ? serverNode.boss.moves.map((m) => ({ ...m })) : [],
+      phase2: serverNode.boss.phase2 || null,
+      startSummons: Array.isArray(serverNode.start_summons) ? serverNode.start_summons.map((s) => ({ ...s })) : []
+    };
+    stageTpl = tpl;
+    state.endlessWave = Math.max(1, Number(serverNode.wave) || state.endlessWave || 1);
+  } else if (isEndless) {
     // Круг из 5 узлов (спека §8.2): kind = wave | elite | boss, сложность растёт циклами.
     const ecfg = (CONFIG && CONFIG.endless) || {};
     const e = state.endless || {};
     const cycle = Math.max(1, e.cycle || 1);
     const kind = e.kind || "wave";
     const allWaves = [];
+    const allBosses = [CONFIG.bosses[0], ...(CONFIG.extra_bosses || []), ...CONFIG.bosses.slice(1)];
     CONFIG.bosses.forEach((b) => {
       (b.creeps || []).forEach((cr) => allWaves.push({ stageTpl: b, isCreep: true, tpl: cr }));
       allWaves.push({ stageTpl: b, isCreep: false, tpl: b });
@@ -1242,7 +1342,7 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
     isCreep = pick.isCreep;
     let base = pick.tpl;
     if (kind === "boss") {
-      stageTpl = CONFIG.bosses[(cycle - 1) % CONFIG.bosses.length];
+      stageTpl = allBosses[(cycle - 1) % allBosses.length];
       isCreep = false;
       base = stageTpl;
     } else if (kind === "elite") {
@@ -1260,6 +1360,7 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
       ...base,
       max_hp: Math.max(10, Math.round(base.max_hp * hpMul * hpScale)),
       score_reward: Math.round((base.score_reward || 60) * scoreScale),
+      startSummons: Array.isArray(base.start_summons) ? base.start_summons.map((s) => ({ ...s })) : undefined,
       moves: (base.moves || []).map((m) => ({
         ...m,
         dmg: m.dmg > 0 ? Math.max(1, Math.round(m.dmg * dmgScale)) : 0,
@@ -1292,7 +1393,7 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
     // Шаги этапа: 0 — крип #1, 1 — развилка (элита А / событие Б / лагерь В), 2 — крип #2, 3 — босс.
     if (state.fork && state.fork.st !== stageIdx) state.fork = null;
     const creeps = stageTpl.creeps || [];
-    creepIdx = waveIndex === 0 ? 0 : (waveIndex === 2 ? 1 : -1);
+    creepIdx = storyCreepIndex(stageIdx, waveIndex, creeps);
     isCreep = creepIdx >= 0 || !!eliteCfg;
     if (eliteCfg) {
       isElite = true;
@@ -1363,6 +1464,11 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
   state.lastPlayedCardId = null;
   state.hero.heroDmgBuffPct = 0;
   state.hero.heroDmgBuffTurns = 0;
+  if (state._riskDmgBuff) {
+    state.hero.heroDmgBuffPct = Math.max(0, Number(state._riskDmgBuff.pct) || 0);
+    state.hero.heroDmgBuffTurns = Math.max(0, Math.round(Number(state._riskDmgBuff.turns) || 0));
+    state._riskDmgBuff = null;
+  }
   state.hero.debuffImmuneTurns = 0;
   state.hero.pohuism = 0;
   resetHeroReviveForNewBattle();
@@ -1403,7 +1509,9 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
   }
 
   const creepMech = tpl.mechanic || null;
-  const bossMaxHp = Math.max(10, Math.round(tpl.max_hp * (1 + T("enemy_hp_mult"))));
+  const bossMaxHp = serverNode
+    ? Math.max(10, Math.round(Number(tpl.max_hp) || 10))
+    : Math.max(10, Math.round(tpl.max_hp * (1 + T("enemy_hp_mult"))));
   state.boss = {
     ...tpl,
     moves: (tpl.moves || []).map((m) => ({ ...m })),
@@ -1412,6 +1520,7 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
     isCreep,
     isElite,
     creepIdx,
+    creepTotal: Array.isArray(stageTpl.creeps) ? stageTpl.creeps.length : 2,
     waveIndex,
     stage: stageTpl.stage,
     rating: stageTpl.rating,

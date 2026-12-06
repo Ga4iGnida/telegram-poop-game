@@ -28,8 +28,12 @@ npm run deploy  # wrangler deploy + загрузка static/
 
 ## Миграции D1
 
-Автоматически **не применяются**. Перед деплоем кода, которому нужна
-новая схема, выполнить вручную:
+В этой итерации добавлены `0012_security_hardening.sql`,
+`0013_payments.sql`, `0014_content_safety.sql`,
+`0015_bot_payment_inbox.sql`, `0016_paid_tugriki.sql`,
+`0017_trusted_battles.sql`, `0018_score_integrity.sql`,
+`0019_battle_resume.sql`, `0020_content_safety.sql`, `0021_endless_routes.sql`, `0022_endless_economy.sql`, `0023_endless_combat_state.sql` и `0024_endless_battle_claim.sql`. Они автоматически **не применяются**. Перед
+деплоем кода, которому нужна новая схема, выполнить вручную:
 
 ```bash
 npm run db:migrate:remote

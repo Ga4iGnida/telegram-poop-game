@@ -140,7 +140,7 @@ function renderStoryActPicker() {
     </button>
     <button class="story-act-card ${storyAct === 2 ? "is-active" : ""}" data-story-act="2" type="button" ${act2Open ? "" : "disabled aria-disabled=\"true\""}>
       <strong>АКТ II</strong>
-      <small>Бывшие подруг · этапы 9–12</small>
+      <small>Чужие бывшие и финал Тани · этапы 9–12</small>
       <small>${act2Open ? (hard ? `Сложность: ${escHtml(tierLabel)}` : "Обычный режим") : "Сначала пройди Акт I"} · Дела: ${act2Cases}/4</small>
       ${act2Open ? "" : `<span class="story-act-lock">ЗАКРЫТО</span>`}
     </button>
@@ -170,7 +170,9 @@ function renderStoryChronicle() {
   renderHardmodePicker();
   renderStoryActPicker();
   document.querySelectorAll("#story-tabs .db-filter-btn").forEach((tb) => {
-    tb.classList.toggle("active", tb.dataset.storyTab === storyTab);
+    const selected = tb.dataset.storyTab === storyTab;
+    tb.classList.toggle("active", selected);
+    tb.setAttribute("aria-selected", selected ? "true" : "false");
   });
   list.innerHTML = "";
   const story = CONFIG.story;
@@ -240,6 +242,7 @@ function renderStoryChronicle() {
     const caseRow = caseRows.find((row) => row.stage === Number(b.stage));
     const caseMeta = caseStatus(caseRow);
     const caseTitle = caseFile(b.stage)?.title || `Дело №${b.stage}`;
+    const aftermath = caseRow?.closed && story.boss_aftermath && story.boss_aftermath[b.id];
     const card = document.createElement("div");
     card.className = "story-chapter-card";
     card.dataset.storyJump = `ch:${i}`;
@@ -251,11 +254,26 @@ function renderStoryChronicle() {
       ${caseRow ? `<div class="story-case-row"><span class="case-status ${caseMeta.cls}">${caseMeta.label}</span><span class="story-case-sep">·</span><span>${escHtml(caseTitle)}</span></div>` : ""}
       ${creepsHtml}
       ${bossHtml}
+      ${aftermath ? `
+        <div class="story-subhead">${escHtml(aftermath.tag || "ПОСЛЕ БОЯ")}</div>
+        ${renderStoryLinesHtml(aftermath.lines)}
+      ` : ""}
     `;
     list.appendChild(card);
   });
 
-  if (storyAct === 2) addSimpleCard(story.epilogue);
+  if (storyAct === 2) {
+    const tier = Number(hardmodePick) || Number(window.HARDMODE_TIER) || 0;
+    const ending = (tier >= 8 && story.epilogue_hardcore)
+      || (tier >= 1 && story.epilogue_hard)
+      || story.epilogue;
+    addSimpleCard(ending, "epilogue");
+    if (caseRows.filter((row) => row.closed).length >= 12
+      && typeof shouldShowArchiveEpilogue === "function"
+      && shouldShowArchiveEpilogue()) {
+      addSimpleCard(story.epilogue_archive);
+    }
+  }
   if (newbie && storyAct === 1) {
     const hint = document.createElement("div");
     hint.className = "muted";
@@ -456,7 +474,7 @@ const RAID_TUTORIAL_STEPS = [
     pointer: "МИРОВОЙ РЕЙД / АРХИВ",
     title: "ШАГ 1/4 · КЕНТЫ И ФАЗЫ",
     icons: [{ icon: "sword", label: "Кенты" }, { icon: "shield", label: "5 фаз босса" }],
-    body: "В мировом ивенте «Соня Сифилисная» (5 000 000 HP, общий пул чата) и в Архиве Владососа сначала идут 4–5 кентов, а затем босс меняет фазу каждые 20% HP — с новой механикой и артом!",
+    body: "В мировом ивенте «Соня Сплетница» (5 000 000 HP, общий пул чата) и в Архиве Созвон-Босса сначала идут 4–5 кентов, а затем босс меняет фазу каждые 20% HP — с новой механикой и артом!",
     tip: "Тапни по портрету босса, чтобы посмотреть его текущие механики."
   },
   {
@@ -478,7 +496,7 @@ const RAID_TUTORIAL_STEPS = [
     pointer: "ГЕРОЙ РЕЙДА",
     title: "ШАГ 3/4 · АРТЁМ, ПОХУИЗМ И СОХРАНЕНИЕ В СОЛО",
     icons: [{ avatar: "/game/assets/chars/artem_hero.webp", label: "Артём" }, { icon: "shield", label: "Сейв" }],
-    body: "В рейде Сони Артём доступен бесплатно всем участникам, а в Архиве Владососа прогресс сохраняется после каждого кента и фазы — можно выйти и продолжить позже!",
+    body: "В рейде Сони гость доступен бесплатно всем участникам, а в Архиве Созвон-Босса прогресс сохраняется после каждого кента и фазы — можно выйти и продолжить позже!",
     tip: "В мировой зачёт Сони идёт твой лучший урон за сутки (UTC+7)."
   },
   {
@@ -611,7 +629,7 @@ function openEnemyModal(enemy, overrideStage = null, isCreepFlag = null) {
   const isCr = isCreepFlag !== null ? isCreepFlag : !!enemy.isCreep;
   const stageNum = overrideStage || enemy.stage || "?";
   $("enemy-modal-tag").textContent = ((state && state.mode === "raid") || enemy.isRaidBoss || enemy.isRaidKent)
-    ? ((enemy.isKent || enemy.isRaidKent) ? "КЕНТ ВЛАДОСОСА" : `РЕЙД · ФАЗА ${enemy.phaseNum || 1}/5`)
+    ? ((enemy.isKent || enemy.isRaidKent) ? "КЕНТ БОССА" : `РЕЙД · ФАЗА ${enemy.phaseNum || 1}/5`)
     : (isCr
       ? `ШЕСТЁРКА ЭТАПА ${stageNum}`
       : `БОСС · ${enemy.rating}/10 · ЭТАП ${stageNum}/${(CONFIG && CONFIG.bosses) ? CONFIG.bosses.length : 12}`);
@@ -712,7 +730,7 @@ const CASE_FILES = {
   },
   5: {
     title: "Дело №5 · Три километра",
-    clue_seen: "Влад называл расстояние чувством. Чувство жило в том же дворе и отвечало сердечками в три ночи.",
+    clue_seen: "Первый Бывший называл расстояние чувством. Чувство жило в том же дворе и отвечало сердечками в три ночи.",
     clue_clear: "Три километра, два сердечка, один закрытый реестр. Штраф списан вместе с понтами.",
   },
   6: {
@@ -722,18 +740,18 @@ const CASE_FILES = {
   },
   7: {
     title: "Дело №7 · Дверной вопрос",
-    clue_seen: "Влад №2 выбил дверь и назвал это силой. Петли назвали это сантехникой.",
+    clue_seen: "Второй Бывший громко хлопнул дверью и назвал это силой. Петли назвали это сантехникой.",
     clue_clear: "Дверь отправилась в коллекцию Жени. Вход — только по кассете.",
   },
   8: {
     title: "Дело №8 · Турникет 10/10",
     clue_seen: "Никита обещал вернуться. Турникет запомнил его лицо и заранее открыл кредитную линию.",
-    clue_clear: "Кредит не одобрен, 10/10 по шкале уёбка вычтено. Турникет выдохнул.",
+    clue_clear: "Кредит не одобрен, 10/10 по шкале грубияна вычтено. Турникет выдохнул.",
   },
   9: {
     title: "Дело №9 · Один билет, два рейса",
     clue_seen: "Кидала взял кредит «на нас». В билете было два рейса и ни одного пассажира.",
-    clue_clear: "Счёт закрыт с процентами. Командировочные, Лизочка, не возвращаются.",
+    clue_clear: "Счёт закрыт с процентами. Командировочные, Лиза, не возвращаются.",
   },
   10: {
     title: "Дело №10 · Плоскогубцы",
@@ -747,7 +765,7 @@ const CASE_FILES = {
   },
   12: {
     title: "Дело №12 · Архив на 50 гигабайт",
-    clue_seen: "Пятилетняя хранила смех, фотографии и телевизор по чеку. Архив был её единственной собственностью.",
+    clue_seen: "Бывшая, с которой пять лет, хранила смех, фотографии и телевизор по чеку. Архив был её единственной собственностью.",
     clue_clear: "Хор выключен, микрофон забран, кассета перемотана. Пять лет закрыты без права перезаписи.",
   },
 };
@@ -867,7 +885,9 @@ function renderDossier() {
   const list = $("dossier-list");
   if (!list) return;
   document.querySelectorAll("#dossier-tabs .db-filter-btn").forEach((tb) => {
-    tb.classList.toggle("active", tb.dataset.dossierTab === dossierTab);
+    const selected = tb.dataset.dossierTab === dossierTab;
+    tb.classList.toggle("active", selected);
+    tb.setAttribute("aria-selected", selected ? "true" : "false");
   });
   list.innerHTML = "";
   if (dossierTab === "main") list.insertAdjacentHTML("beforeend", renderCaseArchiveCard());
@@ -881,7 +901,7 @@ function renderDossier() {
     }
     const boss = rev.boss;
     const maxHpDefault = (rev.solo_config && rev.solo_config.hp) || (RAID_STATE && RAID_STATE.max_hp) || 5000000;
-    const bossLabel = rev.id === "vlad_husband" ? `${boss.name} (Хаванов)` : boss.name;
+    const bossLabel = boss.name;
     if (boss) {
       const phases = boss.phases || [];
       const p0 = phases[0] || {};
@@ -1008,10 +1028,11 @@ function renderDossier() {
   });
 }
 
-let RAID_STATE = { event_id: "sonya_syphilis", active: true, title: "Бывшая Артёма", boss_name: "Соня Сифилисная", max_hp: 5000000, current_hp: 5000000 };
+let RAID_STATE = { event_id: "sonya_syphilis", active: true, title: "Бывшая гостя", boss_name: "Соня Сплетница", max_hp: 5000000, current_hp: 5000000 };
 let RAID_PARTICIPANT = null;
 let RAID_LEADERBOARD = [];
 let lbTab = "global";
+let lbLoadError = null;
 let crownBurstTimer = null;
 
 function renderRaidMenuBanner() {
@@ -1196,6 +1217,15 @@ function lbRankBadge(rank) {
   return `#${rank}`;
 }
 
+function lbProofBadge(row) {
+  const status = row && row.verification_status;
+  if (row && row.endless_verified === false) return ' <span class="muted" title="\u0421\u0442\u0430\u0440\u044b\u0439 \u0440\u0435\u043a\u043e\u0440\u0434 \u0431\u0435\u0437 \u0441\u0435\u0440\u0432\u0435\u0440\u043d\u043e\u0433\u043e \u0434\u043e\u043a\u0430\u0437\u0430\u0442\u0435\u043b\u044c\u0441\u0442\u0432\u0430">legacy</span>';
+  if (status === "verified") return ' <span class="muted" title="\u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043d\u043e \u0441\u0435\u0440\u0432\u0435\u0440\u043e\u043c">\u2705</span>';
+  if (status === "mixed") return ' <span class="muted" title="\u0415\u0441\u0442\u044c \u0441\u0442\u0430\u0440\u044b\u0435 \u043d\u0435\u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0451\u043d\u043d\u044b\u0435 \u0437\u0430\u043f\u0438\u0441\u0438">\u26a0\ufe0f</span>';
+  if (status === "unverified") return ' <span class="muted" title="\u041d\u0435\u0442 \u0441\u0435\u0440\u0432\u0435\u0440\u043d\u043e\u0433\u043e replay">\u26a0\ufe0f</span>';
+  return ' <span class="muted" title="\u0421\u0442\u0430\u0440\u044b\u0439 \u0440\u0435\u043a\u043e\u0440\u0434 \u0431\u0435\u0437 \u0441\u0435\u0440\u0432\u0435\u0440\u043d\u043e\u0433\u043e \u0434\u043e\u043a\u0430\u0437\u0430\u0442\u0435\u043b\u044c\u0441\u0442\u0432\u0430">legacy</span>';
+}
+
 function renderLeaderboard() {
   const list = $("leaderboard-list");
   list.innerHTML = "";
@@ -1210,6 +1240,20 @@ function renderLeaderboard() {
       renderLeaderboard();
     };
   });
+
+  const tabRows = lbTab === "endless" ? ENDLESS_LEADERBOARD : lbTab === "raid" ? RAID_LEADERBOARD : LEADERBOARD;
+  if (lbLoadError) {
+    const err = document.createElement("div");
+    err.className = "dossier-item leaderboard-error";
+    err.innerHTML = `<div class="dossier-meta"><strong>Рейтинг не загрузился</strong><div class="muted">${escHtml(lbLoadError)}</div><button class="btn-small" type="button">ПОВТОРИТЬ</button></div>`;
+    const retry = err.querySelector("button");
+    if (retry) retry.onclick = () => {
+      sfx("click");
+      if (typeof window.reloadLeaderboardData === "function") window.reloadLeaderboardData();
+    };
+    list.appendChild(err);
+    if (!(tabRows && tabRows.length)) return;
+  }
 
   if (lbTab === "endless") {
     const head = document.createElement("div");
@@ -1232,11 +1276,11 @@ function renderLeaderboard() {
       const crown = r.raid_crown ? ` <img src="/game/assets/icons/icon_crown.png" class="px-ico-sm crown-ico" title="Топ-${r.raid_crown} рейда" alt="Корона" />` : "";
       div.innerHTML = `
         <div>
-          <strong>${lbRankBadge(r.rank)} ${escHtml(r.display_name)}${uname}${crown}</strong>
-          <div class="muted">Макс волна: ${r.endless_best_wave || 0}</div>
+          <strong>${lbRankBadge(r.rank)} ${escHtml(r.display_name)}${uname}${crown}${lbProofBadge(r)}</strong>
+          <div class="muted">Макс волна: ${(r.endless_verified === true || Number(r.verified_endless_wave || 0) > 0) ? Number(r.verified_endless_wave || 0) : Number(r.endless_best_wave || 0)}</div>
         </div>
         <div style="text-align:right;">
-          <strong style="color:#c49bff;font-size:15px;font-family:var(--font-pixel);">${r.endless_best_score || 0}</strong>
+          <strong style="color:#c49bff;font-size:15px;font-family:var(--font-pixel);">${(r.endless_verified === true || Number(r.verified_endless_wave || 0) > 0) ? Number(r.verified_endless_score || 0) : Number(r.endless_best_score || 0)}</strong>
           <div class="muted">очков</div>
         </div>
       `;
@@ -1252,6 +1296,10 @@ function renderLeaderboard() {
     head.className = "dossier-item";
     head.innerHTML = `<div class="dossier-meta">Рейд «${escHtml(ev.title || "Бывший Муж Риты")}» · Осталось HP: ${(ev.current_hp ?? 500000).toLocaleString("ru-RU")} / ${(ev.max_hp || 500000).toLocaleString("ru-RU")} (учитывается макс. урон за день)</div>`;
     list.appendChild(head);
+    const provisional = document.createElement("div");
+    provisional.className = "dossier-item";
+    provisional.textContent = "\u26a0\ufe0f \u041f\u0440\u0435\u0434\u0432\u0430\u0440\u0438\u0442\u0435\u043b\u044c\u043d\u044b\u0435 \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\u044b: \u0443\u0440\u043e\u043d \u043e\u0442\u043f\u0440\u0430\u0432\u043b\u044f\u0435\u0442 \u043a\u043b\u0438\u0435\u043d\u0442, \u0441\u0435\u0440\u0432\u0435\u0440\u043d\u043e\u0433\u043e replay \u043d\u0435\u0442. \u041d\u0430\u0433\u0440\u0430\u0434\u044b \u0437\u0430\u0431\u043b\u043e\u043a\u0438\u0440\u043e\u0432\u0430\u043d\u044b.";
+    list.appendChild(provisional);
 
     if (!RAID_LEADERBOARD.length) {
       const empty = document.createElement("div");
@@ -1268,7 +1316,7 @@ function renderLeaderboard() {
       const crown = r.rank <= 3 ? ` <img src="/game/assets/icons/icon_crown.png" class="px-ico-sm crown-ico" alt="Корона" />` : "";
       div.innerHTML = `
         <div>
-          <strong>${lbRankBadge(r.rank)} ${escHtml(r.display_name)}${uname}${crown}</strong>
+          <strong>${lbRankBadge(r.rank)} ${escHtml(r.display_name)}${uname}${crown}${lbProofBadge(r)}</strong>
           <div class="muted">Макс заход: ${r.best_run_damage.toLocaleString("ru-RU")} · Кентов: ${r.kents_killed}</div>
         </div>
         <div style="text-align:right;">
@@ -1292,7 +1340,7 @@ function renderLeaderboard() {
   if (!LEADERBOARD.length) {
     const emptyCard = document.createElement("div");
     emptyCard.className = "dossier-item";
-    emptyCard.innerHTML = `<div class="dossier-meta">Пока пусто. Стань первым, кто разъебёт Пятилетнюю (10/10) и весь хор бывших!</div>`;
+    emptyCard.innerHTML = `<div class="dossier-meta">Пока пусто. Стань первым, кто закроет Бывшую на пять лет (10/10) и весь хор бывших!</div>`;
     list.appendChild(emptyCard);
     return;
   }
@@ -1313,7 +1361,7 @@ function renderLeaderboard() {
     const crown = r.raid_crown ? ` <img src="/game/assets/icons/icon_crown.png" class="px-ico-sm crown-ico" title="Топ-${r.raid_crown} рейда" alt="Корона" />` : "";
     div.innerHTML = `
       <div>
-        <strong>${rankBadge} ${escHtml(r.display_name)}${uname}${crown}</strong>
+        <strong>${rankBadge} ${escHtml(r.display_name)}${uname}${crown}${lbProofBadge(r)}</strong>
         <div class="muted">Макс этап: ${r.max_stage}/${(CONFIG && CONFIG.bosses) ? CONFIG.bosses.length : 12} · Побед: ${r.wins_count}${turns}</div>
         <div class="lb-act-line"><span>Акт I · ${d1Txt}</span><b>${act1.toLocaleString("ru-RU")}</b></div>
         <div class="lb-act-line"><span>Акт II · ${d2Txt}</span><b>${act2 > 0 ? act2.toLocaleString("ru-RU") : "не начат"}</b></div>
@@ -1528,24 +1576,43 @@ function openCampScreen() {
   }
 }
 
-function resolveCamp(kind) {
+async function resolveCamp(kind) {
   const endless = state.mode === "endless";
   const f = state.fork;
   if (!endless && (!f || f.done)) return;
   $("modal-fork").classList.add("hidden");
+  if (endless && state.endlessServer) {
+    try {
+      const e = ensureEndlessState();
+      const route = await endlessApi("complete", {
+        run_id: state.runId,
+        transition_id: `camp:${e.cycle}:${e.node}`,
+        choice: kind,
+        expected_version: e.stateVersion || 0
+      });
+      applyEndlessRoute(route);
+      await finishEndlessNode();
+      return;
+    } catch (err) {
+      console.warn("endless camp rejected", err);
+      if (await refreshEndlessConflict(err)) return;
+      if (typeof showToast === "function") showToast("Сервер не подтвердил привал. Попробуй ещё раз.");
+      return;
+    }
+  }
   if (kind === "heal") {
     const heal = Math.max(1, Math.round(state.hero.maxHp * 0.35));
     state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + heal);
-    logMsg(`Лагерь: +${heal} HP.`);
+    logMsg(`Отдых: +${heal} HP.`);
   } else if (kind === "remove") {
     removeWeakestCardFromDeck();
   } else if (kind === "summon") {
     const e = ensureEndlessState();
     e.buffs.summon = (((CONFIG && CONFIG.endless) || {}).buff || {}).fights || 3;
-    logMsg("Костёр: +30% урона суммонов на 3 боя.");
+    logMsg("Привал: +30% к урону суммонов на 3 боя.");
   } else {
     Object.values(state.allies || {}).forEach((al) => { al.cd = 0; });
-    logMsg("Лагерь: напарницы заряжены!");
+    logMsg("Привал: союзники отдохнули!");
   }
   if (endless) { finishEndlessNode(); return; }
   finishForkNode();
@@ -1565,6 +1632,78 @@ function endlessCfg() {
   return (CONFIG && CONFIG.endless) || { branches: [], mutators: [], trader: [], tokens: {}, buff: {} };
 }
 
+function endlessServerAvailable() {
+  return Boolean(TOKEN && typeof fetch === "function" && state && state.runId);
+}
+
+async function endlessApi(path, payload) {
+  const query = path === "state" && payload && payload.run_id
+    ? `?run_id=${encodeURIComponent(payload.run_id)}`
+    : "";
+  const resp = await fetch(`/api/game/endless/${path}${query}`, {
+    method: path === "state" ? "GET" : "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: path === "state" ? undefined : JSON.stringify({ token: TOKEN, ...payload })
+  });
+  const data = await resp.json();
+  if (!resp.ok || !data || data.ok !== true || !data.endless) {
+    throw new Error((data && data.error) || `endless ${path} failed`);
+  }
+  return data.endless;
+}
+
+function applyEndlessRoute(route) {
+  if (!route) return;
+  const e = ensureEndlessState();
+  state.endlessServer = true;
+  state.endlessRoute = route;
+  e.cycle = Math.max(1, Number(route.cycle) || 1);
+  e.node = Math.max(0, Number(route.node_index) || 0);
+  e.tokens = Math.max(0, Number(route.tokens) || 0);
+  e.offers = (route.offers || []).map((o) => String(o.id));
+  e.kind = route.current_kind || null;
+  e.buffs = route.buffs || e.buffs || { atk: 0, summon: 0 };
+  e.mutator = route.mutator ? route.mutator.id : e.mutator;
+  e.nodeStatus = route.node_status || "offers";
+  e.bought = route.node && Array.isArray(route.node.bought) ? route.node.bought.slice() : [];
+  e.stateVersion = Math.max(0, Number(route.state_version) || 0);
+  e.lastEvent = route.last_event || null;
+  state._serverEndlessNode = route.node || null;
+  if (route.risk_buff && Number(route.risk_buff.pct) > 0) {
+    state._riskDmgBuff = { pct: Number(route.risk_buff.pct) || 0.15, turns: Math.max(1, Number(route.risk_buff.turns) || 2) };
+    state._riskToken = route.risk_buff.token || state._riskToken || null;
+  }
+  if (Array.isArray(route.deck) && route.deck.length) state.deck = route.deck.slice();
+  if (route.deck_levels && typeof route.deck_levels === "object") state.cardLevels = { ...route.deck_levels };
+  if (Array.isArray(route.items)) state.items = route.items.slice();
+  state.endlessWave = route.node && route.node.wave
+    ? Number(route.node.wave)
+    : (e.cycle - 1) * 5 + e.node + 1;
+  // Route HP is authoritative only on noncombat stops; after a battle the
+  // snapshot is applied by the trusted action layer.
+  if (route.node_status === "active" && route.node && (route.node.kind === "camp" || route.node.kind === "trader")) {
+    if (Number(route.hero_max_hp) > 0) state.hero.maxHp = Number(route.hero_max_hp);
+    if (Number(route.hero_hp) > 0) state.hero.hp = Math.min(state.hero.maxHp, Number(route.hero_hp));
+  } else if (route.risk_buff && Number(route.hero_hp) > 0) {
+    // The risk endpoint already charged the authoritative route HP.
+    state.hero.hp = Math.min(state.hero.maxHp, Number(route.hero_hp));
+  }
+}
+
+async function refreshEndlessConflict(err) {
+  const msg = String((err && err.message) || err || "");
+  if (!msg.includes("state_conflict") && !msg.includes("deck_conflict")) return false;
+  try {
+    const route = await endlessApi("state", { run_id: state.runId });
+    applyEndlessRoute(route);
+    if (typeof showToast === "function") showToast("Маршрут обновился в другой вкладке. Проверь узел ещё раз.");
+    startEndlessNode();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 function ensureEndlessState() {
   if (!state.endless) {
     const muts = endlessCfg().mutators || [];
@@ -1577,7 +1716,7 @@ function ensureEndlessState() {
   return state.endless;
 }
 
-function startEndlessRun() {
+async function startEndlessRun() {
   const e = ensureEndlessState();
   e.cycle = 1;
   e.node = 0;
@@ -1585,14 +1724,64 @@ function startEndlessRun() {
   e.atkPct = 0;
   e.buffs = { atk: 0, summon: 0 };
   e.seen = [];
+  state._serverEndlessNode = null;
+  state.endlessRoute = null;
   const muts = endlessCfg().mutators || [];
   e.mutator = (muts[0] && muts[0].id) || null;
+  state.endlessServer = false;
+  if (endlessServerAvailable()) {
+    try {
+      const route = await endlessApi("start", {
+        run_id: state.runId,
+        hero_id: state.heroId || "tanya",
+        hero_hp: state.hero.hp,
+        hero_max_hp: state.hero.maxHp
+      });
+      applyEndlessRoute(route);
+    } catch (err) {
+      console.warn("endless server start failed; using legacy route", err);
+      state.endlessServer = false;
+    }
+  }
   startEndlessNode();
 }
 
 function startEndlessNode() {
   const e = ensureEndlessState();
   state.busy = false;
+  const route = state.endlessServer ? state.endlessRoute : null;
+  if (route) {
+    applyEndlessRoute(route);
+    if ($("screen-reward")) $("screen-reward").classList.remove("active");
+    e.branch = null;
+    e.stock = [];
+    e.bought = [];
+    e.fog = null;
+    if (route.node_status === "offers") {
+      e.pending = "branch";
+      saveRunProgress();
+      openEndlessBranchScreen();
+      return;
+    }
+    if (route.node_status === "active" && route.node) {
+      const kind = route.node.kind;
+      if (kind === "camp") { openCampScreen(); return; }
+      if (kind === "trader") { openTraderScreen(); return; }
+      if (kind === "event") { openEndlessEvent(); return; }
+      if (kind === "wave" || kind === "elite" || kind === "boss") {
+        e.pending = null;
+        saveRunProgress();
+        startEncounter(0, 0);
+        return;
+      }
+    }
+    if (route.node_status === "failed" || route.status === "failed") {
+      if (typeof showToast === "function") showToast("Забег завершён: узел не пройден.");
+      return;
+    }
+    return;
+  }
+  // Legacy/local fallback for guests and offline play.
   state.endlessWave = (e.cycle - 1) * 5 + e.node + 1;
   e.branch = null;
   e.kind = null;
@@ -1651,11 +1840,31 @@ function openEndlessBranchScreen() {
   });
 }
 
-function chooseEndlessBranch(bid) {
+async function chooseEndlessBranch(bid) {
   const e = ensureEndlessState();
   if (e.pending !== "branch" || e.branch) return;
   e.branch = bid;
   $("modal-fork").classList.add("hidden");
+  if (state.endlessServer) {
+    try {
+      const route = await endlessApi("choose", { run_id: state.runId, choice: bid });
+      applyEndlessRoute(route);
+      e.pending = null;
+      e.branch = null;
+      saveRunProgress();
+      if (route.node && (route.node.kind === "wave" || route.node.kind === "elite" || route.node.kind === "boss")) {
+        startEncounter(0, 0);
+      } else {
+        startEndlessNode();
+      }
+      return;
+    } catch (err) {
+      console.warn("endless choose rejected", err);
+      e.branch = null;
+      startEndlessNode();
+      return;
+    }
+  }
   if (bid === "wave" || bid === "elite") {
     e.kind = bid;
     e.pending = null;
@@ -1698,45 +1907,57 @@ function openTraderScreen() {
     "УЙТИ",
     "Закрыть лавку",
     "Дальше по кругу.",
-    () => finishEndlessNode(),
+    () => leaveEndlessTrader(),
     "/game/assets/endless/endless_leave.png",
     "Уйти"
   );
 }
 
-function buyTrader(id) {
+async function buyTrader(id) {
   const e = ensureEndlessState();
   if (e.pending !== "trader" || (e.bought || []).includes(id)) return;
   const t = (endlessCfg().trader || []).find((x) => x.id === id);
   if (!t || e.tokens < t.price) { logMsg("Не хватает талонов смены!"); return; }
+  if (state.endlessServer) {
+    try {
+      const route = await endlessApi("trader", { run_id: state.runId, item_id: id });
+      applyEndlessRoute(route);
+      if (route.last_event && route.last_event.relic && typeof logMsg === "function") {
+        logMsg(`Торговец выдал реликвию: ${route.last_event.relic}.`);
+      }
+      if ((id === "cd_reset" || id === "rage_boost") && typeof logMsg === "function") {
+        logMsg("Эффект применится в начале следующего боя.");
+      }
+      saveRunProgress();
+      openTraderScreen();
+      return;
+    } catch (err) {
+      console.warn("endless trader rejected", err);
+      if (await refreshEndlessConflict(err)) return;
+      if (typeof showToast === "function") showToast("Сервер не подтвердил покупку. Талоны не списаны.");
+      return;
+    }
+  }
   e.tokens -= t.price;
   e.bought.push(id);
   if (id === "potion_full") {
     state.hero.hp = state.hero.maxHp;
-    logMsg("Зелье: HP восстановлено полностью.");
   } else if (id === "relic") {
     grantForkItem("rare");
   } else if (id === "cd_reset") {
     state.cardCooldowns = {};
     Object.values(state.allies || {}).forEach((al) => { al.cd = 0; });
-    logMsg("КД карт и напарниц сброшено.");
   } else if (id === "buff_copy") {
-    const fights = (endlessCfg().buff || {}).fights || 3;
-    e.buffs.atk = Math.max(e.buffs.atk || 0, fights);
-    logMsg("Копия баффа: +15% урона на 3 боя.");
+    e.buffs.atk = Math.max(e.buffs.atk || 0, (endlessCfg().buff || {}).fights || 3);
   } else if (id === "max_hp_up") {
     state.hero.maxHp += 12;
     state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + 12);
-    logMsg("Термос с бульоном: +12 макс. HP и +12 HP.");
   } else if (id === "epic_relic") {
     grantForkItem("epic");
   } else if (id === "buff_summon") {
-    const fights = (endlessCfg().buff || {}).fights || 3;
-    e.buffs.summon = Math.max(e.buffs.summon || 0, fights);
-    logMsg("Премия бригаде: +30% к статам суммонов на 3 боя.");
+    e.buffs.summon = Math.max(e.buffs.summon || 0, (endlessCfg().buff || {}).fights || 3);
   } else if (id === "rage_boost") {
     state.hero.rage = Math.min(100, (state.hero.rage || 0) + 50);
-    logMsg("Заряд злости: +50% Ярости.");
   }
   saveRunProgress();
   openTraderScreen();
@@ -1754,7 +1975,7 @@ function openEndlessEvent(force) {
       $("modal-fork").classList.add("hidden");
       grantForkItem("rare");
       e.tokens += (((endlessCfg().tokens || {}).event) || 1);
-      finishEndlessNode();
+      finishEndlessEventChoice("chest");
     });
     return;
   }
@@ -1763,7 +1984,7 @@ function openEndlessEvent(force) {
   if (!pool.length) { e.seen = []; pool = events; }
   const forced = force && events.find((x) => x.id === force);
   const ev = forced || pool[Math.floor(Math.random() * pool.length)];
-  if (!ev) { e.tokens += 1; finishEndlessNode(); return; }
+  if (!ev) { e.tokens += 1; finishEndlessEventChoice("empty"); return; }
   e.fog = ev.id;
   saveRunProgress();
   renderForkModal(ev.tag || "ДЫМ'ОК · ИСТОРИЯ", ev.title, ev.text, ev.art || null);
@@ -1774,22 +1995,62 @@ function openEndlessEvent(force) {
   });
 }
 
-function applyEndlessChoice(ch) {
+async function applyEndlessChoice(ch) {
   const e = ensureEndlessState();
   $("modal-fork").classList.add("hidden");
   const h = state.hero;
   if (ch.hp) {
     h.hp = Math.max(1, Math.min(h.maxHp, h.hp + ch.hp));
-    logMsg(ch.hp > 0 ? `Событие: +${ch.hp} HP.` : `Событие: ${ch.hp} HP.`);
   }
   if (ch.atk) e.atkPct = Math.round(((e.atkPct || 0) + ch.atk) * 100) / 100;
   if (ch.tug) e.tokens += Math.max(1, Math.round(ch.tug * 20));
   if (ch.item) grantForkItem(ch.item);
   if (e.fog && e.fog !== "chest" && !(e.seen || []).includes(e.fog)) e.seen = [...(e.seen || []), e.fog];
+  if (state.endlessServer) {
+    try {
+      const route = await endlessApi("complete", {
+        run_id: state.runId,
+        transition_id: `event:${e.cycle}:${e.node}:${e.fog || "event"}`,
+        choice: String(e.fog || "event")
+      });
+      applyEndlessRoute(route);
+    } catch (err) {
+      console.warn("endless event rejected", err);
+      if (typeof showToast === "function") showToast("Сервер не подтвердил событие. Попробуй ещё раз.");
+      return;
+    }
+  }
   finishEndlessNode();
 }
 
-function finishEndlessNode() {
+async function completeEndlessServerChoice(choice, transitionId) {
+  if (!state.endlessServer) { finishEndlessNode(); return; }
+  const e = ensureEndlessState();
+  try {
+    const route = await endlessApi("complete", {
+      run_id: state.runId,
+      transition_id: transitionId || `${choice}:${e.cycle}:${e.node}`,
+      choice,
+      expected_version: e.stateVersion || 0
+    });
+    applyEndlessRoute(route);
+    await finishEndlessNode();
+  } catch (err) {
+    console.warn("endless noncombat completion rejected", err);
+    if (await refreshEndlessConflict(err)) return;
+    if (typeof showToast === "function") showToast("Сервер не подтвердил узел. Попробуй ещё раз.");
+  }
+}
+
+function leaveEndlessTrader() {
+  completeEndlessServerChoice("leave");
+}
+
+function finishEndlessEventChoice(choice) {
+  completeEndlessServerChoice(choice);
+}
+
+async function finishEndlessNode() {
   const e = ensureEndlessState();
   e.pending = null;
   e.branch = null;
@@ -1797,6 +2058,17 @@ function finishEndlessNode() {
   e.stock = [];
   e.bought = [];
   e.fog = null;
+  if (state.endlessServer) {
+    try {
+      const route = await endlessApi("state", { run_id: state.runId });
+      applyEndlessRoute(route);
+    } catch (err) {
+      console.warn("endless state refresh failed", err);
+    }
+    saveRunProgress();
+    startEndlessNode();
+    return;
+  }
   e.node += 1;
   if (e.node >= 5) {
     e.cycle += 1;
@@ -1804,14 +2076,27 @@ function finishEndlessNode() {
     const muts = endlessCfg().mutators || [];
     const next = muts[(e.cycle - 1) % Math.max(1, muts.length)];
     e.mutator = (next && next.id) || null;
-    logMsg(`КРУГ ЗАКРЫТ! Новый мутатор: ${next ? next.name : "нет"} — ${next ? next.desc : ""}`);
   }
   saveRunProgress();
   startEndlessNode();
 }
 
-function resumeEndlessNode() {
+async function resumeEndlessNode() {
   const e = ensureEndlessState();
+  if (typeof SERVER_ACTIVE_BATTLE !== "undefined" && SERVER_ACTIVE_BATTLE
+    && SERVER_ACTIVE_BATTLE.status === "active" && SERVER_ACTIVE_BATTLE.mode === "endless") {
+    return false;
+  }
+  if (state.endlessServer) {
+    try {
+      const route = await endlessApi("state", { run_id: state.runId });
+      applyEndlessRoute(route);
+      startEndlessNode();
+      return true;
+    } catch (err) {
+      console.warn("endless resume failed; keeping local state", err);
+    }
+  }
   if (e.pending === "branch") { openEndlessBranchScreen(); return true; }
   if (e.pending === "trader") { openTraderScreen(); return true; }
   if (e.pending === "camp") { openCampScreen(); return true; }

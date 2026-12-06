@@ -52,6 +52,7 @@ function getActiveAllies(heroId = null) {
 }
 
 let SERVER_SAVED_RUN = null;
+let SERVER_ACTIVE_BATTLE = null;
 
 function getRunSaveKey() {
   const uid = (PLAYER && PLAYER.user_id) ? PLAYER.user_id : "guest";
@@ -91,6 +92,8 @@ function buildRunSavePayload() {
     lockedCardIdx: state.lockedCardIdx ?? -1,
     battleTurn: state.battleTurn || 1,
     pendingReward: state.pendingReward || null,
+    riskDmgBuff: state._riskDmgBuff || null,
+    riskToken: state._riskToken || null,
     heroId: state.heroId || "tanya",
     activeAllies: state.activeAllies || [],
     items: state.items || [],
@@ -105,8 +108,12 @@ function buildRunSavePayload() {
     tutorial: (typeof tutActive !== "undefined" && tutActive) ? { step: tutStepIdx } : null,
     fork: state.fork || null,
     endless: state.endless || null,
+    endlessServer: !!state.endlessServer,
+    endlessRoute: state.endlessRoute || null,
     raid: state.raid || null,
     hardmodeTier: (window.HARDMODE_TIER || 0),
+    combatProtocol: 3,
+    legacyRun: !!state.legacyRun,
     ts: Date.now()
   };
 }
@@ -132,7 +139,7 @@ function saveRunProgress(localOnly) {
     SERVER_SAVED_RUN = payload;
     localStorage.setItem(getRunSaveKey(), JSON.stringify(payload));
     if (TOKEN && typeof fetch === "function") {
-      fetch("/api/game/save", {
+      apiFetch("/api/game/save", {
         method: "POST",
         keepalive: true,
         headers: { "Content-Type": "application/json" },
@@ -184,13 +191,14 @@ function clearRaidSavedRun() {
 
 function clearSavedRun() {
   SERVER_SAVED_RUN = null;
+  SERVER_ACTIVE_BATTLE = null;
   try {
     localStorage.removeItem(getRunSaveKey());
   } catch (_) {}
   clearRaidSavedRun();
   if (TOKEN && typeof fetch === "function") {
     try {
-      fetch("/api/game/save", {
+      apiFetch("/api/game/save", {
         method: "POST",
         keepalive: true,
         headers: { "Content-Type": "application/json" },
@@ -225,6 +233,20 @@ function updateContinueButton() {
     syncStartButtonPriority();
     return;
   }
+  if (SERVER_ACTIVE_BATTLE && SERVER_ACTIVE_BATTLE.status === "active") {
+    btn.classList.remove("hidden");
+    if (lbl) {
+      const snap = SERVER_ACTIVE_BATTLE.snapshot || {};
+      const hp = Number((snap.hero && snap.hero.hp) || 0);
+      const maxHp = Math.max(1, Number((snap.hero && snap.hero.max_hp) || 1));
+      const battle = SERVER_ACTIVE_BATTLE;
+      lbl.textContent = battle.mode === "endless"
+        ? `ПРОДОЛЖИТЬ (БЕСКОНЕЧНЫЙ · СЕРВЕР · ${hp}/${maxHp} HP)`
+        : `ПРОДОЛЖИТЬ (ЭТ. ${battle.stage}/${(CONFIG && CONFIG.bosses) ? CONFIG.bosses.length : 12} · СЕРВЕР · ${hp}/${maxHp} HP)`;
+    }
+    syncStartButtonPriority();
+    return;
+  }
   const saved = loadSavedRun();
   if (!saved) {
     btn.classList.add("hidden");
@@ -241,12 +263,141 @@ function updateContinueButton() {
   syncStartButtonPriority();
 }
 
+async function refreshServerActiveBattle() {
+  if (!TOKEN || typeof apiFetch !== "function") return null;
+  try {
+    const res = await apiFetch("/api/game/battle/active", { headers: authHeaders(), cache: "no-store" }, 5000);
+    if (!res.ok) return null;
+    const data = await res.json();
+    SERVER_ACTIVE_BATTLE = data && data.ok && data.battle ? data.battle : null;
+    updateContinueButton();
+    return SERVER_ACTIVE_BATTLE;
+  } catch (_) {
+    return null;
+  }
+}
+
+function buildRunStateFromBattle(battle) {
+  const setup = (battle && battle.setup) || {};
+  const snap = (battle && battle.snapshot) || {};
+  const hero = snap.hero || setup.hero || {};
+  const boss = snap.boss || setup.boss || {};
+  const moves = Array.isArray(boss.moves) ? boss.moves.slice() : [];
+  const moveIndex = Math.max(0, Number(boss.move_index) || 0);
+  return {
+    v: 3,
+    mode: battle.mode === "endless" ? "endless" : "story",
+    runId: battle.run_id,
+    stageIndex: battle.mode === "endless" ? 0 : Math.max(0, Number(battle.stage) - 1),
+    waveIndex: Math.max(0, Number(battle.wave) || 0),
+    endlessWave: Math.max(1, Number(battle.endless_wave) || 1),
+    score: 0,
+    actScore: 0,
+    totalTurns: 0,
+    totalDamage: 0,
+    deck: Array.isArray(setup.deck) ? setup.deck.slice() : [],
+    cardLevels: { ...(setup.card_levels || {}) },
+    heroId: battle.hero || "tanya",
+    activeAllies: [],
+    allies: {},
+    items: Array.isArray(snap.items) ? snap.items.slice() : (Array.isArray(setup.items) ? setup.items.slice() : []),
+    summons: Array.isArray(snap.summons) ? snap.summons.slice() : [],
+    enemySummons: Array.isArray(snap.enemy_summons) ? snap.enemy_summons.slice() : [],
+    lastPlayedCardId: snap.last_played || null,
+    cardCooldowns: { ...(snap.cooldowns || {}) },
+    costMods: {},
+    hand: Array.isArray(snap.hand) ? snap.hand.slice() : (Array.isArray(setup.hand) ? setup.hand.slice() : []),
+    drawPile: Array.isArray(snap.draw_pile) ? snap.draw_pile.slice() : (Array.isArray(setup.draw_pile) ? setup.draw_pile.slice() : []),
+    discardPile: Array.isArray(snap.discard_pile) ? snap.discard_pile.slice() : (Array.isArray(setup.discard_pile) ? setup.discard_pile.slice() : []),
+    hero: {
+      hp: Math.max(0, Number(hero.hp) || 0),
+      maxHp: Math.max(1, Number(hero.max_hp) || 1),
+      energy: Math.max(0, Number(hero.energy) || 0),
+      maxEnergy: Math.max(1, Number(hero.energy_per_turn) || 3),
+      block: Math.max(0, Number(hero.block) || 0),
+      rage: Math.max(0, Number(hero.rage) || 0),
+      combo: Math.max(0, Number(hero.combo) || 0),
+      poison: Math.max(0, Number(hero.poison) || 0),
+      burn: Math.max(0, Number(hero.burn) || 0),
+      burnTurns: Math.max(0, Number(hero.burn_turns) || 0),
+      vulnerableTurns: Math.max(0, Number(hero.vuln_turns) || 0),
+      depressionTurns: Math.max(0, Number(hero.depression_turns) || 0),
+      cardTax: Math.max(0, Number(hero.card_tax) || 0),
+      healCut: Boolean(hero.heal_cut),
+      energyPenaltyNext: Math.max(0, Number(hero.energy_penalty_next) || 0),
+      handPenaltyNext: Math.max(0, Number(hero.hand_penalty_next) || 0),
+      critBuffTurns: Math.max(0, Number(hero.crit_buff_turns) || 0),
+      critBuffPct: Math.max(0, Number(hero.crit_buff_pct) || 0),
+      critNextBonus: Math.max(0, Number(hero.crit_next) || 0),
+      atkTransfer: Math.max(0, Number(hero.atk_transfer) || 0),
+      skipEnemyTurn: Math.max(0, Number(hero.skip_enemy_turn) || 0),
+      heroDmgBuffPct: Math.max(0, Number(hero.hero_dmg_buff_pct) || 0),
+      heroDmgBuffTurns: Math.max(0, Number(hero.hero_dmg_buff_turns) || 0),
+      pohuism: Math.max(0, Number(hero.pohuism) || 0),
+      frostTurns: Math.max(0, Number(hero.frost_turns) || 0),
+      evadeTurns: Math.max(0, Number(hero.evade_turns) || 0),
+      blockRetainNext: Math.max(0, Number(hero.block_retain_next) || 0),
+      bonusEnergyNext: Math.max(0, Number(hero.bonus_energy_next) || 0),
+      debuffImmuneTurns: Math.max(0, Number(hero.debuff_immune_turns) || 0),
+      reflectTurns: Math.max(0, Number(hero.reflect_turns) || 0),
+      reflectPct: Math.max(0, Number(hero.reflect_pct) || 0),
+      berserkReady: false,
+      synergy: { toxic: 0, attack: 0, guard: 0 }
+    },
+    boss: {
+      ...boss,
+      id: String(boss.id || ""),
+      name: String(boss.name || boss.id || "Босс"),
+      hp: Math.max(0, Number(boss.hp) || 0),
+      max_hp: Math.max(1, Number(boss.max_hp) || 1),
+      maxHp: Math.max(1, Number(boss.max_hp) || 1),
+      block: Math.max(0, Number(boss.block) || 0),
+      atkBonus: Number(boss.atk_bonus) || 0,
+      tempAtkBonus: Number(boss.temp_atk_bonus) || 0,
+      isCreep: Boolean(boss.is_creep),
+      isElite: battle.enemy_kind === "elite",
+      stage: Number(boss.stage) || Number(battle.stage) || 0,
+      rating: Number(boss.rating) || 0,
+      moves,
+      moveIndex,
+      nextMove: moves[moveIndex % Math.max(1, moves.length)] || null,
+      phase2Cfg: boss.phase2 || null,
+      phase2: Boolean(boss.phase2_done),
+      poison: Math.max(0, Number(boss.poison) || 0),
+      burn: Math.max(0, Number(boss.burn) || 0),
+      burnTurns: Math.max(0, Number(boss.burn_turns) || 0),
+      weakTurns: Math.max(0, Number(boss.weak_turns) || 0),
+      vulnTurns: Math.max(0, Number(boss.vuln_turns) || 0),
+      evadeTurns: Math.max(0, Number(boss.evade_turns) || 0),
+      stunTurns: Math.max(0, Number(boss.stun_turns) || 0),
+      reflectTurns: Math.max(0, Number(boss.reflect) || 0),
+      mechanic: boss.mechanic || null
+    },
+    battleTurn: Math.max(1, Number((snap.turns) || 0) + 1),
+    battleLog: [],
+    battleLogTotal: 0,
+    lockedCardIdx: -1,
+    pendingReward: null,
+    fork: null,
+    endless: null,
+    endlessServer: battle.mode === "endless",
+    endlessRoute: null,
+    raid: null,
+    combatProtocol: 3,
+    legacyRun: false,
+    ts: Date.now()
+  };
+}
+
 function applySavedRunState(saved) {
   state = {
     ...saved,
     busy: false
   };
   state.heroId = state.heroId || "tanya";
+  // Saves created before PHASE 6 have no server battle session. They remain
+  // playable as legacy, but the client never marks them as verified.
+  state.legacyRun = Boolean(saved.legacyRun) || Number(saved.combatProtocol || 0) !== 3;
   state.battleLog = [];
   state.battleLogTotal = Math.max(0, Number(state.totalDamage) || 0);
   state.activeAllies = state.activeAllies || [];
@@ -269,6 +420,8 @@ function applySavedRunState(saved) {
   }
   state.fork = state.fork || null;
   state.endless = state.endless || null;
+  state._riskDmgBuff = saved.riskDmgBuff || null;
+  state._riskToken = saved.riskToken || null;
   // Сейвы до развилок (v1) считали шагами 0=крип1, 1=крип2, 2=босс; теперь 1 — развилка.
   if ((saved.v || 1) < 2 && state.mode !== "raid" && (state.waveIndex || 0) > 0) {
     state.waveIndex = Math.min(3, (state.waveIndex || 0) + 1);
@@ -289,7 +442,9 @@ function showResumedBattle() {
     return;
   }
   if (state.mode === "endless" && state.endless) {
-    if (resumeEndlessNode()) return;
+    // resumeEndlessNode is async; a Promise is not a successful resume signal.
+    const resumed = resumeEndlessNode();
+    if (resumed === true) return;
   }
   // Незакрытая развилка этапа: возвращаем игрока к выбору пути/события/лагеря.
   const fk = state.fork;
@@ -355,11 +510,26 @@ async function resumeSavedRun() {
     return;
   }
   const saved = loadSavedRun();
+  const active = TOKEN ? (await refreshServerActiveBattle()) : null;
+  if (active && active.status === "active") {
+    const sameRun = Boolean(saved && String(saved.runId || "") === String(active.run_id || "")
+      && (active.mode === "endless" || Number(saved.stageIndex || 0) + 1 === Number(active.stage))
+      && Number(saved.waveIndex || 0) === Number(active.wave || 0));
+    applySavedRunState(sameRun ? saved : buildRunStateFromBattle(active));
+    if (typeof applyHardmodeToConfig === "function") {
+      applyHardmodeToConfig(sameRun ? (saved.hardmodeTier || active.difficulty || 0) : (active.difficulty || 0));
+    }
+    if (typeof applyTrustedBattleSnapshot === "function") applyTrustedBattleSnapshot(active);
+    if (typeof resumeCombatCapture === "function") resumeCombatCapture(active);
+    showResumedBattle();
+    return;
+  }
   if (!saved) return;
   applySavedRunState(saved);
   // Ступень хардмода живёт только в window.HARDMODE_TIER и умирает при релоаде
   // страницы: без восстановления финал +1 уходит на сервер как «Обычный» и AP не платят.
   if (typeof applyHardmodeToConfig === "function") applyHardmodeToConfig(saved.hardmodeTier || 0);
+  if (saved.legacyRun) showToast("Старый забег восстановлен как legacy: рейтинг и серверные награды за него не начисляются.");
   showResumedBattle();
 }
 
@@ -472,7 +642,7 @@ function saveCustomDeck(deckObj) {
   } catch (_) {}
   if (TOKEN) {
     try {
-      fetch("/api/game/deck", {
+      apiFetch("/api/game/deck", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token: TOKEN, deck: payload })
@@ -496,7 +666,9 @@ function updateDeckButtonLabel() {
 
 let workingDeck = null;
 let dbFilter = "all";
-let dbShowAll = false;
+let dbViewMode = "owned";
+let dbSearch = "";
+let dbSearchTimer = null;
 let dbPresetHintTimer = null;
 
 function getDeckPresetsKey() {
@@ -622,6 +794,7 @@ function renderDeckLoadoutBox() {
     if (res && res.ok) {
       META.profile = res.profile;
       META.allies = res.allies || META.allies;
+      if (res.talents) META.talents = res.talents;
       renderDeckBuilder();
     }
   };
@@ -777,6 +950,29 @@ function matchesDeckFilter(card, filterKey) {
   return list ? list.includes(card.type) : card.type === filterKey;
 }
 
+function matchesDeckSearch(card, query) {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return true;
+  const haystack = [card.name, card.short_desc, card.desc, card.type, RARITY_RU[card.rarity] || ""]
+    .join(" ")
+    .toLowerCase();
+  return q.split(/\s+/).every((word) => haystack.includes(word));
+}
+
+// Shows a combo only when its partner is already selected in the working deck.
+function deckSynergyHint(cardId, deckObj) {
+  if (!CONFIG || !Array.isArray(CONFIG.synergies) || !deckObj) return "";
+  const selected = new Set([...(deckObj.cards || []), deckObj.legendary, deckObj.extraLegendary].filter(Boolean));
+  const syn = CONFIG.synergies.find((s) => s && (
+    (s.a === cardId && selected.has(s.b)) || (s.b === cardId && selected.has(s.a))
+  ));
+  if (!syn) return "";
+  const partnerId = syn.a === cardId ? syn.b : syn.a;
+  const partner = (CONFIG.cards && CONFIG.cards[partnerId]) || {};
+  const partnerTxt = partner.name ? ` с «${escHtml(partner.name)}»` : "";
+  return `<div class="db-synergy-hint">Синергия${partnerTxt}: <b>${escHtml(syn.name || "")}</b>${syn.desc ? ` — ${escHtml(syn.desc)}` : ""}</div>`;
+}
+
 function renderDeckBuilder() {
   if (!CONFIG || !CONFIG.cards) return;
   if (!workingDeck || !Array.isArray(workingDeck.cards)) {
@@ -787,6 +983,29 @@ function renderDeckBuilder() {
   const list = $("deckbuilder-list");
   if (!list) return;
   list.innerHTML = "";
+
+  const searchEl = $("db-search");
+  if (searchEl) {
+    if (searchEl.value !== dbSearch) searchEl.value = dbSearch;
+    searchEl.oninput = () => {
+      dbSearch = searchEl.value;
+      clearTimeout(dbSearchTimer);
+      dbSearchTimer = setTimeout(renderDeckBuilder, 120);
+    };
+    searchEl.onkeydown = (e) => {
+      if (e && e.key === "Enter") {
+        e.preventDefault();
+        clearTimeout(dbSearchTimer);
+        renderDeckBuilder();
+      } else if (e && e.key === "Escape") {
+        e.preventDefault();
+        dbSearch = "";
+        searchEl.value = "";
+        clearTimeout(dbSearchTimer);
+        renderDeckBuilder();
+      }
+    };
+  }
 
   const filterBtns = document.querySelectorAll("#db-filters .db-filter-btn");
   filterBtns.forEach((fbtn) => {
@@ -806,17 +1025,18 @@ function renderDeckBuilder() {
   renderDeckLoadoutBox();
   renderDeckPresets();
 
-  const showAllBtn = $("btn-db-show-all");
-  if (showAllBtn) {
-    showAllBtn.classList.toggle("active", dbShowAll);
-    showAllBtn.textContent = dbShowAll ? "Только мои" : "Все 68 карт";
-    showAllBtn.onclick = () => {
+  document.querySelectorAll("[data-db-view]").forEach((btn) => {
+    const mode = btn.dataset.dbView || "owned";
+    btn.classList.toggle("active", mode === dbViewMode);
+    btn.onclick = () => {
       sfx("click");
-      dbShowAll = !dbShowAll;
+      dbViewMode = mode;
       renderDeckBuilder();
     };
-  }
+  });
 
+  const deckHas = (id) => workingDeck.cards.includes(id)
+    || workingDeck.legendary === id || workingDeck.extraLegendary === id;
   const allCards = Object.values(CONFIG.cards).slice().sort((a, b) => {
     const ao = isCardOwned(a.id) ? 0 : 1;
     const bo = isCardOwned(b.id) ? 0 : 1;
@@ -825,7 +1045,18 @@ function renderDeckBuilder() {
     const bl = b.rarity === "legendary" ? 0 : 1;
     if (al !== bl) return al - bl;
     return (a.cost || 0) - (b.cost || 0);
-  }).filter((c) => matchesDeckFilter(c, dbFilter) && (dbShowAll || isCardOwned(c.id)));
+  }).filter((c) => {
+    const visible = dbViewMode === "all" ? true : dbViewMode === "deck" ? deckHas(c.id) : isCardOwned(c.id);
+    return visible && matchesDeckFilter(c, dbFilter) && matchesDeckSearch(c, dbSearch);
+  });
+  if ($("db-search-count")) {
+    const q = dbSearch.trim();
+    $("db-search-count").textContent = q ? `Найдено: ${allCards.length}` : "";
+  }
+  if (!allCards.length) {
+    list.innerHTML = `<div class="db-empty">${dbSearch.trim() ? "Ничего не найдено. Попробуй другое слово." : "В этом фильтре пока нет карт."}</div>`;
+    return;
+  }
 
   allCards.forEach((c) => {
     const owned = isCardOwned(c.id);
@@ -853,7 +1084,7 @@ function renderDeckBuilder() {
         <div class="db-card-desc">${escHtml(c.desc)}</div>
         <div class="muted" style="font-size:11px;margin-top:4px;">НЕ ОТКРЫТА · Магазин / Кейсы</div>
       `;
-      listEl.appendChild(wrap);
+      list.appendChild(wrap);
       return;
     }
 
@@ -865,6 +1096,7 @@ function renderDeckBuilder() {
         <div style="flex:1">
           <div class="db-card-title" title="ОД — стоимость карты">${escHtml(c.name)}${badge} (${c.cost} ОД) <span class="muted">· ЛЕГЕНДАРНАЯ</span></div>
           <div class="muted">${escHtml(c.short_desc)}</div>
+          ${deckSynergyHint(c.id, workingDeck)}
         </div>
       `;
       const legDesc = document.createElement("div");
@@ -913,6 +1145,7 @@ function renderDeckBuilder() {
         <div style="flex:1">
           <div class="db-card-title" title="ОД — стоимость карты">${escHtml(c.name)}${badge} (${c.cost} ОД)${maxCop === 1 ? ' <span class="muted">· Уник. 1 копия</span>' : ""}</div>
           <div class="muted">${escHtml(c.short_desc)}</div>
+          ${deckSynergyHint(c.id, workingDeck)}
         </div>
       `;
       const descEl = document.createElement("div");
@@ -1038,15 +1271,16 @@ function applyHardmodeToConfig(tier) {
     label: `Сложность ${row.label || "+" + t} · HP ×${hp}`,
     desc: `Хардмод сюжетки: HP врагов ×${hp}, урон ×${dmg}, очки ×${row.score_mult || 1}.`,
   };
-  const scaleMove = (mv) => {
-    if (!mv) return;
-    // Блок не множим — как _apply_enemy_override (он масштабирует HP, урон и щит фазы 2).
-    if (mv.dmg > 0) mv.dmg = Math.max(1, Math.round(mv.dmg * dmg));
-  };
   const scaleSummon = (s) => {
     if (!s) return;
     if (s.hp > 0) s.hp = Math.max(1, Math.round(s.hp * hp));
     if (s.atk > 0) s.atk = Math.max(1, Math.round(s.atk * dmg));
+  };
+  const scaleMove = (mv) => {
+    if (!mv) return;
+    // Блок не множим — как _apply_enemy_override (он масштабирует HP, урон и щит фазы 2).
+    if (mv.dmg > 0) mv.dmg = Math.max(1, Math.round(mv.dmg * dmg));
+    if (mv.summon) scaleSummon(mv.summon);
   };
   const scaleSummons = (arr) => { if (Array.isArray(arr)) arr.forEach(scaleSummon); };
   const scaleEnemy = (e) => {

@@ -35,6 +35,115 @@ function setup(overrides: Partial<CombatSetup> = {}): CombatSetup {
 }
 
 describe("server combat simulator", () => {
+  it("initializes card and ally cooldowns from the server setup", () => {
+    const result = simulateBattle(setup({
+      cooldowns: { chair_pgvgv: 2 },
+      ally_levels: { liza: 1 },
+      ally_cd: { liza: 3 },
+    }), [{ action: { type: "end" }, rolls: [] }]);
+    expect(result.snapshot?.cooldowns.chair_pgvgv).toBe(1);
+    expect(result.snapshot?.allies?.liza?.cd).toBe(2);
+  });
+
+  it("spawns the configured summon move and replays it as enemy state", () => {
+    const creep = (baseGameConfig() as any).bosses
+      .flatMap((b: any) => b.creeps || [])
+      .find((c: any) => c.id === "creep_nikita_torgovka");
+    const move = creep.moves.find((m: any) => m.type === "summon");
+    const result = simulateBattle(setup({
+      hero: { ...setup().hero, hp: 1 },
+      boss: {
+        id: creep.id, hp: 400, max_hp: 400, block: 0, atk: 0, is_creep: true,
+        moves: [move], mechanic: creep.mechanic,
+      },
+    }), [{ action: { type: "end" }, rolls: [] }]);
+    expect(result.supported).toBe(true);
+    expect(result.winner).toBe("boss");
+    expect(result.snapshot?.enemy_summons?.some((s) => s.id === "torgovka_bag")).toBe(true);
+  });
+
+  it("uses the adaptive taxi tactician deterministically from HP only", () => {
+    const creep = (baseGameConfig() as any).bosses
+      .flatMap((b: any) => b.creeps || [])
+      .find((c: any) => c.id === "creep_alena_taxi");
+    const run = (heroHp: number, bossHp: number) => simulateBattle(setup({
+      hero: { ...setup().hero, hp: heroHp, max_hp: 84 },
+      boss: {
+        id: creep.id, hp: bossHp, max_hp: 245, block: 0, atk: 0, is_creep: true,
+        moves: creep.moves, mechanic: creep.mechanic,
+      },
+    }), [{ action: { type: "end" }, rolls: [] }]);
+    expect(run(84, 245).hero_hp).toBe(74);  // «Подрезать»: 10 damage.
+    expect(run(20, 245).hero_hp).toBe(14);  // «Домой»: 6 damage + heal.
+    expect(run(84, 100).hero_hp).toBe(72);  // «В лоб»: 12 pierce damage.
+    expect(run(50, 245).hero_hp).toBe(42);  // «Двойной тариф»: 8 damage.
+  });
+
+  it("applies the capped risk-reward damage buff at battle start", () => {
+    const boss = { id: "vanya", hp: 200, max_hp: 200, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] };
+    const base = simulateBattle(setup({ boss }), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [] }]);
+    const buffed = simulateBattle(setup({
+      boss,
+      hero: { ...setup().hero, hero_dmg_buff_pct: 0.15, hero_dmg_buff_turns: 2 },
+    }), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [] }]);
+    expect(buffed.damage).toBeGreaterThan(base.damage);
+  });
+
+  it("rounds blacklist shield stripping exactly like the client", () => {
+    const result = simulateBattle(setup({
+      boss: { id: "vanya", hp: 100, max_hp: 100, block: 7, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
+      deck: ["blacklist_ban"],
+      hand: ["blacklist_ban"],
+      card_levels: { blacklist_ban: 1 },
+    }), [{ action: { type: "play", card: "blacklist_ban" }, rolls: [] }]);
+    // 60% of 7 is 4.2; the client rounds to 4, leaving 3 shield.
+    expect(result.snapshot?.boss.block).toBe(3);
+  });
+
+  it("replays the legendary bat stun and attack reset on the server", () => {
+    const result = simulateBattle(setup({
+      boss: { id: "vanya", hp: 100, max_hp: 100, block: 12, atk: 10, atk_bonus: 5, moves: [{ type: "attack", dmg: 10 }] },
+      deck: ["leg_grandma_bat"],
+      hand: ["leg_grandma_bat"],
+      card_levels: { leg_grandma_bat: 1 },
+    }), [{ action: { type: "play", card: "leg_grandma_bat" }, rolls: [] }]);
+    expect(result.snapshot?.boss.stun_turns).toBe(1);
+    expect(result.snapshot?.boss.atk_bonus).toBe(0);
+    expect(result.snapshot?.boss.block).toBe(12);
+  });
+
+  it("applies iron_nerves as 50% reflect for the configured number of turns", () => {
+    const result = simulateBattle(setup({
+      boss: { id: "vanya", hp: 100, max_hp: 100, block: 0, atk: 10, moves: [{ type: "attack", dmg: 10 }] },
+      deck: ["iron_nerves"],
+      hand: ["iron_nerves"],
+      card_levels: { iron_nerves: 3 },
+    }), [
+      { action: { type: "play", card: "iron_nerves" }, rolls: [] },
+      { action: { type: "end" }, rolls: [] },
+      { action: { type: "end" }, rolls: [] },
+      { action: { type: "end" }, rolls: [] },
+    ]);
+    // Two turns of 50% reflect at 10 incoming damage, then the buff expires.
+    // The battle is intentionally left unfinished; the snapshot still exposes HP.
+    expect(result.boss_hp).toBe(90);
+  });
+
+  it("does not reflect a hit intercepted by a taunt summon", () => {
+    const result = simulateBattle(setup({
+      boss: { id: "vanya", hp: 100, max_hp: 100, block: 0, atk: 10, moves: [{ type: "attack", dmg: 10 }] },
+      deck: ["iron_nerves", "korobki_na_priyomke"],
+      hand: ["iron_nerves", "korobki_na_priyomke"],
+      card_levels: { iron_nerves: 1, korobki_na_priyomke: 1 },
+    }), [
+      { action: { type: "play", card: "iron_nerves" }, rolls: [] },
+      { action: { type: "play", card: "korobki_na_priyomke" }, rolls: [] },
+      { action: { type: "end" }, rolls: [] },
+    ]);
+    // Only the taunt summon's 1 ATK reaches the boss; the 10-damage hit is not reflected.
+    expect(result.boss_hp).toBe(99);
+  });
+
   it("kills a low-HP boss with a supported card and is deterministic", () => {
     const first = simulateBattle(setup(), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [] }]);
     const second = simulateBattle(setup(), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [] }]);
@@ -138,38 +247,92 @@ describe("server combat simulator", () => {
   it("replays an ally skill and an ally ultimate", () => {
     const skill = simulateBattle(setup({
       boss: { id: "vanya", hp: 10, max_hp: 78, block: 0, atk: 10, moves: [{ type: "attack", dmg: 10 }] },
+      ally_levels: { tanya: 1 },
     }), [{ action: { type: "ally", ally: "tanya", skill: "tanya_chair_hit" }, rolls: [] }]);
     expect(skill.supported).toBe(true);
     expect(skill.winner).toBe("hero");
     expect(skill.damage).toBe(14);
 
+    const actions: any[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      actions.push({ action: { type: "ally", ally: "rita", skill: "rita_bat" }, rolls: [] });
+      if (i < 2) {
+        actions.push({ action: { type: "end" }, rolls: [] });
+        actions.push({ action: { type: "end" }, rolls: [] });
+        actions.push({ action: { type: "end" }, rolls: [] });
+      }
+    }
+    actions.push({ action: { type: "ally", ally: "rita", skill: "rita_ult" }, rolls: [] });
     const ult = simulateBattle(setup({
-      boss: { id: "vanya", hp: 100, max_hp: 100, block: 0, atk: 10, moves: [{ type: "attack", dmg: 10 }] },
+      boss: { id: "vanya", hp: 1000, max_hp: 1000, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
       ally_levels: { rita: 5 },
-      enemy_summons: [{ id: "add", name: "Суммон", atk: 0, hp: 12, tags: {} }],
-    }), [{ action: { type: "ally", ally: "rita", skill: "rita_ult" }, rolls: [] }]);
+    }), actions);
     expect(ult.supported).toBe(false);
     expect(ult.reason).toBe("battle_not_finished");
-    expect(ult.damage).toBe(12);
+    expect(ult.damage).toBeGreaterThan(12);
+
+    const locked = simulateBattle(setup({
+      boss: { id: "vanya", hp: 100, max_hp: 100, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
+      ally_levels: { rita: 5 },
+    }), [{ action: { type: "ally", ally: "rita", skill: "rita_ult" }, rolls: [] }]);
+    expect(locked.reason).toBe("ally_ult_not_ready");
   });
 
   it("stuns enemy summons that survive Rita's ult", () => {
+    const actions: any[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      actions.push({ action: { type: "ally", ally: "rita", skill: "rita_bat" }, rolls: [] });
+      if (i < 2) actions.push(
+        { action: { type: "end" }, rolls: [] },
+        { action: { type: "end" }, rolls: [] },
+        { action: { type: "end" }, rolls: [] },
+      );
+    }
+    actions.push({ action: { type: "ally", ally: "rita", skill: "rita_ult" }, rolls: [] });
     const result = simulateBattle(setup({
       boss: { id: "vanya", hp: 1000, max_hp: 1000, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
       hero: { id: "tanya", hp: 84, max_hp: 84, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
       ally_levels: { rita: 5 },
-      enemy_summons: [{ id: "add", name: "Суммон", atk: 10, hp: 100, tags: {} }],
-    }), [
-      { action: { type: "ally", ally: "rita", skill: "rita_ult" }, rolls: [] },
-      { action: { type: "end" }, rolls: [] },
-    ]);
+      enemy_summons: [{ id: "add", name: "Суммон", atk: 0, hp: 100, tags: {} }],
+    }), actions);
     expect(result.reason).toBe("battle_not_finished");
     expect(result.hero_hp).toBe(84);
+  });
+
+  it("applies hardmode thorns, hand pressure and enrage damage", () => {
+    const thorns = simulateBattle(setup({
+      boss: { id: "vanya", hp: 100, max_hp: 100, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
+    }), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [] }], { difficulty: 3 });
+    expect(thorns.hero_hp).toBe(81);
+
+    const hand = simulateBattle(setup({
+      boss: { id: "vanya", hp: 100, max_hp: 100, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
+      hand: ["chair_pgvgv", "chair_pgvgv", "chair_pgvgv", "chair_pgvgv", "chair_pgvgv", "chair_pgvgv"],
+    }), [{ action: { type: "end" }, rolls: [] }], { difficulty: 7 });
+    expect(hand.hero_hp).toBeLessThan(84);
+
+    const enrage = simulateBattle(setup({
+      boss: { id: "vanya", hp: 10, max_hp: 100, block: 0, atk: 0, moves: [{ type: "attack", dmg: 10 }] },
+    }), [{ action: { type: "end" }, rolls: [] }], { difficulty: 10 });
+    expect(enrage.hero_hp).toBe(68);
+  });
+
+  it("enforces the ally cooldown and ult charge", () => {
+    const base = setup({
+      boss: { id: "vanya", hp: 1000, max_hp: 1000, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
+      ally_levels: { liza: 1 },
+    });
+    const twice = simulateBattle(base, [
+      { action: { type: "ally", ally: "liza", skill: "liza_shield" }, rolls: [] },
+      { action: { type: "ally", ally: "liza", skill: "liza_shield" }, rolls: [] },
+    ]);
+    expect(twice.reason).toBe("ally_on_cooldown");
   });
 
   it("applies Liza's shield and Rita's cleanse semantics", () => {
     const shield = simulateBattle(setup({
       boss: { id: "vanya", hp: 100, max_hp: 100, block: 0, atk: 10, moves: [{ type: "attack", dmg: 10 }] },
+      ally_levels: { liza: 1 },
     }), [
       { action: { type: "ally", ally: "liza", skill: "liza_shield" }, rolls: [] },
       { action: { type: "end" }, rolls: [] },
@@ -182,6 +345,7 @@ describe("server combat simulator", () => {
     const cleanse = simulateBattle(setup({
       boss: { id: "vanya", hp: 100, max_hp: 100, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
       hero: { id: "tanya", hp: 50, max_hp: 84, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      ally_levels: { rita: 1 },
     }), [{ action: { type: "ally", ally: "rita", skill: "rita_carbonara" }, rolls: [] }]);
     expect(cleanse.supported).toBe(false);
     expect(cleanse.reason).toBe("battle_not_finished");
@@ -193,12 +357,26 @@ describe("server combat simulator", () => {
     for (const [allyId, ally] of Object.entries(allies)) {
       const skills = [...(ally.skills || []).map((skill: Record<string, any>) => skill.id), ally.ult?.id].filter(Boolean);
       for (const skill of skills) {
+        const actions: any[] = [];
+        if (skill === ally.ult?.id) {
+          const firstSkill = ally.skills?.[0]?.id;
+          if (!firstSkill) continue;
+          for (let i = 0; i < 3; i += 1) {
+            actions.push({ action: { type: "ally", ally: allyId, skill: firstSkill }, rolls: [] });
+            if (i < 2) actions.push(
+              { action: { type: "end" }, rolls: [] },
+              { action: { type: "end" }, rolls: [] },
+              { action: { type: "end" }, rolls: [] },
+            );
+          }
+        }
+        actions.push({ action: { type: "ally", ally: allyId, skill }, rolls: [] });
         const result = simulateBattle(setup({
           boss: { id: "vanya", hp: 1000, max_hp: 1000, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
           hero: { id: "tanya", hp: 999, max_hp: 999, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
           hand: [],
           ally_levels: { [allyId]: 10 },
-        }), [{ action: { type: "ally", ally: allyId, skill }, rolls: [] }]);
+        }), actions);
         expect(result.reason, `${allyId}/${skill}`).not.toMatch(/^ally_|action_not_supported|rng_rolls_missing/);
       }
     }
@@ -710,6 +888,73 @@ describe("server combat simulator", () => {
     }), [{ action: { type: "play", card: "support_tea" }, rolls: [] }]);
     expect(result.supported).toBe(false);
     expect(result.hero_hp).toBe(58);
+  });
+
+  it("applies server talent attack bonuses to card damage", () => {
+    const plain = simulateBattle(setup({
+      boss: { id: "vanya", hp: 500, max_hp: 500, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
+      hand: ["chair_pgvgv"],
+    }), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [0.99, 0.99], has_rolls: true }]);
+    const talented = simulateBattle(setup({
+      boss: { id: "vanya", hp: 500, max_hp: 500, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
+      hand: ["chair_pgvgv"],
+      talents: { atk_pct: 0.5 },
+    }), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [0.99, 0.99], has_rolls: true }]);
+    expect(plain.damage).toBe(14);
+    expect(talented.damage).toBe(21);
+  });
+
+  it("applies the cost2 talent discount once per turn", () => {
+    const first = simulateBattle(setup({
+      boss: { id: "vanya", hp: 500, max_hp: 500, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
+      hero: { id: "tanya", hp: 84, max_hp: 84, energy: 2, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: ["chair_pgvgv"],
+      talents: { cost2_discount: 1 },
+    }), [{ action: { type: "play", card: "chair_pgvgv" }, rolls: [0.99, 0.99], has_rolls: true }]);
+    expect(first.snapshot?.hero.energy).toBe(1);
+  });
+
+  it("triggers category synergies after three cards of a category", () => {
+    const result = simulateBattle(setup({
+      boss: { id: "vanya", hp: 500, max_hp: 500, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
+      hero: { id: "tanya", hp: 84, max_hp: 84, energy: 10, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: ["chair_pgvgv", "chair_pgvgv", "chair_pgvgv"],
+    }), [
+      { action: { type: "play", card: "chair_pgvgv" }, rolls: [0.99, 0.99], has_rolls: true },
+      { action: { type: "play", card: "chair_pgvgv" }, rolls: [0.99, 0.99], has_rolls: true },
+      { action: { type: "play", card: "chair_pgvgv" }, rolls: [0.99, 0.99], has_rolls: true },
+    ]);
+    expect(result.snapshot?.hero.berserk_ready).toBe(true);
+  });
+
+  it("gives Liza a Weak window when poison crosses ten stacks", () => {
+    const result = simulateBattle(setup({
+      boss: { id: "vanya", hp: 1000, max_hp: 1000, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
+      hero: { id: "liza", hp: 76, max_hp: 76, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: ["balms_6", "balms_6"],
+      card_levels: { balms_6: 1 },
+      deck: [],
+      draw_pile: [],
+      discard_pile: [],
+    }), [
+      { action: { type: "play", card: "balms_6" }, rolls: [] },
+      { action: { type: "play", card: "balms_6" }, rolls: [] },
+    ]);
+    expect(result.snapshot?.boss.poison).toBeGreaterThanOrEqual(10);
+    expect(result.snapshot?.boss.weak_turns).toBe(1);
+  });
+
+  it("gives Jenya rage on a critical hit", () => {
+    const result = simulateBattle(setup({
+      boss: { id: "vanya", hp: 1000, max_hp: 1000, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
+      hero: { id: "jenya", hp: 78, max_hp: 78, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      hand: ["ochered_v_pyaterochke"],
+      card_levels: { ochered_v_pyaterochke: 1 },
+      deck: [],
+      draw_pile: [],
+      discard_pile: [],
+    }), [{ action: { type: "play", card: "ochered_v_pyaterochke" }, rolls: [0, 0], has_rolls: true }]);
+    expect(result.snapshot?.hero.rage).toBe(7);
   });
 
   it("compares battle damage, turns and winner", () => {

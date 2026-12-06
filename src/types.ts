@@ -6,6 +6,7 @@ export interface PlayerMeta {
   level: number;
   xp_next: number;
   tugriki: number;
+  tugriki_paid: number;
   unlocked_heroes: string[];
   story_cleared_tanya: boolean;
   active_hero: string;
@@ -36,6 +37,14 @@ export interface GameStats {
   act2_best_difficulty: number;
   act2_max_stage: number;
   leaderboard_score: number;
+  /** Server-verified counters; absent on legacy rows from older clients. */
+  verified_battles?: number;
+  verified_damage?: number;
+  verified_score?: number;
+  verified_max_stage?: number;
+  verified_endless_score?: number;
+  verified_endless_wave?: number;
+  verification_status?: "legacy" | "mixed" | "verified";
 }
 
 export interface RaidEvent {
@@ -69,4 +78,6 @@ export interface RaidParticipant {
 
 export interface RaidLeaderboardRow extends RaidParticipant {
   rank: number;
+  ranked?: boolean;
+  ranking_status?: string;
 }

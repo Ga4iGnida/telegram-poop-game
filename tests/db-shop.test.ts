@@ -174,14 +174,55 @@ describe("daily shop", () => {
     const shop = await getDailyShop(env, UID);
     const price = shop.slots[0].price;
 
-    expect((await buyDailyShopSlot(env, UID, 0)).ok).toBe(true);
+    const first = await buyDailyShopSlot(env, UID, 0);
+    expect(first.ok).toBe(true);
     const cardsAfterFirst = cardCount(env, UID);
 
     const again = await buyDailyShopSlot(env, UID, 0);
-    expect(again.ok).toBe(false);
-    expect(again.error).toContain("уже куплена");
+    expect(again.ok).toBe(true); // retry is idempotent, not a second purchase
+    expect(again.grant).toEqual(first.grant);
     expect(balance(env, UID)).toBe(5000 - price);
     expect(cardCount(env, UID)).toBe(cardsAfterFirst);
+  });
+
+  it("resumes a pending purchase without charging twice", async () => {
+    const env = createTestEnv();
+    setMeta(env, UID, 5000);
+    const shop = await getDailyShop(env, UID);
+    const slot = shop.slots[0];
+    const purchaseId = `daily:${shop.shop_date}:${shop.reroll_count}:0:${slot.card_id}`;
+    env.__db.prepare(
+      `INSERT INTO game_shop_purchases
+         (user_id, purchase_id, kind, ref, day_key, status, paid, price)
+       VALUES (?, ?, 'daily_card', ?, ?, 'pending', 0, ?)`,
+    ).run(UID, purchaseId, `${shop.reroll_count}:0:${slot.card_id}`, shop.shop_date, slot.price);
+
+    const res = await buyDailyShopSlot(env, UID, 0);
+    expect(res.ok).toBe(true);
+    expect(balance(env, UID)).toBe(5000 - slot.price);
+    const row = queryTestDb<{ status: string; paid: number }>(
+      env, "SELECT status, paid FROM game_shop_purchases WHERE user_id = ? AND purchase_id = ?", UID, purchaseId,
+    )[0];
+    expect(row.status).toBe("completed");
+    expect(row.paid).toBe(1);
+  });
+
+  it("completes a paid purchase after a crash without a second debit", async () => {
+    const env = createTestEnv();
+    setMeta(env, UID, 5000);
+    const shop = await getDailyShop(env, UID);
+    const slot = shop.slots[0];
+    const purchaseId = `daily:${shop.shop_date}:${shop.reroll_count}:0:${slot.card_id}`;
+    env.__db.prepare(
+      `INSERT INTO game_shop_purchases
+         (user_id, purchase_id, kind, ref, day_key, status, paid, price)
+       VALUES (?, ?, 'daily_card', ?, ?, 'paid', 1, ?)`,
+    ).run(UID, purchaseId, `${shop.reroll_count}:0:${slot.card_id}`, shop.shop_date, slot.price);
+
+    const res = await buyDailyShopSlot(env, UID, 0);
+    expect(res.ok).toBe(true);
+    expect(balance(env, UID)).toBe(5000); // debit already happened before the crash
+    expect((await getPlayerCards(env, UID))[slot.card_id]).toBeGreaterThan(0);
   });
 
   it("rejects buying with insufficient tugriki and grants nothing", async () => {
@@ -389,5 +430,140 @@ describe("case banners", () => {
     expect(res.count).toBe(5);
     expect(res.rewards.length).toBe(15);
     expect(res.tugriki).toBe(400);
+  });
+
+  it("replays the immutable result for the same purchase id without charging twice", async () => {
+    const env = createTestEnv();
+    setMeta(env, UID, 1000);
+    const purchaseId = "case-test-retry-0001";
+
+    const first = await openCaseBanner(env, UID, "standard", 1, purchaseId);
+    expect(first.ok).toBe(true);
+    const charged = balance(env, UID);
+    const cardsAfterFirst = cardCount(env, UID);
+    const rowsAfterFirst = queryTestDb<{ c: number }>(
+      env,
+      "SELECT COUNT(*) AS c FROM game_shop_purchases WHERE user_id = ? AND purchase_id = ?",
+      UID,
+      purchaseId,
+    )[0].c;
+
+    const second = await openCaseBanner(env, UID, "standard", 5, purchaseId);
+    expect(second.ok).toBe(true);
+    expect(second.purchase_id).toBe(purchaseId);
+    expect(second.rewards).toEqual(first.rewards);
+    expect(second.price).toBe(first.price);
+    expect(balance(env, UID)).toBe(charged);
+    expect(cardCount(env, UID)).toBe(cardsAfterFirst);
+    expect(queryTestDb<{ c: number }>(
+      env,
+      "SELECT COUNT(*) AS c FROM game_shop_purchases WHERE user_id = ? AND purchase_id = ?",
+      UID,
+      purchaseId,
+    )[0].c).toBe(rowsAfterFirst);
+  });
+
+  it("rolls back a failed purchase batch and retries the same id cleanly", async () => {
+    const env = createTestEnv();
+    setMeta(env, UID, 1000);
+    await getPlayerCards(env, UID);
+    const purchaseId = "case-test-retry-0002";
+    env.__db.exec(
+      "CREATE TRIGGER fail_case_debit BEFORE UPDATE OF tugriki ON player_meta BEGIN SELECT RAISE(ABORT, 'boom'); END",
+    );
+
+    const failed = await openCaseBanner(env, UID, "standard", 1, purchaseId);
+    expect(failed.ok).toBe(false);
+    expect(balance(env, UID)).toBe(1000);
+    expect(cardCount(env, UID)).toBe(starterIds.length);
+    const afterFailure = queryTestDb<{ status: string }>(
+      env,
+      "SELECT status FROM game_shop_purchases WHERE user_id = ? AND purchase_id = ?",
+      UID,
+      purchaseId,
+    )[0];
+    expect(afterFailure.status).toBe("pending");
+
+    env.__db.exec("DROP TRIGGER fail_case_debit");
+    const retried = await openCaseBanner(env, UID, "standard", 1, purchaseId);
+    expect(retried.ok).toBe(true);
+    expect(balance(env, UID)).toBe(1000 - BANNERS.standard.price);
+    // A duplicate starter is returned as an upgrade, so card *count* alone is
+    // not a valid proof; the immutable reward must create a card or a level.
+    expect(retried.rewards.length).toBeGreaterThan(0);
+    expect(retried.rewards.every((r: any) => r.status === "new" || r.status === "upgrade")).toBe(true);
+    const cardProgress = Number(queryTestDb<{ total: number }>(
+      env,
+      "SELECT COALESCE(SUM(level), 0) AS total FROM player_cards WHERE user_id = ?",
+      UID,
+    )[0].total);
+    expect(cardProgress).toBeGreaterThan(starterIds.length);
+  });
+
+  it("reclaims an expired processing lease and increments the generation", async () => {
+    const env = createTestEnv();
+    setMeta(env, UID, 1000);
+    const purchaseId = "case-test-stale-lease-0001";
+    env.__db.prepare(
+      `INSERT INTO game_shop_purchases
+         (user_id, purchase_id, kind, ref, day_key, status, paid, price, lease_token, lease_generation, updated_at)
+       VALUES (?, ?, 'case', 'standard:1', '', 'processing', 0, 0, 'old-worker', 3, datetime('now', '-2 minutes'))`,
+    ).run(UID, purchaseId);
+
+    const res = await openCaseBanner(env, UID, "standard", 1, purchaseId);
+    expect(res.ok).toBe(true);
+    const row = queryTestDb<{ status: string; lease_token: string; lease_generation: number }>(
+      env,
+      "SELECT status, lease_token, lease_generation FROM game_shop_purchases WHERE user_id = ? AND purchase_id = ?",
+      UID,
+      purchaseId,
+    )[0];
+    expect(row.status).toBe("completed");
+    expect(row.lease_token).toBe("");
+    expect(Number(row.lease_generation)).toBeGreaterThan(3);
+    expect(balance(env, UID)).toBe(1000 - BANNERS.standard.price);
+  });
+
+  it("does not reclaim a live processing lease", async () => {
+    const env = createTestEnv();
+    setMeta(env, UID, 1000);
+    const purchaseId = "case-test-live-lease-0001";
+    env.__db.prepare(
+      `INSERT INTO game_shop_purchases
+         (user_id, purchase_id, kind, ref, day_key, status, paid, price, lease_token, lease_generation)
+       VALUES (?, ?, 'case', 'standard:1', '', 'processing', 0, 0, 'live-worker', 4)`,
+    ).run(UID, purchaseId);
+
+    const res = await openCaseBanner(env, UID, "standard", 1, purchaseId);
+    expect(res.ok).toBe(false);
+    expect(balance(env, UID)).toBe(1000);
+    const row = queryTestDb<{ status: string; lease_token: string; lease_generation: number }>(
+      env, "SELECT status, lease_token, lease_generation FROM game_shop_purchases WHERE user_id = ? AND purchase_id = ?",
+      UID, purchaseId,
+    )[0];
+    expect(row.status).toBe("processing");
+    expect(row.lease_token).toBe("live-worker");
+    expect(Number(row.lease_generation)).toBe(4);
+  });
+
+  it("only lets one concurrent request claim the same purchase id", async () => {
+    const env = createTestEnv();
+    setMeta(env, UID, 1000);
+    const purchaseId = "case-test-concurrent-0001";
+
+    const [a, b] = await Promise.all([
+      openCaseBanner(env, UID, "standard", 1, purchaseId),
+      openCaseBanner(env, UID, "standard", 1, purchaseId),
+    ]);
+    const results = [a, b];
+    expect(results.filter((r) => r.ok).length).toBeGreaterThanOrEqual(1);
+    if (results.every((r) => r.ok)) expect(results[1].rewards).toEqual(results[0].rewards);
+    expect(balance(env, UID)).toBe(1000 - BANNERS.standard.price);
+    expect(queryTestDb<{ c: number }>(
+      env,
+      "SELECT COUNT(*) AS c FROM game_shop_purchases WHERE user_id = ? AND purchase_id = ?",
+      UID,
+      purchaseId,
+    )[0].c).toBe(1);
   });
 });

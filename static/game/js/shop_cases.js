@@ -2,6 +2,48 @@
 
 let shopTab = "daily";
 let achFilter = "all";
+let paymentConfigPromise = null;
+
+async function loadPaymentConfig() {
+  if (paymentConfigPromise) return paymentConfigPromise;
+  paymentConfigPromise = apiFetch("/api/game/payments/config", { cache: "no-store" }, 5000)
+    .then((resp) => (resp.ok ? resp.json() : { enabled: false, products: [] }))
+    .catch(() => ({ enabled: false, products: [] }));
+  return paymentConfigPromise;
+}
+
+async function waitForPayment(orderId) {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    try {
+      const resp = await apiFetch(`/api/game/payments/status?order_id=${encodeURIComponent(orderId)}`, {
+        headers: authHeaders(), cache: "no-store",
+      }, 5000);
+      if (!resp.ok) continue;
+      const data = await resp.json();
+      if (data?.order?.status === "delivered") {
+        await refreshAfterPayment();
+        return;
+      }
+    } catch (_) {}
+  }
+  showToast("Платёж ещё обрабатывается. Загляни в магазин через минуту.");
+}
+
+async function refreshAfterPayment() {
+  try {
+    const resp = await apiFetch("/api/game/meta/state", { headers: authHeaders(), cache: "no-store" }, 8000);
+    if (!resp.ok) return;
+    const data = await resp.json();
+    if (META) {
+      META.profile = data.profile;
+      META.daily_shop = data.daily_shop;
+      META.cards = data.cards;
+    }
+    renderShopScreen();
+    renderMenuProfile();
+  } catch (_) {}
+}
 
 const RARITY_LABEL_RU = { common: "ОБЫЧНАЯ", rare: "РЕДКАЯ", epic: "ЭПИЧЕСКАЯ", legendary: "ЛЕГЕНДАРНАЯ" };
 
@@ -20,7 +62,12 @@ function renderShopScreen() {
     if (body) body.innerHTML = `<div class="muted">Авторизуйся через Telegram, чтобы открывать кейсы и покупать карты.</div><button class="btn-secondary" data-open-auth type="button">ВОЙТИ ЧЕРЕЗ TELEGRAM</button>`;
     return;
   }
-  if (pill) pill.textContent = `${META.profile.tugriki} Тугр.`;
+  if (pill) {
+    const paid = Math.max(0, Number(META.profile.tugriki_paid) || 0);
+    pill.textContent = paid > 0
+      ? `${META.profile.tugriki} Тугр. · куплено ${paid}`
+      : `${META.profile.tugriki} Тугр.`;
+  }
   document.querySelectorAll("#shop-tabs .db-filter-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.stab === shopTab);
     b.onclick = () => {
@@ -74,8 +121,9 @@ function renderDailyShowcase(body) {
       </button>
     </div>`;
   });
-  html += `</div>`;
+  html += `</div><div id="payment-packs"></div>`;
   body.innerHTML = html;
+  renderPaymentPacks();
 
   const rerollBtn = $("btn-daily-reroll");
   if (rerollBtn) {
@@ -114,6 +162,57 @@ function renderDailyShowcase(body) {
       renderMenuProfile();
     };
   });
+}
+
+function renderPaymentPacks() {
+  const host = $("payment-packs");
+  if (!host || (typeof GUEST_MODE !== "undefined" && GUEST_MODE)) return;
+  loadPaymentConfig().then((cfg) => {
+    if (!host.isConnected || !cfg || !cfg.enabled || !Array.isArray(cfg.products) || !cfg.products.length) return;
+    host.innerHTML = `<div class="daily-quests-box"><div class="shop-top-row"><strong>ПОПОЛНИТЬ БАЛАНС</strong><span class="muted">Telegram Stars · XTR</span></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;">${cfg.products.map((p) => `
+      <button class="btn-secondary btn-payment-pack" data-sku="${escHtml(p.sku)}" type="button" style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+        <strong>${escHtml(p.title)}</strong><span>${Number(p.stars) || 0} ⭐</span>
+      </button>`).join("")}</div><div class="muted" style="margin-top:6px;">Оплата проходит в Telegram. Купленные Тугрики нельзя тратить на случайные кейсы и ежедневную витрину — только на детерминированные покупки. После возврата обнови экран магазина.</div><div id="payment-history" class="muted" style="margin-top:6px;"></div></div>`;
+    apiFetch("/api/game/payments/history", { headers: authHeaders(), cache: "no-store" }, 5000).then((r) => r.json()).then((data) => {
+      const box = host.querySelector("#payment-history");
+      if (!box || !data || !data.ok || !Array.isArray(data.orders) || !data.orders.length) return;
+      const labels = { pending: "ожидает", paid: "оплачен", delivered: "зачислен", refunded: "возврат", failed: "ошибка" };
+      box.innerHTML = "Последние покупки: " + data.orders.slice(0, 5).map((o) =>
+        `${escHtml(o.sku)} — ${Number(o.amount_xtr) || 0} ⭐ (${labels[o.status] || escHtml(o.status)})`
+      ).join("; ");
+    }).catch(() => {});
+    host.querySelectorAll(".btn-payment-pack").forEach((btn) => {
+      btn.onclick = async () => {
+        btn.disabled = true;
+        const res = await metaApiPost("/api/game/payments/invoice", { sku: btn.dataset.sku });
+        if (!res.ok) {
+          btn.disabled = false;
+          return showToast(res.error || "Не удалось создать счёт");
+        }
+        const tg = window.Telegram && window.Telegram.WebApp;
+        if (tg && typeof tg.openInvoice === "function") {
+          tg.openInvoice(res.invoice_link, (status) => {
+            btn.disabled = false;
+            if (status === "paid") {
+              showToast("Оплата получена — проверяю зачисление");
+              waitForPayment(res.order_id);
+            }
+          });
+        } else {
+          btn.disabled = false;
+          window.open(res.invoice_link, "_blank", "noopener");
+          showToast("Оплата открыта в новой вкладке");
+        }
+      };
+    });
+  });
+}
+
+function newCasePurchaseId() {
+  if (window.crypto && typeof window.crypto.randomUUID === "function") {
+    return `case-${window.crypto.randomUUID()}`;
+  }
+  return `case-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
 function renderCasesTab(body, mc) {
@@ -168,10 +267,19 @@ function renderCasesTab(body, mc) {
       btn.dataset.busy = "1";
       btn.classList.add("is-busy");
       const cnt = Number(btn.dataset.count) === 5 ? 5 : 1;
-      const res = await metaApiPost("/api/game/shop/case/open", { banner_id: btn.dataset.bid, count: cnt });
+      // Keep the id on the button across a network failure so a retry asks the
+      // server for the same immutable reward instead of charging twice.
+      const purchaseId = btn.dataset.purchaseId || newCasePurchaseId();
+      btn.dataset.purchaseId = purchaseId;
+      const res = await metaApiPost("/api/game/shop/case/open", {
+        banner_id: btn.dataset.bid,
+        count: cnt,
+        purchase_id: purchaseId
+      });
       btn.dataset.busy = "0";
       btn.classList.remove("is-busy");
       if (!res.ok) return showToast(res.error || "Не удалось открыть кейс");
+      delete btn.dataset.purchaseId;
       META.pity = res.pity;
       META.cards = res.cards;
       META.profile.tugriki = res.tugriki;

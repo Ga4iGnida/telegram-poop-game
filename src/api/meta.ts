@@ -109,7 +109,13 @@ export async function handleMetaApi(req: Request, env: Env): Promise<Response | 
     }
     if (p === "/api/game/shop/case/open") {
       const count = Number(data.count) === 5 ? 5 : 1;
-      const res = await openCaseBanner(env, uid, String(data.banner_id || ""), count);
+      const res = await openCaseBanner(
+        env,
+        uid,
+        String(data.banner_id || ""),
+        count,
+        data.purchase_id,
+      );
       return json(res, { status: res.ok ? 200 : 400 });
     }
   }

@@ -4,6 +4,8 @@ let profileTab = "stats";
 let selectedTreeNodeId = "origin";
 let treePan = { x: 0, y: 0, zoom: 0.72, dragging: false, sx: 0, sy: 0 };
 let ascPreviewId = "";
+let ascSwitchOpen = false;
+let ascLadderOpen = false;
 let selectedAscNodeId = "";
 let ascPan = { x: 0, y: 0, zoom: 0.92, dragging: false, sx: 0, sy: 0 };
 
@@ -461,10 +463,15 @@ function hardmodeLadderHtml(p) {
     return `<span class="rating-chip" style="border-color:${color};color:${color};margin:2px;" title="${t.stat_pct}% статов · очки ×${t.score_mult}">${escHtml(t.label)}${done ? " OK" : ""}</span>`;
   }).join("");
   return `<div class="profile-summary-box" style="margin-bottom:8px;">
-    <strong>Восхождение · AP от сюжетки: ${ap}/${cap}</strong>
-    <div class="muted" style="margin:4px 0;">+2 AP за полное прохождение сюжетки (12 этапов) на новой ступени. Платят ступени Обычный…+${lastPaid}, выше — только прогресс. Перепроход нижних ступеней AP не даёт.</div>
-    <div style="display:flex;flex-wrap:wrap;">${chips}</div>
-    <div class="muted" style="margin-top:4px;">Лучшая пройденная: ${best < 0 ? "—" : escHtml(hardmodeTierLabel(best))} · следующие ступени открываются по очереди.</div>
+    <div class="loadout-collapse-bar">
+      <strong>Восхождение · AP от сюжетки: ${ap}/${cap}</strong>
+      <button id="btn-toggle-asc-ladder" class="btn-small" type="button" aria-expanded="${ascLadderOpen}">${ascLadderOpen ? "Свернуть" : "Показать"}</button>
+    </div>
+    <div id="asc-ladder-body" class="${ascLadderOpen ? "" : "hidden"}">
+      <div class="muted" style="margin:4px 0;">+2 AP за полное прохождение сюжетки (12 этапов) на новой ступени. Платят ступени Обычный…+${lastPaid}, выше — только прогресс. Перепроход нижних ступеней AP не даёт.</div>
+      <div style="display:flex;flex-wrap:wrap;">${chips}</div>
+      <div class="muted" style="margin-top:4px;">Лучшая пройденная: ${best < 0 ? "—" : escHtml(hardmodeTierLabel(best))} · следующие ступени открываются по очереди.</div>
+    </div>
   </div>`;
 }
 
@@ -507,7 +514,11 @@ function renderProfileAscendancies(body, p, t, mc) {
         ${chosenAsc ? `<button id="btn-asc-reset" class="btn-small btn-danger-sm">Сбросить</button>` : ""}
       </div>
     </div>
-    <div class="asc-switch-row">
+    <div class="loadout-collapse-bar asc-switch-bar">
+      <span class="loadout-summary-txt">Восхождения героя: ${heroAscs.length}</span>
+      <button id="btn-asc-switch-toggle" class="btn-small" type="button" aria-expanded="${ascSwitchOpen}">${ascSwitchOpen ? "Свернуть" : "Показать"}</button>
+    </div>
+    <div class="asc-switch-row ${ascSwitchOpen ? "" : "hidden"}">
       ${heroAscs.map((a) => {
         const isChosen = chosenAsc === a.id;
         const isViewing = curAsc.id === a.id;
@@ -545,8 +556,9 @@ function renderProfileAscendancies(body, p, t, mc) {
     });
 
     const isUnl = !lockedOther && unlSet.has(n.id);
-    const reqOk = !n.requires.length || n.requires.some((r) => unlSet.has(r));
+    const reqOk = !n.requires.length || n.requires.every((r) => unlSet.has(r));
     const isAv = !lockedOther && !isUnl && reqOk;
+    const missing = (n.requires || []).filter((r) => !unlSet.has(r)).map((r) => (byId[r] && byId[r].name) || r);
     const el = document.createElement("button");
     el.className = `asc-node tier-${n.tier || "small"} ${isUnl ? "is-unlocked" : isAv ? "is-available" : "is-locked"} ${selectedAscNodeId === n.id ? "is-selected" : ""}`;
     el.style.left = `${n.x + 210}px`;
@@ -559,7 +571,7 @@ function renderProfileAscendancies(body, p, t, mc) {
       selectedAscNodeId = n.id;
       layer.querySelectorAll(".asc-node").forEach((x) => x.classList.remove("is-selected"));
       el.classList.add("is-selected");
-      renderAscInspector(curAsc, n, isUnl, isAv, lockedOther, t.ascendancy_points_avail || 0);
+      renderAscInspector(curAsc, n, isUnl, isAv, lockedOther, t.ascendancy_points_avail || 0, missing);
     };
     layer.appendChild(el);
   });
@@ -599,10 +611,32 @@ function renderProfileAscendancies(body, p, t, mc) {
   const selNode = byId[selectedAscNodeId] || curAsc.nodes[0];
   if (selNode) {
     const isUnl = !lockedOther && unlSet.has(selNode.id);
-    const reqOk = !selNode.requires.length || selNode.requires.some((r) => unlSet.has(r));
-    renderAscInspector(curAsc, selNode, isUnl, !lockedOther && !isUnl && reqOk, lockedOther, t.ascendancy_points_avail || 0);
+    const reqOk = !selNode.requires.length || selNode.requires.every((r) => unlSet.has(r));
+    const missing = (selNode.requires || []).filter((r) => !unlSet.has(r)).map((r) => (byId[r] && byId[r].name) || r);
+    renderAscInspector(curAsc, selNode, isUnl, !lockedOther && !isUnl && reqOk, lockedOther, t.ascendancy_points_avail || 0, missing);
   }
 
+  const ascLadderToggle = $("btn-toggle-asc-ladder");
+  if (ascLadderToggle) {
+    ascLadderToggle.onclick = () => {
+      sfx("click");
+      ascLadderOpen = !ascLadderOpen;
+      ascLadderToggle.setAttribute("aria-expanded", String(ascLadderOpen));
+      ascLadderToggle.textContent = ascLadderOpen ? "Свернуть" : "Показать";
+      $("asc-ladder-body")?.classList.toggle("hidden", !ascLadderOpen);
+    };
+  }
+  const ascSwitchToggle = $("btn-asc-switch-toggle");
+  if (ascSwitchToggle) {
+    ascSwitchToggle.onclick = () => {
+      sfx("click");
+      ascSwitchOpen = !ascSwitchOpen;
+      ascSwitchToggle.setAttribute("aria-expanded", String(ascSwitchOpen));
+      ascSwitchToggle.textContent = ascSwitchOpen ? "Свернуть" : "Показать";
+      const row = body.querySelector(".asc-switch-row");
+      if (row) row.classList.toggle("hidden", !ascSwitchOpen);
+    };
+  }
   body.querySelectorAll(".asc-switch-btn").forEach((btn) => {
     btn.onclick = () => {
       sfx("click");
@@ -626,7 +660,7 @@ function renderProfileAscendancies(body, p, t, mc) {
   }
 }
 
-function renderAscInspector(asc, node, isUnl, isAv, lockedOther, apAvail) {
+function renderAscInspector(asc, node, isUnl, isAv, lockedOther, apAvail, missing = []) {
   const box = $("asc-inspector");
   if (!box || !node) return;
   const tierBadge = node.tier === "key" ? `<span class="meta-chip meta-chip-tug">КЛЮЧЕВОЙ</span>` : `<span class="muted">Обычный</span>`;
@@ -638,7 +672,7 @@ function renderAscInspector(asc, node, isUnl, isAv, lockedOther, apAvail) {
     ${isUnl ? `<span class="meta-chip meta-chip-lv">ОТКРЫТО</span>`
       : lockedOther ? `<span class="muted">Сначала сбросьте выбранное Восхождение</span>`
       : isAv && apAvail >= (node.cost || 1) ? `<button id="btn-asc-node-buy" class="btn-play">ВЗЯТЬ (-${node.cost || 1} AP)</button>`
-      : `<span class="muted">${isAv ? "Не хватает AP" : "Нужен соседний узел"}</span>`}
+      : `<span class="muted">${isAv ? "Не хватает AP" : (missing.length ? `Сначала откройте: ${missing.join(", ")}` : "Нужен соседний узел")}</span>`}
   `;
   const btn = $("btn-asc-node-buy");
   if (btn) {

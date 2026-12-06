@@ -1,9 +1,9 @@
 # Таня vs Бывшие (90s Edition) — GDD v4.25
 
 > **Базовая точка аудита:** `32bd29c` (master до правок v4) → статический аудит AntiGravity v4.2 от `02.12.2026` → второй продуктовый аудит v4.6 → P1-полировка v4.8 → swipe v4.9 → art CSS v4.10 → P2-волна v4.11 → фикс выбора героя v4.11.1 → shadow-combat v4.12 → ally replay v4.13 → menu polish + retention v4.14 → архив дел v4.15 → уроки архива v4.16 → дела в хронике v4.17 → мобильный полиш v4.18 → награда за архив v4.19 → архивный финал v4.20 → дейлик за дело v4.21 → хроника без ложного newbie v4.22 → бэкфилл архива v4.23.
-> **Проверка после правок v4.25:** `npm test` — **21 файл / 236 тестов passed**, `npm run typecheck` — 0 ошибок, `build:client` — 16 JS / **576.6 KB min**, `style.min.css` — **164.6 KB min**, client `vc2896bd938`. Playwright 390×844: меню, интро (кнопки 44px, без horizontal overflow), досье (12 дел, улики, +крит), бой, карточка дела в описании босса, статус дела в хронике, награда с закрытием дела, достижение и титул за 12/12, архивный эпилог, туториал, развилка, end-screen, дневная кассета, aftermath, result card; все проверенные кнопки ≥44px, console/pageerror 0.
+> **Проверка после правок PHASE 6:** `npm test` — **29 файлов / 291 тест passed**, `npm run typecheck` — 0 ошибок, `build:client` — 16 JS / **607.6 KB min**, `style.min.css` — **174.3 KB min**, client `vf2dd6fa0ee`. Локальный Playwright 390×844 (initData-совместимый токен): меню, хроника, бой, серверные действия, reload и trusted resume, завершение боя и `/score` с `verification: "verified"`; console errors 0. Это browser simulation, не физический Telegram WebView.
 > **Сборка сейчас:** `build:client` рекурсивно собирает JS (включая `js/combat/combat-core.js`) и пишет `style.min.css`; cache-bust считается из SHA-256 содержимого.
-> **Production v4.25:** worker `adde6695-bb3d-402a-a853-fd5ff45e34c8`, client `vc2896bd938`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003`–`0011` применены (`0006` — analytics, `0007` — raid watermark, `0008` — battle-log dedupe, `0009` — combat shadow, `0010` — combat setup, `0011` — score locks).
+> **Production v4.25 (historical):** worker `adde6695-bb3d-402a-a853-fd5ff45e34c8`, client `vc2896bd938`; DO-биндинг `RAID_FEED` активен, D1-миграции `0003`–`0011` применены. PHASE 6 и миграции `0012`–`0020` проверены только локально; deploy и remote D1 не выполнялись.
 > **v4.25:** карта уходит в сброс после своего эффекта. «Соники 5%» и другие draw-карты больше не вытягивают сами себя из пустого сброса и не выглядят «несыгранными».
 > **P2-статус:** Login Widget, аналитика FTUE/D1/D7, result card, реакции напарниц, achievements-from-log и split combat-core готовы; deterministic replay идёт как shadow-симулятор stages 1-12, все 26 предметов, endless и действия напарниц (6 героинь, 24 навыка + 6 ульт; запись `combat_runs`, без влияния на награды), полный паритет и монетизация — не сделаны (§11).
 > **Стори-референсы:** `STORY_REFERENCES.md` — локальная сводка по приватным чатам, в git не коммитится.
@@ -16,7 +16,7 @@
 
 - **Акт I:** 8 бывших Тани, этапы 1–8.
 - **Интерлюдия «Перемотка»:** в начале этапа 9, объясняет, откуда взялись бывшие друзей.
-- **Акт II:** бывшие Лизы, Жени и Руслана, этапы 9–11; финал — «Пятилетняя Бывшая», этап 12.
+- **Акт II:** бывшие Лизы, Жени и Руслана, этапы 9–11; финал — «Бывшая, с которой пять лет», этап 12.
 - **Бесконечность:** волны, лидерборд, мутаторы, элитные summons.
 - **Мета:** XP, уровни, тугрики, кейсы, карты, дерево талантов, восхождение, достижения, косметика, дейлики.
 
@@ -27,10 +27,10 @@
 **POV:** в Сюжете играет выбранный герой (боевой аватар, как и в Бесконечности), но текст истории всегда ведётся от лица Тани — она рассказчица. Другие герои доступны в Бесконечности и как напарницы.
 
 **Структура:**
-- Пролог: 7 строк + 3 сцены первой шестёрки; объясняет 12 бывших и запрет на «Пятилетнюю».
+- Пролог: 7 строк + 3 сцены первой шестёрки; объясняет 12 бывших и запрет на «Бывшую на пять лет».
 - Акт I: Ваня → Вова → Егор → Денис → Влад → Толя → Влад №2 → Никита.
 - Интерлюдия: 8 строк, открывается в начале этапа 9; Лиза, Женя, Руслан, Таня и Рита объясняют, почему в Акте II появились бывшие Лизы, Жени и Руслана (Кирилл лишь упоминается как умерший).
-- Акт II: Кидала с Билетов (бывший Лизы), Алёна-Плоскогубцы (бывшая Жени), Арина (бывшая Руслана), Пятилетняя Бывшая (бывшая Тани, организатор сходки).
+- Акт II: Кидала с Билетов (бывший Лизы), Алёна-Плоскогубцы (бывшая Жени), Арина (бывшая Руслана), Бывшая, с которой пять лет (бывшая Тани, организатор сходки).
 - Эпилог: 7 строк, закрывает историю и оставляет хук на Бесконечность.
 
 **Объём:** 24 сцены шестёрок × 3 реплики, 12 глав × 4–10 реплик, 20 событий-развилок, 9 мутаторов, 26 предметов, 68 карт с flavor. Тон — тёмная дворовая комедия без цензуры; правки касались грамматики, падежей и фактических нестыковок.
@@ -346,3 +346,61 @@ npm run deploy       # wrangler deploy
 3. **Арт:** запечённые рамки, альфа-чистка, выборочный upscale, единый стиль портретов.
 4. **CSS:** разбить `style.css` без `@import` (отдельные `<link>`/сборка), затем проверить каскад.
 5. **Инфраструктура:** retention/TTL аналитики, BotFather domain, физический iOS, полный Telegram E2E.
+
+### 11.7. PHASE 4: trusted battle state
+
+- **RNG:** seed генерируется сервером и хранится только в D1
+  (`combat_tickets.rng_seed`, `game_battles.rng_seed`). В подписанном ticket и
+  HTTP-ответах его нет. Для каждого действия сервер выводит HMAC-SHA256 вектор
+  из seed + `battle_id` + версии; клиент получает только подтверждённый вектор
+  текущего действия.
+- **Action API:** `POST /api/game/battle/action` принимает `battle_id`,
+  `action_id`, `expected_state_version`, `action`. Сервер проверяет владельца,
+  версию, допустимость действия, пересчитывает бой существующим `sim` и
+  атомарно сохраняет action + snapshot. Повтор с тем же action_id и payload
+  идемпотентен; другой payload — `action_conflict`; старая версия —
+  `stale_state`. RNG не двигается при отказе.
+- **Snapshot/resume:** `game_battles` хранит trusted setup, публичный snapshot,
+  версию и статус; `game_battle_actions` — action log и committed rolls.
+  `GET /api/game/battle/active` и `GET /api/game/battle/:id` возвращают только
+  публичную часть.
+- **Score:** при наличии battle session `handleScore` пересчитывает **серверный**
+  action log, а не клиентские setup/actions; legacy replay остаётся только для
+  старых не-сессионных тикетов и не считается trusted-resume.
+- **Refund:** purchased-валюта запрещена для необратимых entitlement (герои,
+  косметика, сброс талантов, daily/cases/reroll); refund удаляет только
+  нерастраченную purchased-часть. Earned-покупки не отзываются.
+- **Ограничения:** полный Hardmode 1–10/Endless matrix, реальный D1 staging и
+  Telegram WebView E2E остаются незавершёнными; production-ready не объявлять.
+
+### 11.8. PHASE 6: trusted battle state and resume
+
+- **Protocol:** `COMBAT_PROTOCOL_VERSION = 3`, `COMBAT_SIM_VERSION = 21`.
+  Старые v2-тикеты отклоняются. Seed создаётся Web Crypto (`getRandomValues`),
+  живёт только в `game_battles.rng_seed`; в ticket/HTTP/seed snapshot его нет.
+- **RNG vector:** `HMAC-SHA256(seed, "battle:<battle_id>:<version>:<chunk>")`,
+  256 значений на действие. Версия действия — RNG counter. Отклонённое действие
+  не сохраняет строку и не двигает counter; повтор action_id возвращает
+  сохранённый вектор. `mulberry32` остаётся только внутренним fallback
+  reducer-тестов и не используется для server action.
+- **Battle row:** миграция `0019_battle_resume.sql` добавляет wave, endless_wave,
+  enemy_kind, encounter_id, protocol_version, simulator_version, config_tag,
+  rng_counter, finished_at. Action row хранит expected_version, snapshot_json,
+  status, winner, damage, turns.
+- **Action API:** `POST /api/game/battle/action` теперь требует `run_id` и
+  отвергает `run_mismatch`, `battle_version_mismatch`, `stale_state`,
+  `action_conflict`, `battle_finished`. Insert action + update battle идут одним
+  D1 batch; unique `(user_id, battle_id, action_id)` и
+  `(user_id, battle_id, state_version)` защищают конкурентов.
+- **Resume:** `GET /api/game/battle/active` отдаёт последний confirmed snapshot
+  только для protocol/sim v3. Клиент при загрузке получает active battle,
+  строит/дополняет run state, применяет snapshot и продолжает с
+  `state_version`; второй старт боя переводит старую сессию в `abandoned`.
+- **Score:** `GET finished` server battle — единственный вход в score ledger.
+  `POST /api/game/score` игнорирует body `won/stage/difficulty/damage/score` и
+  использует `game_battles` + replay; повтор идемпотентен.
+- **Legacy:** старые save без `combatProtocol:3` открываются как legacy, но не
+  получают verified score/награды; старые v2-тикеты не принимаются. Старые
+  агрегаты и достижения не удаляются.
+- **Release gates:** реальный Telegram WebView, staging D1 concurrency, полная
+  replay matrix и production deploy не проверялись.

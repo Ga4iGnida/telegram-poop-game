@@ -39,6 +39,14 @@ function pickNextBossMove() {
     b.nextMove = moves[0];
   } else if (!b.isCreep && b.id === "nikita" && state.battleTurn % 4 === 3) {
     b.nextMove = moves[2];
+  } else if (b.mechanic && b.mechanic.id === "adaptive") {
+    const byId = (id) => moves.find((m) => m && m.id === id);
+    const h = state.hero || {};
+    b.nextMove = (h.hp <= Math.max(1, (h.maxHp || 1) * 0.35) ? byId("taxi_home") : null)
+      || (b.hp <= Math.max(1, (b.max_hp || 1) * 0.5) ? byId("taxi_ram") : null)
+      || (h.hp >= Math.max(1, (h.maxHp || 1) * 0.7) ? byId("taxi_cut") : null)
+      || byId("taxi_fare")
+      || moves[0];
   } else {
     const m = moves[b.moveIndex % moves.length];
     b.moveIndex++;
@@ -141,7 +149,7 @@ function triggerSynergyCategory(cat) {
   } else if (key === "combo") {
     drawCards(1);
     dealAnimationNeeded = true;
-    reduceAllAllyCooldowns(1);
+    reduceAllyCooldowns(1);
     const liveSummons = ensureSummons().filter((s) => s.hp > 0);
     liveSummons.forEach((s) => { s.atk += 2; s.hp += 4; s.max_hp += 4; });
     if (!liveSummons.length) addHeroBlock(4);
@@ -373,7 +381,7 @@ function applyEnemyInitialMechanics(b, hardmodeOnly = false) {
     } else if (mc.id === "s2_red_line_summon") {
       spawnEnemySummon({ id: "red_line_report", name: "Красная строчка отчёта", atk: 0, hp: 18, tags: { taunt: 1, dmg_shield: Number(mc.val) || 0.4 } });
     } else if (mc.id === "summon_taunt") {
-      spawnEnemySummon({ id: "kvd_note", name: "Справка из КВД", atk: 0, hp: Number(mc.val) || 16, tags: { taunt: 1 } });
+      spawnEnemySummon({ id: "kvd_note", name: "Справка из отдела кадров", atk: 0, hp: Number(mc.val) || 16, tags: { taunt: 1 } });
     } else if (mc.id === "summon_dmg_shield") {
       spawnEnemySummon({ id: "postavka_boxes", name: "Коробки на приёмке", atk: 0, hp: 12, tags: { taunt: 1, dmg_shield: Number(mc.val) || 0.4 } });
     } else if (mc.id === "hm_start_shield") {
@@ -737,6 +745,7 @@ function dealDamageToBoss(rawDmg, { pierce = false, direct = true, applyDepressi
     h.critNextBonus = 0;
     if (isCrit) {
       dmg = Math.round(dmg * critMult);
+      if (hid === "jenya") h.rage = Math.min(100, (h.rage || 0) + 4);
       const critHeal = getItemEffect("crit_heal") + T("crit_heal");
       if (critHeal > 0) healHero(critHeal);
     }
@@ -764,14 +773,15 @@ function dealDamageToBoss(rawDmg, { pierce = false, direct = true, applyDepressi
   }
 
   const wasBlock = b.block;
+  let absorbedDmg = 0;
   let actualDmg = Math.max(0, Math.round(Number(dmg) || 0));
   if (!pierce && b.block > 0) {
     const armorPen = Math.max(0, Math.min(1, T("armor_pen")));
-    const absorbed = Math.min(Math.floor(b.block * (1 - armorPen)), dmg);
-    b.block -= absorbed;
-    actualDmg -= absorbed;
+    absorbedDmg = Math.min(Math.floor(b.block * (1 - armorPen)), dmg);
+    b.block -= absorbedDmg;
+    actualDmg -= absorbedDmg;
     actualDmg = Math.max(0, Math.round(actualDmg));
-    if (state._dmgTally) state._dmgTally.blocked = (state._dmgTally.blocked || 0) + absorbed;
+    if (state._dmgTally) state._dmgTally.blocked = (state._dmgTally.blocked || 0) + absorbedDmg;
   }
   const hpBeforeHit = Math.max(0, Math.round(Number(b.hp) || 0));
   applyBossDamageAndSync(b, actualDmg, { isCrit, isUlt: activeAttackLabel === "УЛЬТА", cardName: activeAttackLabel });
@@ -799,7 +809,9 @@ function dealDamageToBoss(rawDmg, { pierce = false, direct = true, applyDepressi
     healHero(2);
   }
 
-  const floatLabel = shownDmg > 0 ? (isCrit ? `-${shownDmg} КРИТ!` : `-${shownDmg}`) : "БЛОК!";
+  const floatLabel = shownDmg > 0
+    ? (isCrit ? `-${shownDmg} КРИТ!` : `-${shownDmg}`)
+    : (absorbedDmg > 0 ? `БЛОК -${absorbedDmg}` : "БЛОК!");
   spawnFloat("boss-float-layer", floatLabel, isCrit || shownDmg >= 20 ? "crit" : "dmg");
   if (isCrit && shownDmg > 0) maybeSpawnEnemyBark(b, 0.28);
   triggerAnim($("hero-portrait-box"), "anime-hero-dash");
@@ -1051,8 +1063,9 @@ function getCardCost(card) {
   return Math.max(0, base - discount);
 }
 
-function playHandCard(idx) {
+async function playHandCard(idx) {
   if (state.busy) return;
+  if (COMBAT_CAPTURE && COMBAT_CAPTURE.pending) return;
   if (!Number.isInteger(idx) || idx < 0 || idx >= state.hand.length) {
     selectedHandIdx = null;
     return;
@@ -1077,6 +1090,7 @@ function playHandCard(idx) {
   }
 
   ensureCombatCapture();
+  if (!(await beginServerAction({ type: "play", card: cardId }))) return;
   recordCombatAction({ type: "play", card: cardId });
   state.hero.energy -= cost;
   const costBase = card.cost + (state.hero.cardTax || 0) - (((state.costMods || {})[card.id]) || 0);
@@ -1763,7 +1777,9 @@ function showHeroUltScene(stage, ult, onDone) {
     }
   };
   const host = window.GameStateVFX;
-  if (!host || typeof host.playUltScene !== "function" || (typeof prefersReducedMotion === "function" && prefersReducedMotion())) {
+  if (!host || typeof host.playUltScene !== "function"
+    || (typeof prefersReducedMotion === "function" && prefersReducedMotion())
+    || (typeof canPlayFullScreenFx === "function" && !canPlayFullScreenFx())) {
     finish(false);
     return;
   }
@@ -1826,6 +1842,8 @@ function showUltFx(dealt, silent = false) {
     setTimeout(() => {}, VIS(1150));
     return;
   }
+  // ОС reduce / выключенные вспышки / тряска: не показываем полноэкранный флеш.
+  if (typeof canPlayFullScreenFx === "function" && !canPlayFullScreenFx()) return;
   overlay.classList.remove("hidden");
   triggerAnim(overlay, "ult-overlay");
   triggerAnim($("app"), "ult-quake");
@@ -1941,9 +1959,12 @@ function openAllyModal(allyId, previewOnly = false) {
   if (!previewOnly) positionTutorialUI();
 }
 
-function executeAllySkill(allyId, skillId) {
+async function executeAllySkill(allyId, skillId) {
+  if (COMBAT_CAPTURE && COMBAT_CAPTURE.pending) return;
   $("modal-ally").classList.add("hidden");
   previewingUlt = false;
+  ensureCombatCapture();
+  if (!(await beginServerAction({ type: "ally", ally: allyId, skill: skillId }))) return;
   recordCombatAction({ type: "ally", ally: allyId, skill: skillId });
   if (state.mode === "raid" && state.raid) {
     if (!state.raid.allyUsedThisTurn) state.raid.allyUsedThisTurn = {};
@@ -2218,6 +2239,7 @@ function executeAllySkill(allyId, skillId) {
 
   activeAttackLabel = "";
   const finish = () => {
+    finishCombatAction();
     showAllyCutin(allyId, cutinTitle, cutinEffect);
     logMsg(msg);
     if (!checkBattleOutcome()) {
@@ -2236,7 +2258,9 @@ function executeAllySkill(allyId, skillId) {
 
 async function endTurn() {
   if (!state || state.busy) return;
+  if (COMBAT_CAPTURE && COMBAT_CAPTURE.pending) return;
   ensureCombatCapture();
+  if (!(await beginServerAction({ type: "end" }))) return;
   recordCombatAction({ type: "end" });
   recordBattleTurn();
   // Snapshot the stable player-turn state before the enemy phase starts.
@@ -2531,6 +2555,14 @@ async function endTurn() {
           dealDamageToHero(m.dmg);
           tryArtemCounter(() => { h.depressionTurns = Math.max(h.depressionTurns, maxDebuffTurns(2)); });
           break;
+        case "summon": {
+          playAnimeFX("boss_charge", "boss-float-layer", { label: "ПОДКРЕПЛЕНИЕ!", color: "#ffd24d" });
+          dealDamageToHero(m.dmg);
+          const summon = m.summon;
+          const list = ensureEnemySummons();
+          if (summon && !(m.no_stack && list.some((s) => s.id === summon.id))) spawnEnemySummon(summon);
+          break;
+        }
         case "heavy":
           playAnimeFX("boss_charge", "boss-float-layer", { label: "МОЩНЫЙ!" });
           dealDamageToHero(m.dmg);
@@ -2640,7 +2672,7 @@ async function endTurn() {
             b.hp = Math.min(b.max_hp, b.hp + rh);
             h.depressionTurns = Math.max(h.depressionTurns || 0, maxDebuffTurns(1));
             spawnFloat("boss-float-layer", `+${rh} HP`, "heal");
-          } else if (Array.isArray(b.startSummons) && b.startSummons[0]) {
+          } else if (b.mechanic.no_respawn !== true && Array.isArray(b.startSummons) && b.startSummons[0]) {
             spawnEnemySummon(b.startSummons[0]);
           }
         } else if (b.mechanic.id === "card_thief" && !b.stunned && state.battleTurn >= 2 && state.battleTurn % 2 === 0) {
@@ -2834,7 +2866,14 @@ async function endTurn() {
   }
 }
 
-function advanceAfterReward() {
+async function advanceAfterReward() {
+  // Do not retire an active server battle just because the local victory
+  // animation finished a few frames earlier. Wait for the canonical status.
+  const settled = await waitForServerCaptureFinish();
+  if (!settled) {
+    if (typeof showToast === "function") showToast("Ждём подтверждение сервера. Нажми ещё раз через секунду.");
+    return;
+  }
   state.pendingReward = null;
   if (state.mode === "raid" && state.raid && state.raid.isSolo) {
     const target = state.raid.afterRewardTarget || "kent";
@@ -2866,6 +2905,23 @@ function advanceAfterReward() {
   }
   if (state.mode === "endless") {
     const e = ensureEndlessState();
+    if (state.endlessServer) {
+      let data = null;
+      try {
+        data = state._pendingScore ? await state._pendingScore : null;
+      } catch (err) {
+        console.warn("endless score route refresh failed", err);
+      }
+      if (!data || data.accepted !== true) {
+        if (typeof showToast === "function") showToast("Сервер не подтвердил узел. Повтори награду через секунду.");
+        return;
+      }
+      if (data.endless) applyEndlessRoute(data.endless);
+      state._pendingScore = null;
+      ["atk", "summon"].forEach((k) => { if (e.buffs[k] > 0) e.buffs[k] -= 1; });
+      finishEndlessNode();
+      return;
+    }
     const tcfg = ((CONFIG && CONFIG.endless) || {}).tokens || {};
     const kind = e.kind || "wave";
     e.tokens += (tcfg[kind] || 0);
@@ -2979,7 +3035,7 @@ function checkBattleOutcome(victoryDelayMs = VIS(700)) {
       // Финальный клир отправляем одним запросом: и победа над боссом, и награда за забег.
       setTimeout(() => finishRun(true), victoryDelayMs);
     } else {
-      submitScoreToServer(false, Math.max(1, progressStage), true, b.isElite ? "elite" : (b.isCreep ? "creep" : "boss"));
+      state._pendingScore = submitScoreToServer(false, Math.max(1, progressStage), true, b.isElite ? "elite" : (b.isCreep ? "creep" : "boss"));
       setTimeout(() => openRewardScreen(b, earned, b.isElite ? { minRarity: "rare" } : {}), victoryDelayMs);
     }
     return true;
@@ -3010,6 +3066,22 @@ function removeWeakestCardFromDeck() {
   });
   logMsg(`Из колоды убрана карта «${(CONFIG.cards[cid] && CONFIG.cards[cid].name) || cid}».`);
   return cid;
+}
+
+function rewardCardMetaHtml(cardId) {
+  const deck = Array.isArray(state.deck) ? state.deck : [];
+  const copies = deck.filter((id) => id === cardId).length;
+  const selected = new Set(deck);
+  const syn = ((CONFIG && Array.isArray(CONFIG.synergies)) ? CONFIG.synergies : []).find((s) => s && (
+    (s.a === cardId && selected.has(s.b)) || (s.b === cardId && selected.has(s.a))
+  ));
+  if (!copies && !syn) return "";
+  const partnerId = syn && (syn.a === cardId ? syn.b : syn.a);
+  const partner = partnerId && CONFIG.cards ? CONFIG.cards[partnerId] : null;
+  const parts = [];
+  if (copies) parts.push(`Уже в колоде: ${copies}`);
+  if (syn) parts.push(`Синергия с «${escHtml((partner && partner.name) || partnerId || "")}»: ${escHtml(syn.desc || "")}`);
+  return `<div class="reward-card-meta">${parts.join(" · ")}</div>`;
 }
 
 function openRewardScreen(defeatedEnemy, earned, opts = {}) {
@@ -3092,6 +3164,56 @@ function openRewardScreen(defeatedEnemy, earned, opts = {}) {
     };
   }
 
+  const riskBtn = state.mode !== "raid" && Number(state.hero.hp) > 10
+    && !(Number(state.hero.heroDmgBuffTurns) > 0) ? document.createElement("button") : null;
+  if (riskBtn) {
+    riskBtn.className = "reward-choice";
+    riskBtn.innerHTML = `<div class="item-tag">РИСК</div><div><strong>Второе дыхание</strong><div class="muted">−10 HP сейчас. +15% урона на 2 хода следующего боя.</div></div>`;
+    riskBtn.onclick = async () => {
+      if (state._riskBusy) return;
+      const applyRisk = (hp, buff, token) => {
+        state.hero.hp = Math.max(1, Math.min(state.hero.maxHp, Number(hp) || state.hero.hp - 10));
+        state._riskDmgBuff = { pct: Number(buff?.pct) || 0.15, turns: Math.max(1, Number(buff?.turns) || 2) };
+        state._riskToken = String(token || "") || null;
+        state.hero.heroDmgBuffPct = state._riskDmgBuff.pct;
+        state.hero.heroDmgBuffTurns = state._riskDmgBuff.turns;
+      };
+      if (!TOKEN) {
+        // Guest demo: no server verification, and /score is unavailable anyway.
+        applyRisk(state.hero.hp - 10, { pct: 0.15, turns: 2 }, null);
+        sfx("energy");
+        saveRunProgress();
+        advanceAfterReward();
+        return;
+      }
+      state._riskBusy = true;
+      try {
+        const purchaseId = (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function")
+          ? crypto.randomUUID()
+          : `risk-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        const res = await apiFetch("/api/game/run/risk", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: TOKEN, run_id: state.runId, purchase_id: purchaseId }),
+        }, 8000);
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data || data.ok !== true) {
+          if (typeof showToast === "function") showToast(data?.error === "risk_hp_too_low" ? "Для риска нужно больше 10 HP." : "Сервер не подтвердил риск. Попробуй ещё раз.");
+          return;
+        }
+        applyRisk(data.hp, data.buff, data.token || purchaseId);
+        logMsg("Риск: −10 HP. Следующий бой начнётся с +15% урона на 2 хода.");
+        sfx("energy");
+        saveRunProgress();
+        advanceAfterReward();
+      } catch (_) {
+        if (typeof showToast === "function") showToast("Сервер не подтвердил риск. Попробуй ещё раз.");
+      } finally {
+        state._riskBusy = false;
+      }
+    };
+  }
+
   // «Карта в колоду»: common 60 / rare 30 / epic 10, без легендарок и уников героя.
   const CARD_REWARD_WEIGHTS = { common: 60, rare: 30, epic: 10 };
   const cardRewardPool = () => {
@@ -3101,19 +3223,35 @@ function openRewardScreen(defeatedEnemy, earned, opts = {}) {
     const uniqueIds = new Set(((heroObj.unique_cards) || []).map((u) => u && u.id));
     return Object.values(cards).filter((c) => c && c.id && CARD_REWARD_WEIGHTS[c.rarity] && !uniqueIds.has(c.id));
   };
+  const cardSynergyPool = () => {
+    const deck = new Set(state.deck || []);
+    return cardRewardPool().filter((c) => ((CONFIG && Array.isArray(CONFIG.synergies)) ? CONFIG.synergies : [])
+      .some((s) => s && ((s.a === c.id && deck.has(s.b)) || (s.b === c.id && deck.has(s.a)))));
+  };
   const pickRewardCards = (count) => {
     const avail = cardRewardPool().slice();
     const out = [];
-    while (out.length < count && avail.length) {
-      const total = avail.reduce((s, c) => s + CARD_REWARD_WEIGHTS[c.rarity], 0);
+    const takeWeighted = (pool) => {
+      const total = pool.reduce((s, c) => s + CARD_REWARD_WEIGHTS[c.rarity], 0);
       let r = combatRandom() * total;
-      let idx = avail.length - 1;
-      for (let i = 0; i < avail.length; i++) {
-        r -= CARD_REWARD_WEIGHTS[avail[i].rarity];
+      let idx = pool.length - 1;
+      for (let i = 0; i < pool.length; i++) {
+        r -= CARD_REWARD_WEIGHTS[pool[i].rarity];
         if (r <= 0) { idx = i; break; }
       }
-      out.push(avail[idx]);
-      avail.splice(idx, 1);
+      return pool[idx];
+    };
+    // Один слот всегда под карту, которая уже собирает синергию с колодой.
+    const synergyPool = cardSynergyPool().filter((c) => avail.includes(c));
+    if (synergyPool.length && out.length < count) {
+      const pick = takeWeighted(synergyPool);
+      out.push(pick);
+      avail.splice(avail.indexOf(pick), 1);
+    }
+    while (out.length < count && avail.length) {
+      const pick = takeWeighted(avail);
+      out.push(pick);
+      avail.splice(avail.indexOf(pick), 1);
     }
     return out;
   };
@@ -3234,9 +3372,10 @@ function pickWeightedItems(pool, count) {
       container.appendChild(rerollBtn);
     }
     if (cardRewardPool().length) {
+      const synergyReady = cardSynergyPool().length > 0;
       const cardBtn = document.createElement("button");
       cardBtn.className = "reward-choice";
-      cardBtn.innerHTML = `<div class="item-tag">КАРТА В КОЛОДУ</div><div><strong>Карта в колоду</strong><div class="muted">Выбери 1 из 3 карт — колода растёт до конца забега.</div></div>`;
+      cardBtn.innerHTML = `<div class="item-tag">КАРТА В КОЛОДУ</div><div><strong>Карта в колоду</strong><div class="muted">Выбери 1 из 3 карт — колода растёт до конца забега.${synergyReady ? " Одна из них гарантированно соберёт синергию с текущей колодой." : ""}</div></div>`;
       cardBtn.onclick = () => {
         const savedCardIds = state.pendingReward && state.pendingReward.options && Array.isArray(state.pendingReward.options.cards)
           ? state.pendingReward.options.cards : null;
@@ -3263,10 +3402,15 @@ function pickWeightedItems(pool, count) {
             <div>
               <strong>${escHtml(name)}</strong>
               <div class="muted">${escHtml(String(view.cost ?? 0))} ОД · ${escHtml(view.short_desc || "")}</div>
+              ${rewardCardMetaHtml(card.id)}
             </div>
           `;
           btn.onclick = () => {
             state.deck.push(card.id);
+            // Raid upgrades happen mid-battle and do not rebuild the draw pile.
+            if (state.mode === "raid" && Array.isArray(state.drawPile)) {
+              state.drawPile.push(card.id);
+            }
             if (!state.cardLevels) state.cardLevels = {};
             state.cardLevels[card.id] = Math.max(1, Number(META && META.cards && META.cards[card.id]) || 1);
             logMsg(`В колоду добавлена карта «${name}».`);
@@ -3281,6 +3425,7 @@ function pickWeightedItems(pool, count) {
       logMsg("Карта в колоду недоступна: пул карт пуст — выбор предметов.");
     }
     container.appendChild(restBtn);
+    if (riskBtn) container.appendChild(riskBtn);
     if (removeWeakestBtn && (state.deck || []).length > 8) container.appendChild(removeWeakestBtn);
   };
   renderRewardChoices();
@@ -3334,16 +3479,30 @@ function recordBattleTurn() {
   state.battleLogTotal = total;
 }
 
-// Stage-1 shadow recorder. It never changes combat: only snapshots the initial
+// Server-replay recorder. It never changes combat: only snapshots the initial
 // state and the actions, and the server re-simulates on /api/game/score.
+// Hardmode is included: its final clear is replay-gated on the server.
 let COMBAT_CAPTURE = null;
+let serverCaptureFallbackWarned = false;
+let lastHandSwipeAt = 0;
+
+// Legacy/continued saves and transient start failures must remain playable.
+// Their result is not eligible for the verified leaderboard, but blocking the
+// whole run is worse: the player can still finish the story locally.
+function useLocalCombatFallback() {
+  if (serverCaptureFallbackWarned) return;
+  serverCaptureFallbackWarned = true;
+  if (typeof showToast === "function") {
+    showToast("Серверная проверка недоступна. Результат не попадёт в рейтинг.");
+  }
+}
 
 function combatCaptureScope() {
   return Boolean(state
     && (state.mode === "story" || state.mode === "endless")
+    && !state.legacyRun
     && Number(state.battleTurn) <= 1
-    && !state.raid
-    && Number(window.HARDMODE_TIER || 0) === 0);
+    && !state.raid);
 }
 
 function ensureCombatCapture() {
@@ -3404,7 +3563,9 @@ function ensureCombatCapture() {
         heal: Number(m.heal) || 0,
         tax: Number(m.tax) || 0,
         drain: Number(m.drain) || 0,
-        frost: Number(m.frost) || 0
+        frost: Number(m.frost) || 0,
+        ...(m.summon ? { summon: m.summon } : {}),
+        no_stack: Boolean(m.no_stack)
       })) : [],
       phase2: b.phase2Cfg || null,
       mechanic: b.mechanic || null
@@ -3415,6 +3576,8 @@ function ensureCombatCapture() {
     discard_pile: Array.isArray(state.discardPile) ? state.discardPile.slice() : [],
     card_levels: { ...(state.cardLevels || {}) },
     items: Array.isArray(state.items) ? state.items.slice() : [],
+    cooldowns: { ...(state.cardCooldowns || {}) },
+    ally_cd: Object.fromEntries(Object.entries(state.allies || {}).map(([id, ally]) => [id, Math.max(0, Number(ally && ally.cd) || 0)])),
     enemy_summons: Array.isArray(state.enemySummons) ? state.enemySummons.map((s) => ({
       id: String(s.id || ""),
       name: String(s.name || s.id || ""),
@@ -3446,10 +3609,19 @@ function ensureCombatCapture() {
     })(),
     tutorial: Boolean(typeof tutActive !== "undefined" && tutActive)
   };
-  const battleId = `s${Number(state.stageIndex) + 1}w${Number(state.waveIndex) || 0}-${runId}-${Date.now()}`.slice(0, 64);
-  COMBAT_CAPTURE = { key: captureKey, runId, battleId, setup, actions: [], currentRolls: null, ticket: "", ready: false, ticketPromise: null };
+  const battleId = state.mode === "endless"
+    ? `e${Math.max(1, Number(state.endlessWave) || 1)}-${runId}-${Date.now()}`.slice(0, 64)
+    : `s${Number(state.stageIndex) + 1}w${Number(state.waveIndex) || 0}-${runId}-${Date.now()}`.slice(0, 64);
+  COMBAT_CAPTURE = {
+    key: captureKey, runId, battleId, setup, actions: [], currentRolls: null, ticket: "",
+    ready: false, serverBattle: false, version: 0, actionSeq: 0, pending: false, ticketPromise: null,
+    pendingSnapshot: null, pendingStatus: "", battleMeta: null
+  };
   const capture = COMBAT_CAPTURE;
-  if (!TOKEN || typeof fetch !== "function") return;
+  if (!TOKEN || typeof fetch !== "function") {
+    useLocalCombatFallback();
+    return;
+  }
   capture.ticketPromise = fetch("/api/game/run/start", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -3460,13 +3632,35 @@ function ensureCombatCapture() {
       mode: state.mode === "endless" ? "endless" : "story",
       stage: state.mode === "endless" ? 1 : Number(state.stageIndex) + 1,
       difficulty: Number(window.HARDMODE_TIER || 0),
-      hero_id: String(state.heroId || "tanya")
+      wave_index: Math.max(0, Number(state.waveIndex) || 0),
+      endless_wave: Math.max(1, Number(state.endlessWave) || 1),
+      hero_id: String(state.heroId || "tanya"),
+      ...(state._riskToken ? { risk_token: state._riskToken } : {}),
+      setup
     })
   }).then((resp) => resp.json()).then((data) => {
     if (COMBAT_CAPTURE !== capture) return;
+    if (data && data.ok && state) state._riskToken = null;
     if (data && data.ok && data.ticket) {
       capture.ticket = data.ticket;
+      capture.serverBattle = Boolean(data.battle && data.battle.battle_id);
+      capture.version = Number(data.battle && data.battle.state_version) || 0;
+      capture.battleMeta = data.battle || null;
       capture.ready = true;
+      // Apply the canonical start snapshot immediately. This makes server-owned
+      // trader effects (rage/cd reset) visible before the first card is played.
+      if (data.battle && data.battle.snapshot && state && String(state.runId || "") === runId) {
+        applyTrustedBattleSnapshot({
+          battle_id: battleId,
+          run_id: runId,
+          mode: state.mode === "endless" ? "endless" : "story",
+          stage: state.mode === "endless" ? 1 : Number(state.stageIndex) + 1,
+          wave: Number(state.waveIndex) || 0,
+          state_version: Number(data.battle.state_version) || 0,
+          status: data.battle.status || "active",
+          snapshot: data.battle.snapshot
+        });
+      }
     }
   }).catch(() => {});
 }
@@ -3475,26 +3669,280 @@ function resetCombatCapture() {
   COMBAT_CAPTURE = null;
 }
 
-function combatRandom() {
-  const value = Math.random();
-  if (COMBAT_CAPTURE && COMBAT_CAPTURE.currentRolls) {
-    COMBAT_CAPTURE.currentRolls.push(value);
+function resumeCombatCapture(battle) {
+  if (!battle || battle.status !== "active" || !battle.setup) return false;
+  const stageIndex = battle.mode === "endless" ? 0 : Math.max(0, Number(battle.stage) - 1);
+  const waveIndex = Math.max(0, Number(battle.wave) || 0);
+  COMBAT_CAPTURE = {
+    key: `${battle.run_id}:${stageIndex}:${waveIndex}`,
+    runId: battle.run_id,
+    battleId: battle.battle_id,
+    setup: battle.setup,
+    actions: [],
+    currentRolls: null,
+    ticket: "",
+    ready: true,
+    serverBattle: true,
+    version: Number(battle.state_version) || 0,
+    actionSeq: Number(battle.state_version) || 0,
+    pending: false,
+    ticketPromise: null,
+    pendingSnapshot: null,
+    pendingStatus: "",
+    battleMeta: battle
+  };
+  return true;
+}
+
+// Reconcile a locally saved run with the last server-confirmed snapshot.
+// Only the server may set the authoritative combat counters; visual/local-only
+// fields (allies, fork, quests) stay in the local resume payload.
+function applyTrustedBattleSnapshot(battle) {
+  const snap = battle && battle.snapshot;
+  if (!state || !snap || !battle.run_id || String(battle.run_id) !== String(state.runId || "")) return false;
+  if (battle.mode === "story" && Number(battle.stage) !== Number(state.stageIndex) + 1) return false;
+  const hero = snap.hero || {};
+  const boss = snap.boss || {};
+  const n = (value, fallback = 0) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  };
+  state.hero.hp = Math.max(0, n(hero.hp));
+  state.hero.maxHp = Math.max(1, n(hero.max_hp, state.hero.maxHp || 1));
+  state.hero.energy = Math.max(0, n(hero.energy));
+  state.hero.maxEnergy = Math.max(1, n(hero.energy_per_turn, state.hero.maxEnergy || 3));
+  state.hero.block = Math.max(0, n(hero.block));
+  state.hero.rage = Math.max(0, Math.min(100, n(hero.rage)));
+  state.hero.combo = Math.max(0, n(hero.combo));
+  state.hero.cardTax = Math.max(0, n(hero.card_tax));
+  state.hero.bonusEnergyNext = Math.max(0, n(hero.bonus_energy_next));
+  state.hero.critNextBonus = Math.max(0, n(hero.crit_next));
+  state.hero.critBuffTurns = Math.max(0, n(hero.crit_buff_turns));
+  state.hero.critBuffPct = Math.max(0, n(hero.crit_buff_pct));
+  state.hero.atkTransfer = Math.max(0, n(hero.atk_transfer));
+  state.hero.skipEnemyTurn = Math.max(0, n(hero.skip_enemy_turn));
+  state.hero.heroDmgBuffPct = Math.max(0, n(hero.hero_dmg_buff_pct));
+  state.hero.heroDmgBuffTurns = Math.max(0, n(hero.hero_dmg_buff_turns));
+  state.hero.pohuism = Math.max(0, n(hero.pohuism));
+  state.hero.poison = Math.max(0, n(hero.poison));
+  state.hero.burn = Math.max(0, n(hero.burn));
+  state.hero.burnTurns = Math.max(0, n(hero.burn_turns));
+  state.hero.vulnerableTurns = Math.max(0, n(hero.vuln_turns));
+  state.hero.depressionTurns = Math.max(0, n(hero.depression_turns));
+  state.hero.healCut = Boolean(hero.heal_cut);
+  state.hero.energyPenaltyNext = Math.max(0, n(hero.energy_penalty_next));
+  state.hero.handPenaltyNext = Math.max(0, n(hero.hand_penalty_next));
+  state.hero.frostTurns = Math.max(0, n(hero.frost_turns));
+  state.hero.evadeTurns = Math.max(0, n(hero.evade_turns));
+  state.hero.blockRetainNext = Math.max(0, n(hero.block_retain_next));
+  state.hero.debuffImmuneTurns = Math.max(0, n(hero.debuff_immune_turns));
+  state.hero.reflectTurns = Math.max(0, n(hero.reflect_turns));
+  state.hero.reflectPct = Math.max(0, n(hero.reflect_pct));
+  state.hero.berserkReady = false;
+  state.boss.hp = Math.max(0, n(boss.hp));
+  state.boss.max_hp = Math.max(1, n(boss.max_hp, state.boss.maxHp || 1));
+  state.boss.maxHp = Math.max(1, n(boss.max_hp, state.boss.maxHp || 1));
+  state.boss.block = Math.max(0, n(boss.block));
+  state.boss.atkBonus = n(boss.atk_bonus);
+  state.boss.tempAtkBonus = n(boss.temp_atk_bonus);
+  state.boss.phase2Cfg = boss.phase2 || state.boss.phase2Cfg || null;
+  state.boss.phase2 = Boolean(boss.phase2_done);
+  state.boss.poison = Math.max(0, n(boss.poison));
+  state.boss.burn = Math.max(0, n(boss.burn));
+  state.boss.burnTurns = Math.max(0, n(boss.burn_turns));
+  state.boss.weakTurns = Math.max(0, n(boss.weak_turns));
+  state.boss.vulnTurns = Math.max(0, n(boss.vuln_turns));
+  state.boss.evadeTurns = Math.max(0, n(boss.evade_turns));
+  state.boss.stunTurns = Math.max(0, n(boss.stun_turns));
+  state.boss.reflectTurns = Math.max(0, n(boss.reflect));
+  state.boss.mechanic = boss.mechanic || state.boss.mechanic || null;
+  if (Array.isArray(boss.moves) && boss.moves.length) state.boss.moves = boss.moves.slice();
+  state.boss.moveIndex = Math.max(0, n(boss.move_index));
+  state.boss.nextMove = Array.isArray(state.boss.moves) && state.boss.moves.length
+    ? state.boss.moves[state.boss.moveIndex % state.boss.moves.length]
+    : null;
+  state.hand = Array.isArray(snap.hand) ? snap.hand.slice() : [];
+  state.drawPile = Array.isArray(snap.draw_pile) ? snap.draw_pile.slice() : [];
+  state.discardPile = Array.isArray(snap.discard_pile) ? snap.discard_pile.slice() : [];
+  state.cardLevels = { ...(snap.card_levels || {}) };
+  state.items = Array.isArray(snap.items) ? snap.items.slice() : [];
+  state.cardCooldowns = { ...(snap.cooldowns || {}) };
+  if (snap.allies && typeof snap.allies === "object") {
+    Object.entries(snap.allies).forEach(([id, ally]) => {
+      if (!state.allies || !state.allies[id]) return;
+      state.allies[id].cd = Math.max(0, n(ally && ally.cd));
+      state.allies[id].uses = Math.max(0, n(ally && ally.uses));
+      state.allies[id].ultReady = Boolean(ally && ally.ultReady);
+    });
   }
-  return value;
+  state.summons = Array.isArray(snap.summons) ? snap.summons.slice() : [];
+  state.enemySummons = Array.isArray(snap.enemy_summons) ? snap.enemy_summons.slice() : [];
+  state.lastPlayedCardId = snap.last_played || null;
+  state.battleTurn = Math.max(1, (Number(snap.turns) || 0) + 1);
+  state._serverBattleStatus = battle.status || "active";
+  state._serverBattleVersion = Number(battle.state_version) || 0;
+  state.legacyRun = false;
+  state.busy = false;
+  return true;
+}
+
+// The server commits one random vector per action. The client consumes only
+// that confirmed vector; it never receives the secret seed or a future stream.
+function combatRandom() {
+  const capture = COMBAT_CAPTURE;
+  if (capture && capture.currentRolls && capture.currentRolls.length) return capture.currentRolls.shift();
+  return Math.random();
+}
+
+function applyPendingServerSnapshot(capture) {
+  if (!capture || !capture.pendingSnapshot || !state) return false;
+  const battle = {
+    battle_id: capture.battleId,
+    run_id: capture.runId,
+    mode: state.mode,
+    stage: state.mode === "endless" ? 1 : Number(state.stageIndex) + 1,
+    wave: Number(state.waveIndex) || 0,
+    state_version: capture.version,
+    status: capture.pendingStatus || "active",
+    snapshot: capture.pendingSnapshot
+  };
+  const applied = applyTrustedBattleSnapshot(battle);
+  const finished = capture.pendingStatus === "finished";
+  capture.pendingSnapshot = null;
+  if (applied && finished && !state._serverFinishHandled) {
+    state._serverFinishHandled = true;
+    setTimeout(() => {
+      if (state && !state.busy && typeof checkBattleOutcome === "function") checkBattleOutcome(0);
+    }, 120);
+  }
+  return applied;
+}
+
+async function pullActiveBattleSnapshot(capture) {
+  if (!TOKEN || !capture || typeof apiFetch !== "function") return null;
+  try {
+    let battle = null;
+    const res = await apiFetch("/api/game/battle/active", { headers: authHeaders(), cache: "no-store" }, 6000);
+    if (res.ok) {
+      const data = await res.json();
+      battle = data && data.ok ? data.battle : null;
+    }
+    if (!battle && capture.battleId) {
+      const concrete = await apiFetch(`/api/game/battle/${encodeURIComponent(capture.battleId)}`, { headers: authHeaders(), cache: "no-store" }, 6000);
+      if (concrete.ok) {
+        const data = await concrete.json();
+        battle = data && data.ok ? data.battle : null;
+      }
+    }
+    if (!battle || String(battle.battle_id) !== String(capture.battleId)) return null;
+    capture.version = Number(battle.state_version) || capture.version;
+    capture.actionSeq = Math.max(capture.actionSeq, Number(battle.state_version) || 0);
+    capture.pendingStatus = battle.status || capture.pendingStatus || "active";
+    if (battle.snapshot) applyTrustedBattleSnapshot(battle);
+    if (battle.status === "finished") {
+      capture.ready = false;
+      capture.serverBattle = true;
+    }
+    return battle;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function waitForServerCaptureFinish(timeoutMs = 2500) {
+  const capture = COMBAT_CAPTURE;
+  if (!capture || !capture.serverBattle) return true;
+  const deadline = performance.now() + timeoutMs;
+  while (performance.now() < deadline) {
+    if (capture.pendingStatus === "finished") return true;
+    const battle = await pullActiveBattleSnapshot(capture);
+    if (battle && battle.status === "finished") {
+      capture.pendingStatus = "finished";
+      return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 220));
+  }
+  return capture.pendingStatus === "finished";
+}
+
+async function beginServerAction(action) {
+  const capture = COMBAT_CAPTURE;
+  // Legacy/continued saves have no server action session. They stay playable
+  // locally; /score rejects them, so no unverified result is persisted.
+  if (!capture) {
+    if (TOKEN) useLocalCombatFallback();
+    return true;
+  }
+  // Guests keep the local demo path; authenticated story/endless battles are
+  // committed by the server before a card is removed from the local hand.
+  if (!TOKEN) return true;
+  if (capture.pending) return false;
+  capture.pending = true;
+  const beforeVersion = capture.version;
+  try {
+    if (!capture.ready && capture.ticketPromise) {
+      await Promise.race([capture.ticketPromise, new Promise((resolve) => setTimeout(resolve, 6000))]);
+    }
+    if (!capture.serverBattle || !capture.ready) {
+      // A transient /run/start failure must not freeze an otherwise valid run.
+      useLocalCombatFallback();
+      return true;
+    }
+    // The previous action's canonical state is applied before the next action.
+    if (capture.pendingSnapshot) applyPendingServerSnapshot(capture);
+    const actionId = `${capture.battleId}:${capture.actionSeq++}`.slice(0, 96);
+    const resp = await apiFetch("/api/game/battle/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        token: TOKEN,
+        run_id: capture.runId,
+        battle_id: capture.battleId,
+        action_id: actionId,
+        expected_state_version: capture.version,
+        action
+      })
+    }, 10000);
+    if (!resp.ok) {
+      if (resp.status === 409) {
+        await pullActiveBattleSnapshot(capture);
+        if (typeof showToast === "function") showToast("Бой обновился на другом устройстве — состояние синхронизировано.");
+        return false;
+      }
+      throw new Error(`battle HTTP ${resp.status}`);
+    }
+    const data = await resp.json();
+    if (!data || data.ok !== true) throw new Error((data && data.error) || "battle rejected");
+    capture.version = Number(data.state_version) || capture.version + 1;
+    capture.currentRolls = Array.isArray(data.rolls) ? data.rolls.slice() : [];
+    capture.pendingSnapshot = data.snapshot || null;
+    capture.pendingStatus = data.status || "active";
+    return true;
+  } catch (e) {
+    console.error("Battle action error:", e);
+    const recovered = await pullActiveBattleSnapshot(capture);
+    if (recovered && Number(recovered.state_version) > beforeVersion) {
+      if (typeof showToast === "function") showToast("Ход уже применён сервером — состояние восстановлено.");
+    } else if (typeof showToast === "function") {
+      showToast("Бой не синхронизирован — проверь связь и повтори.");
+    }
+    return false;
+  } finally {
+    capture.pending = false;
+  }
 }
 
 function finishCombatAction() {
-  if (COMBAT_CAPTURE) COMBAT_CAPTURE.currentRolls = null;
+  const capture = COMBAT_CAPTURE;
+  if (!capture) return;
+  applyPendingServerSnapshot(capture);
+  capture.currentRolls = null;
 }
 
 function recordCombatAction(action) {
-  if (!COMBAT_CAPTURE || COMBAT_CAPTURE.actions.length >= 300) {
-    finishCombatAction();
-    return;
-  }
+  if (!COMBAT_CAPTURE || COMBAT_CAPTURE.actions.length >= 300) return;
   const entry = { ...action, rolls: [], tutorial: Boolean(typeof tutActive !== "undefined" && tutActive) };
   COMBAT_CAPTURE.actions.push(entry);
-  COMBAT_CAPTURE.currentRolls = entry.rolls;
 }
 
 async function combatPayloadForScore(battleLog, battleWon) {
@@ -3546,8 +3994,8 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
   if (!TOKEN) return null;
   try {
     const battleLog = battleLogSnapshot();
-    const combat = await combatPayloadForScore(battleLog, battleWon);
-    const resp = await fetch("/api/game/score", {
+    const battleId = (COMBAT_CAPTURE && COMBAT_CAPTURE.battleId) || "";
+    const resp = await apiFetch("/api/game/score", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -3563,7 +4011,7 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
         battle_damage: battleLog.damage,
         battle_log: battleLog.log,
         run_id: state.runId || null,
-        ...(combat ? { combat } : {}),
+        battle_id: battleId,
         mode: state.mode || "story",
         endless_wave: state.endlessWave || 0,
         difficulty: (window.HARDMODE_TIER || 0),
@@ -3579,6 +4027,9 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
     const data = await resp.json();
     if (!data || data.ok !== true) throw new Error(`score rejected: ${(data && data.error) || "unknown"}`);
     if (data.ok) {
+      if (data.accepted === false) {
+        if (typeof showToast === "function") showToast("Результат не подтверждён сервером — проверь соединение.");
+      }
       if (data.meta_rewards && data.meta_rewards.allies && META) {
         META.allies = data.meta_rewards.allies;
         if (state && typeof renderBattle === "function") renderBattle();
@@ -3592,7 +4043,7 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
       if (data.player_rank) PLAYER_RANK = data.player_rank;
       if (data.meta_rewards && TOKEN && typeof fetchWithTimeout === "function") {
         try {
-          const mr = await fetchWithTimeout("/api/game/meta/state", { headers: authHeaders() }, 5000);
+          const mr = await apiFetch("/api/game/meta/state", { headers: authHeaders() }, 5000);
           const md = await mr.json();
           if (md && md.ok) META = { ...META, ...md };
         } catch (_) {}
@@ -3643,6 +4094,8 @@ async function finishSoloRaid(won) {
 }
 
 async function finishRun(won) {
+  // The server battle is complete even if the score POST later needs a retry.
+  if (state.mode !== "raid" && typeof SERVER_ACTIVE_BATTLE !== "undefined") SERVER_ACTIVE_BATTLE = null;
   // Raid/solo saves are cleared immediately; story/endless keeps its save
   // until the score post is confirmed, so a 401/429/offline failure does not
   // silently throw away the run.
@@ -3662,7 +4115,7 @@ async function finishRun(won) {
     }
     if ((state.raid.gainedXp || rw) && TOKEN && typeof fetchWithTimeout === "function") {
       try {
-        const mr = await fetchWithTimeout("/api/game/meta/state", { headers: authHeaders() }, 5000);
+        const mr = await apiFetch("/api/game/meta/state", { headers: authHeaders() }, 5000);
         const md = await mr.json();
         if (md && md.ok) META = { ...META, ...md };
       } catch (_) {}
@@ -3707,7 +4160,7 @@ async function finishRun(won) {
     $("end-badge").innerHTML = `${ico("trophy", "px-ico-sm")} ПОЛНАЯ ПОБЕДА!`;
     $("end-title").innerHTML = `ВСЕ БЫВШИЕ ОПУЩЕНЫ В ${ico("poop", "px-ico-md")}!`;
     $("end-desc").textContent = state.boss && state.boss.stage >= 9
-      ? "Пятилетняя Бывшая разъехалась, Хор Бывших умолк, а Акт II закрыт. +2 Очка Восхождения!"
+      ? "Бывшая, с которой пять лет, разъехалась, Хор Бывших умолк, а Акт II закрыт. +2 Очка Восхождения!"
       : "Никита 10/10 повержен, Лиза и Рита празднуют у Немировича, 147, а в Бийске снова спокойно.";
     if (archiveClosed) $("end-desc").textContent += " Архив: 12/12 дел закрыто.";
   } else {
@@ -3819,7 +4272,7 @@ function renderBattle() {
   const spBar = $("stage-progress-bar");
   if (spBar) {
     if (state.mode === "story") {
-      const wi = b.isCreep ? (b.isElite ? 1 : (b.creepIdx === 1 ? 2 : 0)) : 3;
+      const wi = b.isCreep ? (b.isElite ? 1 : ((b.creepIdx ?? 0) > 0 ? 2 : 0)) : 3;
       const labels = ["Крип 1", "Развилка", "Крип 2", "Босс"];
       spBar.innerHTML = labels.map((lbl, idx) => {
         const cls = idx < wi ? "is-done" : (idx === wi ? "is-active" : "");
@@ -3845,10 +4298,10 @@ function renderBattle() {
   }
 
   $("stage-badge").textContent = state.mode === "raid"
-    ? (b.isKent ? `КЕНТ ВЛАДОСОСА` : `РЕЙД · ФАЗА ${b.phaseNum || 1}/5`)
+    ? (b.isKent ? `КЕНТ БОССА` : `РЕЙД · ФАЗА ${b.phaseNum || 1}/5`)
     : (state.mode === "endless"
       ? `КРУГ ${(state.endless && state.endless.cycle) || 1} · УЗЕЛ ${((state.endless && state.endless.node) || 0) + 1}/5${b.isElite ? " · ЭЛИТА" : (state.endless && state.endless.kind === "boss" ? " · БОСС" : "")}`
-      : (b.isCreep ? `ЭТ.${b.stage}/${CONFIG.bosses.length} · ${b.isElite ? "ЭЛИТА" : `КРИП ${(b.creepIdx ?? 0) + 1}/2`}` : `ЭТ.${b.stage}/${CONFIG.bosses.length} · БОСС`));
+      : (b.isCreep ? `ЭТ.${b.stage}/${CONFIG.bosses.length} · ${b.isElite ? "ЭЛИТА" : `КРИП ${(b.creepIdx ?? 0) + 1}/${b.creepTotal || 2}`}` : `ЭТ.${b.stage}/${CONFIG.bosses.length} · БОСС`));
   $("score-badge").textContent = state.mode === "raid" && state.raid
     ? `Урон: ${(state.raid.runDamage || 0).toLocaleString("ru-RU")}`
     : (state.mode === "endless" && state.endless
@@ -3857,6 +4310,13 @@ function renderBattle() {
   $("rating-badge").textContent = b.isKent ? (b.rating_label || "КЕНТ") : (b.isElite ? "ЭЛИТА" : (b.isCreep ? "ШЕСТЁРКА" : `${b.rating}/10`));
   $("rating-badge").classList.toggle("creep-badge", !!b.isCreep);
   const raidBar = $("raid-battle-bar");
+  const bossTopMeta = document.querySelector(".boss-top-meta");
+  if (raidBar && bossTopMeta && $("btn-minimize-battle")
+    && raidBar.parentElement !== bossTopMeta) {
+    // Keep the raid bonus control in the same row as "Свернуть" instead of
+    // giving it a separate full-width row that pushes the hand off-screen.
+    bossTopMeta.insertBefore(raidBar, $("btn-minimize-battle"));
+  }
   if (raidBar) {
     const isRaid = state.mode === "raid";
     raidBar.classList.toggle("hidden", !isRaid);
@@ -3915,7 +4375,7 @@ function renderBattle() {
 
   const intentEl = $("boss-intent");
   if (b.stunned) {
-    intentEl.classList.remove("is-lethal");
+    intentEl.classList.remove("is-lethal", "is-danger");
     intentEl.innerHTML = `${ico("rage", "px-ico-sm")} Оглушён: пропускает ход!`;
   } else if (b.nextMove) {
     const m = b.nextMove;
@@ -3953,14 +4413,17 @@ function renderBattle() {
     const totalIncoming = calcDmg * hits + (hasExtraHit ? Math.round(calcDmg * 0.5) : 0) + (mKind === "lightning" ? Math.round(h.block || 0) : 0);
     const effHp = (h.hp || 0) + ((isPierce || mKind === "lightning") ? 0 : (h.block || 0));
     const isLethal = !intentTaunt && totalIncoming > 0 && totalIncoming >= effHp;
+    const isDanger = !isLethal && !intentTaunt && totalIncoming > 0 && totalIncoming >= Math.max(20, effHp * 0.4);
     intentEl.classList.toggle("is-lethal", isLethal);
+    intentEl.classList.toggle("is-danger", isDanger);
     const intentIcoName = calcDmg === 0 ? (m.block > 0 || m.heal > 0 ? "shield" : "poison") : (hits > 1 || mKind === "lightning" ? "rage" : "sword");
     const intentIcoCls = calcDmg === 0 ? (m.block > 0 || m.heal > 0 ? "intent-ico-def" : "intent-ico-debuff") : "intent-ico-atk";
     const extraTxt = extras.length ? ` · ${extras.join(", ")}` : "";
     const lethalTag = isLethal ? ` <span class="intent-lethal-badge">ЛЕТАЛ!</span>` : "";
-    intentEl.innerHTML = `<span class="${intentIcoCls}">${ico(intentIcoName, "px-ico-sm")}</span> ${escHtml(m.name)} (${calcDmg} урона${hitsLabel}${extraTxt})${lethalTag}`;
+    const dangerTag = isDanger ? ` <span class="intent-danger-badge">ОПАСНО</span>` : "";
+    intentEl.innerHTML = `<span class="${intentIcoCls}">${ico(intentIcoName, "px-ico-sm")}</span> ${escHtml(m.name)} (${calcDmg} урона${hitsLabel}${extraTxt})${lethalTag}${dangerTag}`;
   } else {
-    intentEl.classList.remove("is-lethal");
+    intentEl.classList.remove("is-lethal", "is-danger");
   }
 
   const hPct = Math.max(0, Math.min(100, (h.hp / h.maxHp) * 100));
@@ -4055,7 +4518,31 @@ function renderBattle() {
   const activeHid = state.heroId || "tanya";
   const heroObj = (CONFIG && CONFIG.heroes && CONFIG.heroes[activeHid]) || CONFIG.hero;
   if ($("hero-avatar") && heroObj.avatar) $("hero-avatar").src = heroObj.avatar;
-  if ($("battle-hero-name")) $("battle-hero-name").textContent = heroObj.name || "Таня";
+  const heroNameEl = $("battle-hero-name");
+  if (heroNameEl) {
+    heroNameEl.textContent = heroObj.name || "Таня";
+    const passive = heroObj.passive;
+    if (passive && passive.name) {
+      const passiveTip = `${passive.name}: ${passive.desc || ""}`;
+      heroNameEl.title = passiveTip;
+      heroNameEl.dataset.battleTipTitle = `Пассивка: ${passive.name}`;
+      heroNameEl.dataset.battleTip = passiveTip;
+      heroNameEl.setAttribute("role", "button");
+      heroNameEl.setAttribute("tabindex", "0");
+      heroNameEl.setAttribute("data-kbd", "1");
+      heroNameEl.setAttribute("aria-label", `${heroObj.name || "Герой"}. Пассивка: ${passiveTip}`);
+      heroNameEl.classList.add("hero-passive-link");
+    } else {
+      heroNameEl.removeAttribute("title");
+      heroNameEl.removeAttribute("data-battle-tip-title");
+      heroNameEl.removeAttribute("data-battle-tip");
+      heroNameEl.removeAttribute("role");
+      heroNameEl.removeAttribute("tabindex");
+      heroNameEl.removeAttribute("data-kbd");
+      heroNameEl.removeAttribute("aria-label");
+      heroNameEl.classList.remove("hero-passive-link");
+    }
+  }
 
   const slotBtnIds = ["btn-ally-liza", "btn-ally-rita"];
   const slotTxtIds = ["liza-cd-txt", "rita-cd-txt"];
@@ -4138,12 +4625,20 @@ function renderBattle() {
       const s = swipe;
       swipe = null;
       div.classList.remove("swiping");
+      // iOS sometimes keeps the old card as the pointer target after a swipe;
+      // release explicitly so the next card receives pointer events.
+      if (e && div.releasePointerCapture) {
+        try { div.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+      }
+      // A real pointercancel means the browser took over the gesture (for
+      // example vertical scrolling). That is not a successful card play.
       if (cancelled) return;
       const dy = e.clientY - s.y;
       const dx = e.clientX - s.x;
       const dur = performance.now() - s.t;
       if (dy > -42 || Math.abs(dx) >= Math.abs(dy) * 0.7 || dur >= 700) return;
       suppressClickUntil = performance.now() + 500;
+      lastHandSwipeAt = performance.now();
       // Same guards as playHandCard, checked before calling it: a blocked swipe
       // must not touch energy/cooldowns and must keep the current selection.
       if (idx === state.lockedCardIdx) { logMsg("Карта заблокирована на этот ход!"); return; }
@@ -4168,7 +4663,10 @@ function renderBattle() {
     div.addEventListener("pointercancel", (e) => endSwipe(e, true));
 
     div.onclick = () => {
-      if (state.busy || performance.now() < suppressClickUntil) return;
+      // iOS emits a delayed ghost click after a swipe; the swipe already
+      // rendered a new hand, so the old per-card timestamp is gone.
+      if (state.busy || performance.now() < suppressClickUntil
+        || performance.now() - lastHandSwipeAt < 700) return;
       previewingUlt = false;
       // A single tap only selects. Playing is always an explicit «СЫГРАТЬ» tap,
       // so a layout shift after selection can never fire the previously selected card.
@@ -4312,6 +4810,49 @@ if ($("btn-reset-settings")) {
     sfx("click");
   };
 }
+
+if ($("btn-export-data")) {
+  $("btn-export-data").onclick = async () => {
+    const status = $("privacy-action-status");
+    if (status) status.textContent = "Готовлю экспорт...";
+    try {
+      const resp = await apiFetch("/api/game/privacy/export", { headers: authHeaders(), cache: "no-store" }, 20000);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const blob = await resp.blob();
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `tanya-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      if (status) status.textContent = "Экспорт скачан.";
+    } catch (_) {
+      if (status) status.textContent = "Не удалось скачать экспорт. Попробуй ещё раз.";
+    }
+  };
+}
+
+if ($("btn-delete-data")) {
+  $("btn-delete-data").onclick = async () => {
+    const status = $("privacy-action-status");
+    const first = window.confirm("Удалить игровой профиль? Карты, прогресс, рейтинги и покупки будут удалены без восстановления.");
+    if (!first) return;
+    const phrase = window.prompt("Для подтверждения введи DELETE заглавными буквами:");
+    if (phrase !== "DELETE") {
+      if (status) status.textContent = "Удаление отменено.";
+      return;
+    }
+    if (status) status.textContent = "Удаляю профиль...";
+    const res = await metaApiPost("/api/game/privacy/delete", { confirm: "DELETE" });
+    if (!res.ok) {
+      if (status) status.textContent = res.error || "Не удалось удалить профиль.";
+      return;
+    }
+    if (status) status.textContent = "Профиль удалён. Перезапускаю...";
+    setTimeout(() => window.location.reload(), 900);
+  };
+}
 $("btn-home").onclick = () => {
   window.GameSFX.click();
   saveRunProgress();
@@ -4340,6 +4881,7 @@ if ($("btn-deckbuilder")) $("btn-deckbuilder").onclick = () => {
   showScreen("deckbuilder");
 };
 if ($("btn-db-reset")) $("btn-db-reset").onclick = () => {
+  if (!window.confirm("Вы уверены, что хотите сбросить колоду до базовой?")) return;
   window.GameSFX.click();
   workingDeck = getDefaultStarterDeckObj();
   saveCustomDeck(workingDeck);
@@ -4387,14 +4929,15 @@ if ($("btn-close-battle-piles")) $("btn-close-battle-piles").onclick = () => {
 
 if (typeof document !== "undefined") {
   document.addEventListener("keydown", (e) => {
-    const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : "";
-    if (tag === "INPUT" || tag === "TEXTAREA") return;
-    if (e.key === "Escape") {
-      document.querySelectorAll(".modal:not(.hidden)").forEach((m) => m.classList.add("hidden"));
-      return;
-    }
+    const target = e.target;
+    // Enter/Space на сфокусированной карте/кнопке уже активируют её — не дублируем ход.
+    if (target && target.closest && target.closest('button, a, input, textarea, select, [role="button"], [contenteditable]')) return;
+    if (document.body && document.body.classList.contains("modal-open")) return;
     const battleEl = $("screen-battle");
     if (!battleEl || !battleEl.classList.contains("active") || !state || state.busy) return;
+    const focusInBattle = !target || target === document || target === document.body
+      || target === document.documentElement || battleEl.contains(target);
+    if (!focusInBattle) return;
     if (e.key >= "1" && e.key <= "6") {
       const idx = Number(e.key) - 1;
       if (state.hand && idx < state.hand.length) {

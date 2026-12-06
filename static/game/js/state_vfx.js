@@ -325,7 +325,11 @@ function applyUiSettings() {
 function syncSoundButtonIcon() {
   const on = window.GameSFX && typeof window.GameSFX.isEnabled === "function" ? window.GameSFX.isEnabled() : true;
   const btn = $("btn-sound");
-  if (btn) btn.innerHTML = ico(on ? "sound" : "sound_off", "px-ico-md", "Звук");
+  if (btn) {
+    btn.innerHTML = ico(on ? "sound" : "sound_off", "px-ico-md", "Звук");
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.setAttribute("aria-label", on ? "Звук включён" : "Звук выключен");
+  }
 }
 
 function markSegBtn(el, active) {
@@ -1026,6 +1030,12 @@ function prefersReducedMotion() {
   }
 }
 
+// Полноэкранные вспышки/сцены: уважаем и ОС, и все три переключателя настроек.
+function canPlayFullScreenFx() {
+  if (prefersReducedMotion()) return false;
+  return !uiPrefs.flashesDisabled && uiPrefs.screenShake !== false;
+}
+
 // Пиксельная мем-плашка на поле боя (ПОХУЙ!/ШТРАФ!/КРИТ! и т.п.). Живёт 1800 мс, не блокирует ход.
 function spawnSticker(layerId, text, variant = "default") {
   const layer = $(layerId);
@@ -1388,7 +1398,7 @@ const ULT_ART = {
   lizaShield: "/game/assets/skills/liza_shield.jpg",
   lizaCandle: "/game/assets/skills/liza_candle.jpg",
   artemZero: "/game/assets/skills/artem_zero.jpg",
-  artemUlt: "/game/assets/skills/artem_ally_ult.jpg?v=20261202_16",
+  artemUlt: "/game/assets/skills/artem_ally_ult.jpg?v=20261202_18",
   ruslanAudit: "/game/assets/skills/ruslan_audit.jpg",
   ruslanFine: "/game/assets/skills/ruslan_fine.jpg",
   tanyaUlt: "/game/assets/skills/tanya_ally_ult.jpg",
@@ -1705,6 +1715,10 @@ function cancelUltScene() {
 }
 
 function playUltScene(stage, cb = {}) {
+  if (!canPlayFullScreenFx()) {
+    if (cb.onDone) cb.onDone();
+    return null;
+  }
   const kind = stage && stage.kind;
   const dur = ULT_SCENE_MS[kind];
   if (!kind || !dur) {
@@ -1735,6 +1749,11 @@ function playUltScene(stage, cb = {}) {
 }
 
 document.addEventListener("visibilitychange", () => {
+  // Keep the background tab cheap: animation/timer work is resynced by the
+  // existing visibility path when the user returns.
+  if (document.hidden) {
+    try { hideFlashOverlays(); } catch (_) {}
+  }
   if (document.visibilityState === "hidden") cancelUltScene();
 });
 
@@ -1757,7 +1776,6 @@ function collectPreloadUrls() {
   const urls = new Set([
     "/game/assets/bg_panelka.jpg",
     "/game/assets/card_back.jpg",
-    "/game/assets/raid_bonuses_banner.jpg?v=20261202_16",
     "/game/assets/skills/tanya_chair_fly.png"
   ]);
   const activeHeroId = (typeof getActiveHeroId === "function" && getActiveHeroId("story")) || (META && META.profile && META.profile.active_hero) || "tanya";
@@ -1788,55 +1806,23 @@ function collectPreloadUrls() {
     const c = (typeof findCardDef === "function" && findCardDef(cid)) || (CONFIG && CONFIG.cards && CONFIG.cards[cid]);
     if (c && c.art) urls.add(c.art);
   });
-  return Array.from(urls);
-}
 
-function collectBackgroundPreloadUrls() {
-  const urls = new Set();
-  const raidEvs = (CONFIG && Array.isArray(CONFIG.raid_events)) ? CONFIG.raid_events : (CONFIG && CONFIG.raid_event ? [CONFIG.raid_event] : []);
-  raidEvs.forEach((rev) => {
-    if (!rev) return;
-    if (rev.boss && rev.boss.art) urls.add(rev.boss.art);
-    (rev.boss && rev.boss.phases ? rev.boss.phases : []).forEach((p) => { if (p && p.art) urls.add(p.art); });
-    if (rev.secret_ult && rev.secret_ult.art) urls.add(rev.secret_ult.art);
-    (rev.kents || []).forEach((k) => { if (k && k.art) urls.add(k.art); });
-  });
-  if (CONFIG && CONFIG.cards) {
-    Object.values(CONFIG.cards).forEach((c) => { if (c && c.art) urls.add(c.art); });
-  }
-  if (CONFIG && CONFIG.bosses) {
-    CONFIG.bosses.forEach((b) => {
-      if (b && b.art) urls.add(b.art);
-      if (b && b.phase2 && b.phase2.art) urls.add(b.phase2.art);
-      (b && b.creeps ? b.creeps : []).forEach((cr) => { if (cr && cr.art) urls.add(cr.art); });
-    });
+  // Только текущий этап: остальные боссы/крепы грузятся по требованию в бою.
+  const savedRun = (typeof loadSavedRun === "function" && loadSavedRun()) || null;
+  const stageIdx = savedRun ? Math.max(0, Number(savedRun.stageIndex) || 0) : 0;
+  const boss = CONFIG && Array.isArray(CONFIG.bosses) ? CONFIG.bosses[stageIdx] : null;
+  if (boss) {
+    if (boss.art) urls.add(boss.art);
+    if (boss.phase2 && boss.phase2.art) urls.add(boss.phase2.art);
+    (boss.creeps || []).forEach((cr) => { if (cr && cr.art) urls.add(cr.art); });
   }
   return Array.from(urls);
-}
-
-function scheduleIdleAssetPreload(criticalSet) {
-  if (typeof Image === "undefined") return;
-  const queue = collectBackgroundPreloadUrls().filter((u) => !criticalSet.has(u));
-  if (!queue.length) return;
-  const ric = (typeof window !== "undefined" && window.requestIdleCallback)
-    ? (fn) => window.requestIdleCallback(fn, { timeout: 2500 })
-    : (fn) => setTimeout(fn, 400);
-  const pump = () => {
-    const batch = queue.splice(0, 4);
-    batch.forEach((u) => { const img = new Image(); img.src = u; });
-    if (queue.length) ric(pump);
-  };
-  ric(pump);
 }
 
 function preloadAllAssets() {
   if (typeof Image === "undefined") return Promise.resolve();
   const urls = collectPreloadUrls();
-  const criticalSet = new Set(urls);
-  if (!urls.length) {
-    scheduleIdleAssetPreload(criticalSet);
-    return Promise.resolve();
-  }
+  if (!urls.length) return Promise.resolve();
   let done = 0;
   const total = urls.length;
   return new Promise((resolve) => {
@@ -1844,7 +1830,6 @@ function preloadAllAssets() {
     const finish = () => {
       if (finished) return;
       finished = true;
-      scheduleIdleAssetPreload(criticalSet);
       resolve();
     };
     const safety = setTimeout(finish, 6500);
@@ -1889,6 +1874,58 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
   } finally {
     clearTimeout(tid);
   }
+}
+
+let _authRefreshPromise = null;
+function refreshTelegramToken() {
+  if (_authRefreshPromise) return _authRefreshPromise;
+  _authRefreshPromise = (async () => {
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (!tg || !tg.initData || typeof fetch !== "function") return false;
+    try {
+      const resp = await fetchWithTimeout("/api/game/auth/telegram", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ initData: tg.initData }),
+      }, 8000);
+      const data = await resp.json();
+      if (data && data.ok && data.token) {
+        TOKEN = data.token;
+        try { if (window.sessionStorage) window.sessionStorage.setItem(TOKEN_STORAGE_KEY, TOKEN); } catch (_) {}
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  })();
+  return _authRefreshPromise.finally(() => { _authRefreshPromise = null; });
+}
+
+// 401/403 на истёкшем токене: один refresh через initData и один повтор.
+// Повторяем только GET и идемпотентные POST (score/save/deck).
+const API_RETRY_POSTS = /\/api\/game\/(score|save|deck)(\/|\?|$)/;
+async function apiFetch(url, options = {}, timeoutMs = 8000) {
+  const resp = await fetchWithTimeout(url, options, timeoutMs);
+  if (resp.status !== 401 && resp.status !== 403) return resp;
+  const method = String(options.method || "GET").toUpperCase();
+  const canRetry = method === "GET" || (method === "POST" && API_RETRY_POSTS.test(url));
+  if (!TOKEN || !canRetry) return resp;
+  const refreshed = await refreshTelegramToken();
+  if (!refreshed) {
+    if (typeof showToast === "function") showToast("Сессия истекла — войди через Telegram. Прогресс забега сохранён локально.");
+    return resp;
+  }
+  const headers = { ...(options.headers || {}), ...authHeaders() };
+  let body = options.body;
+  if (typeof body === "string" && body) {
+    try {
+      const parsed = JSON.parse(body);
+      if (parsed && typeof parsed === "object" && "token" in parsed) {
+        parsed.token = TOKEN;
+        body = JSON.stringify(parsed);
+      }
+    } catch (_) {}
+  }
+  return fetchWithTimeout(url, { ...options, headers, body }, timeoutMs);
 }
 
 // Config is the one payload the game cannot boot without: any failure is fatal and retryable.
@@ -2027,7 +2064,7 @@ async function init() {
         localStorage.removeItem("tanya_custom_deck_guest");
         const parsedDeck = normalizeCustomDeck(JSON.parse(guestDeck));
         window.SERVER_CUSTOM_DECK = parsedDeck;
-        fetch("/api/game/deck", {
+        apiFetch("/api/game/deck", {
           method: "POST",
           headers: authHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({ token: TOKEN, deck: parsedDeck }),
@@ -2056,6 +2093,7 @@ async function init() {
   renderDossier();
   renderLeaderboard();
   updateContinueButton();
+  if (TOKEN && typeof refreshServerActiveBattle === "function") refreshServerActiveBattle();
   updateDeckButtonLabel();
   showScreen("menu");
   setLoadingProgress(100, "Готово!");
@@ -2201,7 +2239,7 @@ function applyMenuDisclosure() {
       }
     }
   }
-  if (label) label.textContent = newbie ? "ИГРАТЬ" : "НАЧАТЬ ЗАБЕГ";
+  if (label) label.textContent = newbie ? "ИГРАТЬ В СЮЖЕТ" : "НАЧАТЬ СЮЖЕТ";
 
   const raidBtn = $("btn-raid-event");
   const raidBar = $("menu-raid-bar");
@@ -2644,6 +2682,12 @@ function stvfxTeardownAll() {
 
 function stvfxTick() {
   try {
+    // The user explicitly disabled effects: do not keep scanning/syncing
+    // overlays every 320 ms. This is a real FPS win on low-end phones.
+    if (uiPrefs && uiPrefs.animationsDisabled) {
+      if (stvfxBossRef !== null) stvfxTeardownAll();
+      return;
+    }
     const battleActive = screens.battle && screens.battle.classList.contains("active");
     if (!battleActive || !state || !state.boss) {
       if (stvfxBossRef !== null) stvfxTeardownAll();
@@ -2778,4 +2822,140 @@ window.GameStateVFX = {
 
 stvfxInjectCss();
 setInterval(stvfxTick, 320);
+
+// Reusable dialog a11y: focus restore/trap, inert background, Escape via the
+// dialog's own close button, scroll lock. Existing code keeps toggling .hidden.
+(function modalA11y() {
+  if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
+  const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  const stack = [];
+  let lastFocus = null;
+
+  const isOpen = (m) => !!m && !!m.classList && !m.classList.contains("hidden");
+
+  function focusables(modal) {
+    const box = modal.querySelector(".modal-box") || modal;
+    return Array.from(box.querySelectorAll(FOCUSABLE)).filter((el) => !el.hasAttribute("hidden") && !el.closest(".hidden"));
+  }
+
+  function focusFirst(modal) {
+    const box = modal.querySelector(".modal-box") || modal;
+    const first = focusables(modal)[0];
+    if (!first && !box.hasAttribute("tabindex")) box.setAttribute("tabindex", "-1");
+    try { (first || box).focus({ preventScroll: true }); } catch (_) {}
+  }
+
+  const backgroundEls = new Map();
+
+  function markBackground(el) {
+    if (!el || el.tagName === "SCRIPT") return;
+    if (!backgroundEls.has(el)) backgroundEls.set(el, el.getAttribute("aria-hidden"));
+    el.setAttribute("inert", "");
+    el.setAttribute("aria-hidden", "true");
+  }
+
+  function clearBackground() {
+    backgroundEls.forEach((oldAria, el) => {
+      el.removeAttribute("inert");
+      if (oldAria === null) el.removeAttribute("aria-hidden");
+      else el.setAttribute("aria-hidden", oldAria);
+    });
+    backgroundEls.clear();
+  }
+
+  function syncBackground() {
+    clearBackground();
+    const open = stack.length > 0;
+    const app = $("app");
+    if (open) {
+      const top = stack[stack.length - 1];
+      if (app && app.contains(top)) {
+        // Модалки живут и внутри #app: инертим только соседей по ветке, не сам диалог.
+        let node = top;
+        while (node && node !== app) {
+          const parent = node.parentElement;
+          if (!parent) break;
+          Array.from(parent.children).forEach((child) => {
+            if (child !== node) markBackground(child);
+          });
+          node = parent;
+        }
+      } else if (app) {
+        markBackground(app);
+      }
+    }
+    if (document.body && document.body.classList) document.body.classList.toggle("modal-open", open);
+  }
+
+  function openModal(modal) {
+    if (stack.indexOf(modal) !== -1) return;
+    if (!stack.length) lastFocus = document.activeElement;
+    stack.push(modal);
+    clearBackground();
+    focusFirst(modal);
+    syncBackground();
+  }
+
+  function closeModal(modal) {
+    const idx = stack.indexOf(modal);
+    if (idx === -1) return;
+    stack.splice(idx, 1);
+    syncBackground();
+    if (stack.length) {
+      focusFirst(stack[stack.length - 1]);
+      return;
+    }
+    const back = lastFocus;
+    lastFocus = null;
+    if (back && back.isConnected) {
+      try {
+        if (back === document.body || back.getClientRects().length) back.focus({ preventScroll: true });
+      } catch (_) {}
+    }
+  }
+
+  document.addEventListener("keydown", (event) => {
+    if (!stack.length) return;
+    const top = stack[stack.length - 1];
+    if (event.key === "Escape") {
+      const closeBtn = top.querySelector('[data-modal-close], [id^="btn-close-"], #btn-patch-close');
+      event.stopPropagation();
+      if (closeBtn) {
+        event.preventDefault();
+        closeBtn.click();
+      }
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const items = focusables(top);
+    if (!items.length) {
+      event.preventDefault();
+      return;
+    }
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || !top.contains(active))) {
+      event.preventDefault();
+      try { last.focus(); } catch (_) {}
+    } else if (!event.shiftKey && (active === last || !top.contains(active))) {
+      event.preventDefault();
+      try { first.focus(); } catch (_) {}
+    }
+  }, true);
+
+  const observer = new MutationObserver((records) => {
+    records.forEach((record) => {
+      const modal = record.target;
+      if (!modal || !modal.classList || !modal.classList.contains("modal")) return;
+      if (isOpen(modal)) openModal(modal);
+      else closeModal(modal);
+    });
+  });
+
+  document.querySelectorAll(".modal").forEach((modal) => {
+    observer.observe(modal, { attributes: true, attributeFilter: ["class"] });
+    if (isOpen(modal)) openModal(modal);
+  });
+})();
 

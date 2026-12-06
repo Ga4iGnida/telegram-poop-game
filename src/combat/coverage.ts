@@ -23,6 +23,7 @@ export const COMBAT_BOSS_COVERAGE: Record<string, CombatCoverage> = {
   vova: "simulated",
   creep_vova_1: "simulated",
   creep_vova_2: "simulated",
+  creep_vova_perforator: "simulated",
   elite_vova: "simulated",
   egor: "simulated",
   creep_egor_1: "simulated",
@@ -31,6 +32,7 @@ export const COMBAT_BOSS_COVERAGE: Record<string, CombatCoverage> = {
   denis: "simulated",
   creep_denis_1: "simulated",
   creep_denis_2: "simulated",
+  creep_denis_aptechka: "simulated",
   elite_denis: "simulated",
   vlad1: "simulated",
   creep_vlad1_1: "simulated",
@@ -39,6 +41,7 @@ export const COMBAT_BOSS_COVERAGE: Record<string, CombatCoverage> = {
   tolya: "simulated",
   creep_tolya_1: "simulated",
   creep_tolya_2: "simulated",
+  creep_tolya_vakhta: "simulated",
   elite_tolya: "simulated",
   vlad2: "simulated",
   creep_vlad2_1: "simulated",
@@ -47,6 +50,7 @@ export const COMBAT_BOSS_COVERAGE: Record<string, CombatCoverage> = {
   nikita: "simulated",
   creep_nikita_1: "simulated",
   creep_nikita_2: "simulated",
+  creep_nikita_torgovka: "simulated",
   elite_nikita: "simulated",
   kidala_bilety: "simulated",
   creep_kidala_1: "simulated",
@@ -55,6 +59,7 @@ export const COMBAT_BOSS_COVERAGE: Record<string, CombatCoverage> = {
   alena_ploskogubcy: "simulated",
   creep_alena_1: "simulated",
   creep_alena_2: "simulated",
+  creep_alena_taxi: "simulated",
   elite_alena_ploskogubcy: "simulated",
   arina_vozvrat: "simulated",
   creep_arina_1: "simulated",
@@ -64,6 +69,8 @@ export const COMBAT_BOSS_COVERAGE: Record<string, CombatCoverage> = {
   creep_final_1: "simulated",
   creep_final_2: "simulated",
   elite_pyatiletnyaya: "simulated",
+  revisor_rynka: "simulated",
+  svekrov_klyuchi: "simulated",
 };
 
 export const COMBAT_ALLY_COVERAGE: Record<string, CombatCoverage> = {

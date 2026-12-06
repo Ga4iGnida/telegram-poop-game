@@ -185,9 +185,9 @@ describe("submitGameRun", () => {
 
 describe("leaderboards", () => {
   function seedCrowns(env: TestEnv): void {
-    exec(env, "INSERT INTO raid_participants (event_id, user_id, total_damage) VALUES ('sonya_syphilis', 2, 900)");
-    exec(env, "INSERT INTO raid_participants (event_id, user_id, total_damage) VALUES ('sonya_syphilis', 1, 500)");
-    exec(env, "INSERT INTO raid_participants (event_id, user_id, total_damage) VALUES ('sonya_syphilis', 3, 100)");
+    exec(env, "INSERT INTO raid_participants (event_id, user_id, total_damage, verification_status) VALUES ('sonya_syphilis', 2, 900, 'verified')");
+    exec(env, "INSERT INTO raid_participants (event_id, user_id, total_damage, verification_status) VALUES ('sonya_syphilis', 1, 500, 'verified')");
+    exec(env, "INSERT INTO raid_participants (event_id, user_id, total_damage, verification_status) VALUES ('sonya_syphilis', 3, 100, 'verified')");
   }
 
   it("orders by score, wins and turns and attaches raid crowns", async () => {
@@ -239,6 +239,25 @@ describe("leaderboards", () => {
     expect(lb.map((r) => r.endless_best_wave)).toEqual([5, 5, 3]);
     expect(lb.map((r) => r.endless_best_score)).toEqual([9000, 2000, 1000]);
     expect(lb.map((r) => r.raid_crown)).toEqual([1, 2, 3]);
+  });
+
+  it("keeps verified Endless rows above legacy client wave records", async () => {
+    const env = createTestEnv();
+    env.__db.prepare(
+      `INSERT INTO game_scores
+        (user_id, username, endless_best_score, endless_best_wave, verified_endless_score, verified_endless_wave, verification_status)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(30, "legacy", 30000, 30, 0, 0, "legacy");
+    env.__db.prepare(
+      `INSERT INTO game_scores
+        (user_id, username, endless_best_score, endless_best_wave, verified_endless_score, verified_endless_wave, verification_status)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(31, "verified", 1641, 5, 1641, 5, "verified");
+    const lb = await getEndlessLeaderboard(env, 10);
+    expect(lb[0].user_id).toBe(31);
+    expect(lb[0].endless_verified).toBe(true);
+    expect(lb[1].user_id).toBe(30);
+    expect(lb[1].endless_verified).toBe(false);
   });
 });
 
@@ -433,6 +452,7 @@ describe("getGameAggregateStats", () => {
       total_runs: 3,
       total_wins: 1,
       total_damage: 900,
+      verified_damage: 0,
       top_score: 500,
       winners_count: 1,
       active_players: 2,

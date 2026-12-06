@@ -48,7 +48,13 @@ function cleanseOneDebuff(h) {
 function applyBossPoison(stacks) {
   const hid = (state && state.heroId) || "tanya";
   const b = state.boss;
+  const before = b.poison || 0;
   b.poison += Math.max(0, stacks) + (hid === "liza" ? 2 : 0) + getItemEffect("poison_bonus") + T("bonus_poison");
+  if (hid === "liza" && before < 10 && b.poison >= 10) {
+    b.weakTurns = Math.max(b.weakTurns || 0, 1);
+    spawnFloat("boss-float-layer", "КРИТИЧЕСКАЯ ДОЗА: СЛАБОСТЬ!", "poison");
+    logMsg("Лиза: критическая доза Яда — враг ослаблен на 1 ход.");
+  }
   const instant = T("poison_instant_tick");
   if (instant > 0 && b.poison > 0) {
     // direct:false — тик не должен повторно триггерить on-hit эффекты (и сам себя).

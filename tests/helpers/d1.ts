@@ -40,9 +40,18 @@ class TestD1 {
     return new TestStatement(this.db, sql);
   }
   async batch(statements: TestStatement[]) {
+    // Cloudflare D1 batches are atomic. The local shim must roll back too,
+    // otherwise a failure in the middle of a purchase silently debits a user.
     const out = [];
-    for (const s of statements) out.push(await s.run());
-    return out;
+    this.db.exec("BEGIN");
+    try {
+      for (const s of statements) out.push(await s.run());
+      this.db.exec("COMMIT");
+      return out;
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
   }
   async exec(sql: string) {
     this.db.exec(sql);

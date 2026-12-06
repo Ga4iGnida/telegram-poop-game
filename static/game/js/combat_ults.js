@@ -27,8 +27,9 @@ if (typeof window !== "undefined") {
   window.CombatFormulas = CombatFormulas;
 }
 
-function triggerUlt() {
+async function triggerUlt() {
   if (!state || state.busy) return;
+  if (COMBAT_CAPTURE && COMBAT_CAPTURE.pending) return;
   if (state.hero.rage < 100) {
     const ultInfo = getUltInfo();
     window.GameSFX.click();
@@ -40,6 +41,7 @@ function triggerUlt() {
   selectedHandIdx = null;
   previewingUlt = false;
   ensureCombatCapture();
+  if (!(await beginServerAction({ type: "ult" }))) return;
   recordCombatAction({ type: "ult" });
   state.hero.rage = 0;
   if (state.mode === "raid" && state.raid && !state.boss.isKent && (state.raid.ritaUses || 0) >= 5) {
@@ -54,11 +56,12 @@ function triggerUlt() {
     sfx("allyUlt");
     spawnSticker("boss-float-layer", "СТРАПОНЕССА!", "rita");
     const sov = $("secret-ult-overlay");
-    if (sov) {
+    if (sov && (typeof canPlayFullScreenFx !== "function" || canPlayFullScreenFx())) {
       sov.classList.remove("hidden");
       setTimeout(() => sov.classList.add("hidden"), VIS(su.duration_ms || 5000));
     }
     logMsg(`СЕКРЕТНЫЙ ПРИЁМ «${su.name}»! -${dealt + sr.dmg} чистого урона, +${su.block} Щита!`);
+    finishCombatAction();
     if (!checkBattleOutcome(VIS(1200))) {
       renderBattle();
       syncRaidToServer(false);
@@ -154,7 +157,10 @@ function triggerUlt() {
       comp: comp ? Math.round((ult.comp_pct || 0.15) * 100) : 0, compTurns: ult.comp_turns || 2,
     };
     const sov = $("secret-ult-overlay");
-    if (sov) { sov.classList.remove("hidden"); setTimeout(() => sov.classList.add("hidden"), VIS(2200)); }
+    if (sov && (typeof canPlayFullScreenFx !== "function" || canPlayFullScreenFx())) {
+      sov.classList.remove("hidden");
+      setTimeout(() => sov.classList.add("hidden"), VIS(2200));
+    }
     extraLog = ` · ${applied.join(", ")}`;
   } else if (hid === "liza") {
     const shield = Math.max(0, b.block || 0);
@@ -218,6 +224,7 @@ function triggerUlt() {
   }
   if (ult.block) addHeroBlock(ult.block);
   if (jenyaStage) {
+    finishCombatAction();
     showJenyaSlotScene(jenyaStage, applied, ult);
     if (T("ult_refund_energy") > 0) state.hero.energy += T("ult_refund_energy");
     return;
@@ -232,6 +239,7 @@ function triggerUlt() {
   const ultRefund = T("ult_refund_energy");
   if (ultRefund > 0) state.hero.energy += ultRefund;
   const finish = () => {
+    finishCombatAction();
     showUltFx(dealtTotal, true);
     playAnimeFX("heavy", "boss-float-layer", { label: "УЛЬТА!" });
     if (dealtTotal > 0) spawnFloat("boss-float-layer", `-${dealtTotal} УЛЬТА!`, "crit");

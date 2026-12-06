@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest";
+﻿import { beforeEach, describe, expect, it } from "vitest";
 import worker from "../src/index";
 import { createTestEnv, queryTestDb, type TestEnv } from "./helpers/d1";
+import { seedVerifiedScore } from "./helpers/verified";
 import { signGameToken } from "../src/lib/token";
 
 const ctx = {
@@ -13,11 +14,12 @@ async function token(env: TestEnv, uid: number) {
 }
 
 async function score(env: TestEnv, tok: string, body: Record<string, unknown>) {
+  const payload = await seedVerifiedScore(env, tok, { token: tok, ...body });
   const res = await worker.fetch(
     new Request("https://example.test/api/game/score", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ token: tok, ...body }),
+      body: JSON.stringify(payload),
     }),
     env,
     ctx,
@@ -94,7 +96,7 @@ describe("score regression", () => {
     const res = await score(env, tok, {
       mode: "story", stage: 12, won: true, turns: 30, battle_turns: 30,
       score: 42000, damage: 42000, battle_damage: 42000,
-      battle_log: [{ t: 1, d: 42000, hp: 1, e: 1 }], run_id: "forged-final",
+      battle_log: [{ t: 1, d: 42000, hp: 1, e: 1 }], run_id: "forged-final", __unverified: true,
     });
     expect(res.status).toBe(200);
     expect(res.data.stats.best_score).toBe(0);
@@ -174,7 +176,7 @@ describe("score regression", () => {
     const res = await score(env, tok, {
       mode: "story", stage: 12, won: true, enemy_kind: "boss",
       turns: 30, battle_turns: 2, score: 4000,
-      damage: 1000, battle_damage: 1000, battle_log: battleLog(1000, 2, 2), run_id: "final-no-combat",
+      damage: 1000, battle_damage: 1000, battle_log: battleLog(1000, 2, 2), run_id: "final-no-combat", __unverified: true,
     });
     expect(res.status).toBe(200);
     expect(res.data.stats.max_stage).toBe(11);
@@ -187,8 +189,7 @@ describe("score regression", () => {
     const before = await meta(env, tok);
     const res = await score(env, tok, {
       mode: "endless", turns: 20, damage: 999999, battle_damage: 950000,
-      endless_wave: 9999, battle_won: true,
-      battle_log: Array.from({ length: 19 }, (_, i) => ({ t: i + 1, d: 50000, hp: 10, e: 1 })),
+      endless_wave: 9999, battle_won: true, __unverified: true,
       run_id: "forged-endless-probe",
     });
     expect(res.status).toBe(200);
@@ -213,9 +214,9 @@ describe("score regression", () => {
     expect(res.data.meta_rewards).toBeTruthy();
     expect(res.data.meta_rewards.gained_xp).toBeGreaterThan(0);
     expect(res.data.meta_rewards.gained_tugriki).toBeGreaterThan(0);
-    expect(res.data.stats.endless_best_wave).toBe(2);
+    expect(res.data.stats.endless_best_wave).toBe(1);
     const after = await meta(env, tok);
-    expect(after.profile.stats.max_endless_wave || 0).toBe(2);
+    expect(after.profile.stats.max_endless_wave || 0).toBe(1);
   });
 
   it("does not pay an endless post without battle_won", async () => {

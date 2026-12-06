@@ -3,6 +3,9 @@ import { apiError, json, redirect, text } from "./lib/http";
 import { handleGameApi } from "./api/game";
 import { handleRaidApi } from "./api/raid";
 import { handleMetaApi } from "./api/meta";
+import { handlePaymentsApi } from "./api/payments";
+import { handlePrivacyApi } from "./api/privacy";
+import { handleBattleApi } from "./api/battle";
 export { RaidFeed } from "./objects/raid_feed";
 
 export default {
@@ -15,7 +18,12 @@ export default {
       }
       if (url.pathname === "/" || url.pathname === "/game") return redirect(`/game/${url.search}`);
       if (url.pathname.startsWith("/api/")) {
-        const res = (await handleGameApi(req, env, ctx)) || (await handleRaidApi(req, env)) || (await handleMetaApi(req, env));
+        const res = (await handleGameApi(req, env, ctx))
+          || (await handleBattleApi(req, env))
+          || (await handleRaidApi(req, env))
+          || (await handleMetaApi(req, env))
+          || (await handlePaymentsApi(req, env))
+          || (await handlePrivacyApi(req, env));
         return res || apiError(404, "not_found");
       }
       return await env.ASSETS.fetch(req);
@@ -36,6 +44,13 @@ export default {
         // Anti-replay rows are kept long enough for support/disputes, not forever.
         env.DB.prepare("DELETE FROM game_run_receipts WHERE created_at < datetime('now', '-180 days')"),
         env.DB.prepare("DELETE FROM game_run_reward_claims WHERE created_at < datetime('now', '-180 days')"),
+        // Finished battle transcripts are audit data; the score ledger remains.
+        env.DB.prepare(
+          "DELETE FROM game_battle_actions WHERE EXISTS (SELECT 1 FROM game_battles b WHERE b.user_id = game_battle_actions.user_id AND b.battle_id = game_battle_actions.battle_id AND b.status = 'finished' AND b.finished_at <> '' AND datetime(b.finished_at) < datetime('now', '-180 days'))",
+        ),
+        env.DB.prepare(
+          "DELETE FROM game_battles WHERE status = 'finished' AND finished_at <> '' AND datetime(finished_at) < datetime('now', '-180 days')",
+        ),
         env.DB.prepare("DELETE FROM raid_daily WHERE updated_at < datetime('now', '-180 days')"),
         env.DB.prepare("DELETE FROM admin_log WHERE ts < datetime('now', '-365 days')"),
         env.DB.prepare("DELETE FROM game_run_locks WHERE expires_at < CAST(strftime('%s','now') AS INTEGER) * 1000"),

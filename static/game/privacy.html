@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex" />
+  <title>Политика конфиденциальности — Таня vs Бывшие</title>
+  <style>
+    :root { color-scheme: dark; --bg:#101014; --card:#1b1b22; --text:#f4f1ea; --muted:#b9b3a7; --accent:#ffcc66; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width:760px; margin:0 auto; padding:24px 18px 64px; }
+    h1 { font-size:24px; line-height:1.2; margin:0 0 6px; }
+    h2 { font-size:18px; margin:28px 0 8px; color:var(--accent); }
+    p, li { color:var(--text); }
+    .muted { color:var(--muted); }
+    .card { background:var(--card); border:1px solid #32323c; border-radius:14px; padding:16px; margin:14px 0; }
+    a { color:var(--accent); }
+    code { background:#26262e; padding:2px 5px; border-radius:5px; }
+    ul { padding-left:20px; }
+  </style>
+</head>
+<body>
+<main>
+  <p class="muted"><a href="/game/">← В игру</a></p>
+  <h1>Политика конфиденциальности</h1>
+  <p class="muted">Редакция от 5 декабря 2026 года. Игра «Таня vs Бывшие» работает внутри Telegram Mini App.</p>
+
+  <h2>Какие данные мы обрабатываем</h2>
+  <ul>
+    <li>Telegram ID, имя и username — чтобы открыть профиль и показать рейтинг.</li>
+    <li>Игровой прогресс: герои, карты, уровни, валюту, достижения, забеги, бои и настройки.</li>
+    <li>Технические события: открытия экранов, ошибки и игровые действия — без IP-адреса и без содержимого личных сообщений.</li>
+    <li>Платёжные записи Telegram Stars: идентификатор заказа, товар, сумма и статус. Реквизиты карты нам не передаются.</li>
+  </ul>
+
+  <h2>Зачем</h2>
+  <p>Данные нужны для работы игры, сохранения прогресса, рейтингов, защиты от накрутки, поддержки и исполнения платежей. Мы не продаём данные и не используем их для рекламы вне игры.</p>
+
+  <h2>Сроки хранения</h2>
+  <ul>
+    <li>Профиль и игровой прогресс — пока существует аккаунт.</li>
+    <li>Логи боёв — до 30 дней, аналитика и теневые бои — до 90 дней.</li>
+    <li>Квитанции забегов и защиты от повторов — до 180 дней.</li>
+    <li>Платёжные записи — в срок, необходимый для поддержки и учёта.</li>
+  </ul>
+
+  <h2>Экспорт и удаление</h2>
+  <div class="card">
+    <p>Экспорт доступен по адресу <code>/api/game/privacy/export</code> с авторизацией игрового токена. Удаление — <code>POST /api/game/privacy/delete</code> с телом <code>{"confirm":"DELETE"}</code>.</p>
+    <p>Удаляются игровой профиль, карты, герои, прогресс, рейтинги, бои, аналитика и записи магазина. Сообщения, заметки ИИ и напоминания бота — отдельный сервис: экспорт командой <code>/mydata</code>, удаление — <code>/deletedata confirm</code> в чате с ботом.</p>
+  </div>
+
+  <h2>Дети</h2>
+  <p>Игра не предназначена для детей младше 13 лет (или возраста цифрового согласия в стране пользователя). Мы не собираем данные детей намеренно.</p>
+
+  <h2>Контакты</h2>
+  <p>Поддержка: бот <a href="https://t.me/Ga4iGnida_bot">@Ga4iGnida_bot</a>, команда <code>/paysupport</code> для вопросов по платежам.</p>
+</main>
+</body>
+</html>

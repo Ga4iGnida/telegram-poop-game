@@ -6750,7 +6750,7 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
   max-height: calc(38px + max(0px, 24px - max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px))));
 }
 
-/* --- 18. ��������� ������: ������ ������ ���� ------------------------------- */
+/* --- 18. ��������� ������: ������ ������ ���� ------------------------------- */
 .btn-support {
   align-self: center;
   width: auto;
@@ -7096,3 +7096,606 @@ body.font-large #screen-battle .hand-container {
   align-items: center;
   min-height: 24px;
 }
+
+/* ============================================================================
+   04.12.2026 · A11Y/RELIABILITY PASS
+   Focus ring, dialog safe-area/scroll lock, 44px hit areas, readable HUD text.
+   Последний слой: только дополняет, визуальный стиль не меняет.
+   ============================================================================ */
+
+/* --- 1. Keyboard focus --- */
+:where(button, a[href], input, select, textarea, [role="button"], [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 3px solid var(--nicotine);
+  outline-offset: 2px;
+}
+
+/* --- 2. Modal: safe area, sticky header, no background scroll --- */
+body.modal-open #app,
+body.modal-open .screen {
+  overflow: hidden !important;
+}
+.modal {
+  padding:
+    max(14px, env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px))
+    14px
+    max(14px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px), var(--tg-content-safe-area-inset-bottom, 0px));
+  overscroll-behavior: contain;
+}
+.modal-box {
+  max-height: calc(
+    100dvh
+    - max(14px, env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px), var(--tg-content-safe-area-inset-top, 0px))
+    - max(14px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px), var(--tg-content-safe-area-inset-bottom, 0px))
+  );
+}
+.modal-box:not(.settings-box) > .modal-head,
+.modal-box > .modal-head-row {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: #161918;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.65);
+}
+.modal-head .btn-small,
+.modal-head-row .btn-small { min-width: 44px; }
+
+/* --- 3. Touch targets 44x44 without growing the HUD --- */
+.rage-wrap,
+.boss-name-row,
+#deck-counts,
+.status-chip[data-battle-tip],
+.combat-stat-pill[data-battle-tip] {
+  position: relative;
+  touch-action: manipulation;
+}
+.rage-wrap::after,
+.boss-name-row::after,
+#deck-counts::after,
+.status-chip[data-battle-tip]::after,
+.combat-stat-pill[data-battle-tip]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 44px;
+  transform: translateY(-50%);
+}
+/* status-chip clips its own text by default; the hit area needs to escape it. */
+.status-chip[data-battle-tip],
+.combat-stat-pill[data-battle-tip] { overflow: visible; }
+
+.status-chip[data-battle-tip]::after,
+.combat-stat-pill[data-battle-tip]::after {
+  left: 50%;
+  right: auto;
+  width: max(100%, 44px);
+  transform: translate(-50%, -50%);
+}
+
+/* --- 4. Readability: 12px minimum for key UI + contrast on filled bars --- */
+.btn-primary { font-size: calc(13px * var(--fs) * var(--pixel-adjust)); }
+.btn-secondary,
+.btn-small,
+.btn-play,
+.btn-end-turn,
+.btn-ult { font-size: calc(12px * var(--fs) * var(--pixel-adjust)); }
+.hp-text { font-size: calc(12px * var(--fs) * var(--pixel-adjust)); }
+.status-chip { font-size: calc(12px * var(--fs)); }
+.combat-stat-pill { font-size: calc(11px * var(--fs) * var(--pixel-adjust)); }
+.card-short { font-size: calc(12px * var(--fs)); }
+
+.hp-text,
+.rage-text {
+  width: max-content;
+  max-width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 0 5px;
+  background: rgba(8, 10, 9, 0.66);
+  text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
+}
+
+/* --- 5. Menu: three clear groups, campaign stays the primary action --- */
+.menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.menu-group + .menu-group { margin-top: 4px; }
+.menu-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 0;
+  font-family: var(--font-pixel);
+  font-size: calc(11px * var(--fs) * var(--pixel-adjust));
+  letter-spacing: 0.5px;
+  color: var(--nicotine);
+  text-shadow: 2px 2px 0 #000;
+}
+.menu-group-title::after {
+  content: "";
+  flex: 1;
+  height: 2px;
+  background: linear-gradient(90deg, #5a6357, transparent);
+}
+#btn-start-run { min-height: 52px; }
+
+/* --- 6. Leaderboard error/retry state --- */
+.leaderboard-error {
+  border-color: #d65549;
+  background: linear-gradient(90deg, #2a1412, #1b1713);
+}
+.leaderboard-error .dossier-meta strong { color: #ffb1a6; }
+.leaderboard-error .btn-small { margin-top: 8px; }
+
+/* --- 7. Reduced motion: full-screen ult flashes are never shown --- */
+@media (prefers-reduced-motion: reduce) {
+  .ult-flash-bg,
+  .ult-bg-flash,
+  .anime-impact-flash,
+  #anime-impact-flash,
+  .secret-flash,
+  .secret-speedlines,
+  .ult-slash { display: none !important; }
+  .ult-banner,
+  .ult-overlay,
+  .secret-ult-overlay,
+  .secret-ult-bg { animation: none !important; }
+  .ult-banner { opacity: 1 !important; transform: none !important; }
+}
+
+/* --- 8. Flash preference also covers the alias class --- */
+html.no-flash .ult-flash-bg,
+html.no-flash .ult-bg-flash { display: none !important; }
+#deck-counts { display: inline-block; }
+
+/* Synergy chips are data-battle-tip clickables too. */
+.synergy-chip[data-battle-tip] {
+  position: relative;
+  overflow: visible;
+  touch-action: manipulation;
+}
+.synergy-chip[data-battle-tip]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+.synergy-chip { font-size: calc(12px * var(--fs)); }
+.status-chip.combo-chip { font-size: calc(12px * var(--fs) * var(--pixel-adjust)); }
+
+/* ============================================================================
+   05.12.2026 · MOBILE POLISH PASS (320–430)
+   Только размеры, переносы и safe-area. Визуальный язык 90-х не меняется.
+   ============================================================================ */
+
+/* --- 1. Тапы 44px: сегменты настроек, шаги, зум дерева/восхождения ------- */
+.tut-hub-tab {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.db-step-btn { min-width: 44px; height: 44px; }
+.step-btn { min-width: 44px; }
+.seg-btn {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+#btn-tree-zout, #btn-tree-zin, #btn-asc-zout, #btn-asc-zin { min-width: 44px; }
+#tree-search-input { min-height: 44px; }
+.end-actions > button { min-height: 44px; }
+
+/* Узлы дерева/восхождения остаются мелкими, но получают 44px зону нажатия. */
+.tree-node::after,
+.asc-node::after {
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  min-width: 0;
+  min-height: 0;
+  transform: translate(-50%, -50%);
+}
+
+/* --- 2. Меню: длинные строки не рвутся по точке/одному слову ------------- */
+.player-pill { flex-wrap: wrap; row-gap: 2px; }
+#player-best-label { white-space: nowrap; margin-left: auto; }
+#btn-continue-label { text-wrap: balance; }
+#btn-delete-data { border-color: #d65549; color: #ffb1a6; }
+
+/* --- 3. 320px: полный бренд в шапке без «…» ------------------------------ */
+@media (max-width: 359px) {
+  .topbar { padding-left: 8px; padding-right: 8px; }
+  .brand { gap: 6px; }
+  .badge-90s { padding: 4px 5px; }
+  .title-txt { font-size: calc(10px * var(--fs) * var(--pixel-adjust)); }
+}
+
+/* --- 4. Профиль: 4 вкладки сеткой 2×2 вместо 3+1 ------------------------- */
+@media (max-width: 429px) {
+  #profile-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  #profile-tabs .db-filter-btn { width: 100%; }
+}
+
+/* --- 5. Сюжет: заголовок главы в две строки вместо обрезания ------------- */
+.story-chapter-head strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  line-height: 1.3;
+}
+
+/* --- 6. Суммоны: имя в две строки, без «Кент …» -------------------------- */
+.summon-name {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.15;
+}
+
+/* --- 7. Магазин: кнопка квеста не сжимается до двух строк ---------------- */
+@media (max-width: 380px) {
+  .dq-row { gap: 6px; }
+  .dq-row .btn-dq-claim {
+    flex-shrink: 0;
+    font-size: calc(10px * var(--fs) * var(--pixel-adjust));
+    padding: 8px 6px;
+  }
+}
+
+/* --- 8. Бой: герой и союзники не выдавливают друг друга ------------------ */
+/* Без min-width:0 панель героя не сжималась и выталкивала подруг за край. */
+#screen-battle .hero-stats-box { min-width: 0; }
+#screen-battle .hero-name-line { gap: 4px; justify-content: flex-start; }
+#screen-battle .hero-name-line strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#screen-battle .hero-name-line .energy-pill { margin-left: auto; }
+
+/* --- 9. Бой на коротких экранах: рука не схлопывается в 0 ---------------- */
+@media (max-height: 700px) {
+  #screen-battle .boss-top-meta { row-gap: 3px; margin-bottom: 4px; }
+  #screen-battle .stage-badge { font-size: calc(8px * var(--fs) * var(--pixel-adjust)); padding: 2px 4px; }
+  #screen-battle .rating-badge { display: none; }
+  #btn-minimize-battle {
+    min-width: 44px;
+    width: 44px;
+    padding: 0;
+    font-size: 0;
+  }
+  #btn-minimize-battle::before {
+    content: "\2261";
+    font-family: var(--font-pixel);
+    font-size: 18px;
+    line-height: 1;
+  }
+  #screen-battle { gap: 3px; overflow-y: auto; }
+  #screen-battle .play-card { min-height: 104px; }
+  #screen-battle .hand-cards { min-height: 104px; }
+  #screen-battle .hand-container { min-height: 156px; }
+  #screen-battle .hand-cards .card-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    white-space: normal;
+  }
+  #screen-battle .hand-cards .card-short {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  #screen-battle .battle-footer { padding-top: 2px; gap: 6px; }
+  .deck-back-mini { width: 18px; height: 24px; }
+  #screen-battle .deck-counts { max-width: 96px; font-size: calc(11px * var(--fs)); line-height: 1.15; }
+  #btn-hand-sort {
+    min-width: 96px;
+    padding: 8px 4px;
+    font-size: calc(10px * var(--fs) * var(--pixel-adjust));
+  }
+}
+
+/* 320px: сортировка остаётся доступной, но становится иконкой 44×44. */
+@media (max-width: 340px) {
+  #btn-hand-sort {
+    min-width: 44px;
+    width: 44px;
+    padding: 0;
+    font-size: 0;
+  }
+  #btn-hand-sort::before {
+    content: "\21C5";
+    font-family: var(--font-pixel);
+    font-size: 18px;
+    line-height: 1;
+  }
+  #screen-battle .deck-counts { max-width: none; font-size: calc(10px * var(--fs)); }
+}
+
+/* 568–600px: убираем необязательные блоки HUD, чтобы рука осталась целой. */
+@media (max-height: 600px) {
+  #screen-battle { padding-top: 2px; padding-bottom: 2px; gap: 3px; overflow-y: auto; }
+  #screen-battle .battle-log { min-height: 0; max-height: 24px; font-size: calc(11px * var(--fs)); padding: 2px 6px; }
+  #screen-battle .boss-zone .portrait-box { width: 64px; height: 64px; }
+  #screen-battle .hero-stats-box { padding: 4px 6px; }
+  #screen-battle .allies-col { gap: 2px; }
+  #screen-battle .hero-combat-stats { display: none; }
+  #screen-battle .status-row { min-height: 0; }
+  #screen-battle .rage-text {
+    font-size: calc(10px * var(--fs));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #screen-battle #hero-rage-text .px-ico-sm { display: none; }
+  #screen-battle .play-card,
+  #screen-battle .hand-cards { min-height: 104px; }
+  #screen-battle .hand-container { min-height: 156px; }
+}
+
+/* 320px: имя героя и жетоны ОД/Щита помещаются в одну строку. */
+@media (max-width: 340px) {
+  #screen-battle .hero-stats-box .portrait-mini { width: 40px; height: 40px; }
+  #screen-battle .hero-head { gap: 6px; }
+  #energy-badge .px-ico-sm,
+  #hero-block-badge .px-ico-sm { display: none; }
+}
+
+/* --- 10. Финальные доборы по мобильной вёрстке --------------------------- */
+/* Кнопка сброса дерева уезжает на новую строку, а не обрезается справа. */
+.tree-zoom-btns { flex-wrap: wrap; row-gap: 5px; }
+
+/* Подсказка скролла больше не сидит поверх текста кнопки «Играть». */
+.menu-scroll-hint {
+  left: auto;
+  right: 8px;
+  transform: none;
+}
+
+/* Длинная подпись «Продолжить…» на 320–380 не должна занимать три строки. */
+@media (max-width: 380px) {
+  #btn-continue-run #btn-continue-label {
+    font-size: calc(11px * var(--fs) * var(--pixel-adjust));
+    line-height: 1.3;
+  }
+}
+
+/* Заголовок превью карты переносится по словам, а не по одному «)». */
+#preview-title { text-wrap: balance; }
+
+/* Reduced motion: гасим и вход экрана/модалки, и переходы полос. */
+@media (prefers-reduced-motion: reduce) {
+  .screen.active,
+  .modal-box,
+  .fatal-box,
+  .play-card.deal-in { animation: none !important; }
+  .hp-fill,
+  .rage-fill { transition: none !important; }
+}
+/* --- 11. Сюжет на коротких экранах: ступени сложности не съедают CTA ------- */
+@media (max-height: 660px) {
+  .hm-tier-row {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .hm-tier-row .hm-tier-chip {
+    width: 100%;
+    min-height: 44px;
+    margin: 0 !important;
+    padding: 4px 6px;
+    font-size: calc(9px * var(--fs) * var(--pixel-adjust));
+    line-height: 1.2;
+  }
+  .hm-tier-row .hm-tier-chip span { font-size: 9px !important; }
+}
+@media (max-width: 340px) {
+  #btn-hardmode-start { font-size: calc(11px * var(--fs) * var(--pixel-adjust)); }
+}
+
+/* --- 12. Добивка по переполнениям на телефонах --------------------------- */
+/* Имя саммона важнее текстового тега; «таунт» остаётся виден по иконке щита. */
+@media (max-width: 480px) {
+  .summon-tags { display: none; }
+  .summon-name { overflow-wrap: anywhere; }
+}
+
+/* Длинный тег «БОСС · 1/10 · ЭТАП 1/12» в шапке досье врага на 320px. */
+@media (max-width: 340px) {
+  #enemy-modal-tag { font-size: calc(8px * var(--fs) * var(--pixel-adjust)); }
+  #screen-battle .deck-counts { font-size: calc(11px * var(--fs)); }
+}
+/* --- 13. Слайдер настроек: видимая полоса 14px, зона нажатия 44px ---------- */
+.range-slider {
+  height: 44px;
+  border: 0;
+  background: transparent;
+  margin: 0;
+}
+.range-slider::-webkit-slider-runnable-track {
+  height: 14px;
+  background: #232a26;
+  border: 2px solid #596356;
+  box-sizing: border-box;
+}
+.range-slider::-webkit-slider-thumb {
+  margin-top: -15px;
+}
+.range-slider::-moz-range-track {
+  height: 14px;
+  background: #232a26;
+  border: 2px solid #596356;
+  box-sizing: border-box;
+}
+/* --- 14. Reduced motion: декоративные бесконечные циклы ------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .lb-item.lb-top-1,
+  .lb-rank-pill.top1,
+  .profile-avatar-frame,
+  .profile-title-badge.title-archive,
+  .raid-victory-crown-hero,
+  .steam-ach-toast,
+  #dmg-vignette { animation: none !important; }
+}
+/* --- 15. Кейсы: 3 карты в ряд на 320px не режут название ------------------ */
+@media (max-width: 359px) {
+  .case-flip-card { padding: 6px 4px; font-size: calc(9px * var(--fs)); }
+  .case-flip-front strong {
+    display: block;
+    font-size: calc(9px * var(--fs));
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  .case-flip-front img { width: 56px; height: 56px; }
+}
+/* --- 16. Бой 568px: лог в две полные строки, без обрезанной второй -------- */
+@media (max-height: 600px) {
+  #screen-battle { gap: 2px; }
+  #screen-battle .boss-zone .portrait-box { width: 60px; height: 60px; }
+  #screen-battle .allies-col { gap: 1px; }
+  #screen-battle .battle-log {
+    max-height: 30px;
+    line-height: 1;
+    padding: 0 6px;
+  }
+}
+
+/* --- 17. Бой 568px: лог — одна стабильная строка с многоточием ------------ */
+@media (max-height: 600px) {
+  #screen-battle { gap: 1px; }
+  #screen-battle .battle-log {
+    height: 17px;
+    max-height: 17px;
+    min-height: 0;
+    padding: 0 6px;
+    line-height: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* --- 18. Deck view modes, reset placement and iPhone battle header --- */
+.db-summary-bar [data-db-view].active {
+  border-color: var(--nicotine);
+  color: var(--nicotine);
+  background: #2a2418;
+}
+#btn-db-reset { margin-left: auto; }
+.db-card.is-unowned { cursor: not-allowed; }
+#btn-minimize-battle { margin-left: auto; }
+.asc-switch-bar { margin-bottom: 4px; }
+@media (max-width: 430px) {
+  #screen-battle .rating-badge { display: none; }
+  .raid-daily-hint { flex: 1 1 100%; text-align: left; }
+}
+
+
+/* --- 19. PHASE 7: compact battle layout for short phones ---------------- */
+/* Keep the hand reachable first: the 3D-ish cards are the only control the
+   player needs every turn, while logs/mechanics can collapse or scroll. */
+@media (max-height: 900px) {
+  #screen-battle {
+    justify-content: space-between;
+    overflow-y: auto;
+    padding-top: 4px;
+    padding-bottom: calc(4px + max(0px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)));
+    gap: 4px;
+  }
+  #screen-battle .boss-zone { padding: 4px 6px; }
+  #screen-battle .boss-top-meta { margin-bottom: 3px; row-gap: 2px; }
+  #screen-battle .boss-card-row { gap: 6px; align-items: flex-start; }
+  #screen-battle .boss-zone .portrait-box { width: 56px; height: 56px; }
+  #screen-battle .boss-sub { display: none; }
+  #screen-battle #boss-statuses {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-height: 27px;
+    min-height: 0;
+    padding-bottom: 0;
+  }
+  #screen-battle #boss-statuses .status-chip { flex: 0 0 auto; white-space: nowrap; }
+  #screen-battle .battle-log {
+    min-height: 24px;
+    max-height: 24px;
+    padding: 2px 6px;
+    font-size: calc(11px * var(--fs));
+  }
+  #screen-battle .summon-bar { min-height: 0; max-height: 42px; padding: 2px 4px; }
+  #screen-battle .hero-zone { gap: 4px; }
+  #screen-battle .hero-stats-box { padding: 4px 6px; }
+  #screen-battle .hero-combat-stats { display: none; }
+  #screen-battle #hero-statuses { max-height: 26px; overflow: hidden; }
+  #screen-battle .hand-container { flex: 0 0 auto; min-height: 128px; }
+  #screen-battle .hand-cards { flex: 0 0 auto; min-height: 88px; padding: 2px; }
+  #screen-battle .play-card { min-height: 84px; }
+  #screen-battle .battle-footer { padding-top: 2px; }
+  #screen-battle .raid-daily-hint { display: none; }
+  #screen-battle .raid-battle-bar { margin-top: 0; flex: 1 1 auto; flex-wrap: nowrap; gap: 4px; }
+}
+
+@media (max-height: 640px) {
+  #screen-battle .battle-log { display: none; }
+  #screen-battle #boss-statuses { display: none; }
+  #screen-battle #hero-statuses { display: none; }
+  #screen-battle .boss-zone .portrait-box { width: 48px; height: 48px; }
+  #screen-battle .hand-container { min-height: 112px; }
+  #screen-battle .hand-cards { min-height: 76px; }
+  #screen-battle .play-card { min-height: 72px; }
+}
+
+/* Raid bonus button lives in the boss meta row now (moved by battle.js). */
+.boss-top-meta .raid-battle-bar { margin-top: 0; }
+.boss-top-meta .raid-bonuses-btn { flex: 0 1 auto; }
+@media (max-width: 430px) {
+  .boss-top-meta .raid-daily-hint { display: none; }
+}
+
+/* Mobile GPU: blur on every HUD panel is expensive and barely visible. */
+@media (max-width: 480px), (max-height: 760px) {
+  .hero-card-panel, .boss-zone, .hero-stats-box, .modal-box, .story-chapter-card,
+  .daily-quests-box, .db-loadout-box, .case-banner-card, .tut-coach {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Disabling animations should also stop the full-screen CRT/lamp compositor. */
+html.animations-off #crt-overlay,
+html.animations-off body::after { display: none !important; }
+html.animations-off .screen,
+html.animations-off .play-card,
+html.animations-off .status-chip { animation: none !important; transition: none !important; }
+
+/* PHASE 8: deck search, synergy hints, combat readability. */
+.db-search-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin: 0 0 8px; }
+.db-search-input { flex: 1 1 180px; min-width: 0; min-height: 44px; padding: 8px 10px; background: #141816; border: 2px solid #4c554e; color: var(--text-main); font-family: var(--font-compact); font-size: calc(13px * var(--fs)); }
+.db-search-input:focus { outline: 2px solid #ffd24d; outline-offset: 1px; }
+.db-search-count { flex: 0 0 auto; color: var(--text-muted); font-family: var(--font-compact); font-size: calc(11px * var(--fs)); white-space: nowrap; }
+.db-synergy-hint { margin-top: 4px; color: #ffd66b; font-family: var(--font-compact); font-size: calc(11px * var(--fs)); line-height: 1.25; }
+.db-synergy-hint b { color: #ffe89c; }
+.reward-card-meta { margin-top: 4px; color: #9fe7a5; font-family: var(--font-compact); font-size: calc(10.5px * var(--fs)); line-height: 1.3; }
+.hero-passive-link { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 2px; }
+.hero-passive-link:focus-visible { outline: 2px solid #ffd24d; outline-offset: 2px; }
+.intent-box.is-danger { border-color: #ff9f2e !important; background: rgba(80, 40, 6, 0.9) !important; color: #ffe0a8 !important; }
+.intent-danger-badge { display: inline-block; margin-left: 4px; padding: 1px 5px; background: #a34400; color: #fff3dc; font-family: var(--font-compact); font-size: 9px; letter-spacing: 0.5px; }
+.db-empty { padding: 18px 10px; color: var(--text-muted); font-family: var(--font-compact); font-size: calc(12px * var(--fs)); text-align: center; }

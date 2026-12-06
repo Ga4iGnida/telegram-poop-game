@@ -36,10 +36,20 @@ describe("config.json integrity", () => {
         expect(fs.existsSync(fp), `missing ally avatar ${a.avatar}`).toBe(true);
       }
     }
-    for (const b of (cfg.bosses || []) as any[]) {
+    for (const b of [...((cfg.bosses || []) as any[]), ...((cfg.extra_bosses || []) as any[])]) {
       if (b.art) {
         const fp = path.join(ROOT, "static", String(b.art).slice(1));
         expect(fs.existsSync(fp), `missing boss art ${b.art}`).toBe(true);
+      }
+      if (b.avatar) {
+        const fp = path.join(ROOT, "static", String(b.avatar).slice(1));
+        expect(fs.existsSync(fp), `missing boss avatar ${b.avatar}`).toBe(true);
+      }
+      for (const creep of (b.creeps || []) as any[]) {
+        if (creep.avatar) {
+          const fp = path.join(ROOT, "static", String(creep.avatar).slice(1));
+          expect(fs.existsSync(fp), `missing creep avatar ${creep.avatar}`).toBe(true);
+        }
       }
     }
   });

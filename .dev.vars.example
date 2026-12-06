@@ -5,3 +5,6 @@ ADMIN_USERNAME=your_telegram_username
 PUBLIC_URL=http://127.0.0.1:8788
 GAME_SHORT_NAME=tanya_vs_ex
 BOT_USERNAME=your_bot_username
+# Payments stay off unless both are set.
+PAYMENTS_ENABLED=false
+PAYMENTS_WEBHOOK_SECRET=change-me

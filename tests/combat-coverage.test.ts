@@ -24,13 +24,17 @@ function configuredItemIds(): string[] {
 function configuredBossIds(): string[] {
   const cfg = baseGameConfig();
   const ids = new Set<string>();
-  for (const boss of (cfg.bosses || []) as Array<Record<string, any>>) {
+  for (const boss of [...((cfg.bosses || []) as Array<Record<string, any>>), ...((cfg.extra_bosses || []) as Array<Record<string, any>>)]) {
     if (boss?.id) ids.add(String(boss.id));
     for (const creep of (boss.creeps || []) as Array<Record<string, any>>) {
       if (creep?.id) ids.add(String(creep.id));
     }
-    const elite = String(boss.id || "");
-    if (elite) ids.add(`elite_${elite}`);
+    // Story elites are generated for the twelve stages. Extra endless bosses
+    // do not have story elite variants.
+    if ((cfg.bosses || []).some((b: any) => b.id === boss.id)) {
+      const elite = String(boss.id || "");
+      if (elite) ids.add(`elite_${elite}`);
+    }
   }
   return [...ids].sort();
 }
@@ -44,7 +48,7 @@ describe("combat coverage manifest", () => {
     expect(Object.keys(COMBAT_ALLY_COVERAGE).sort()).toEqual(Object.keys((cfg.allies || {}) as Record<string, unknown>).sort());
     expect(cardCoverageSummary().total).toBe(80);
     expect(Object.keys(COMBAT_BOSS_COVERAGE).sort()).toEqual(configuredBossIds());
-    expect(bossCoverageSummary()).toEqual({ simulated: 48, pending: 0, total: 48 });
+    expect(bossCoverageSummary()).toEqual({ simulated: 55, pending: 0, total: 55 });
   });
 
   it("does not claim coverage for an effect the reducer rejects", () => {

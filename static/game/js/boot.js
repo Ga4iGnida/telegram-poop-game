@@ -79,23 +79,27 @@ if ($("btn-intro-mute")) {
 if ($("btn-intro-skip")) $("btn-intro-skip").onclick = () => {
   sfx("unlockAudio"); sfx("click");
   closeIntroVideo();
-  showToast("ЦЕЛЬ: пройти 12 бывших, опустить Никиту 10/10 и закрыть Пятилетнюю.");
+  showToast("ЦЕЛЬ: пройти 12 бывших, опустить Никиту 10/10 и закрыть Бывшую, с которой пять лет.");
 };
 if ($("btn-intro-gate-skip")) $("btn-intro-gate-skip").onclick = () => {
   sfx("unlockAudio"); sfx("click");
   closeIntroVideo();
-  showToast("ЦЕЛЬ: пройти 12 бывших, опустить Никиту 10/10 и закрыть Пятилетнюю.");
+  showToast("ЦЕЛЬ: пройти 12 бывших, опустить Никиту 10/10 и закрыть Бывшую, с которой пять лет.");
 };
 if ($("btn-boosty")) {
   $("btn-boosty").onclick = (event) => {
+    const url = "https://boosty.to/ga4ignida";
     const tg = window.Telegram && window.Telegram.WebApp;
-    if (!tg || typeof tg.openLink !== "function") return; // обычный <a href> откроет ссылку
     event.preventDefault();
-    try {
-      tg.openLink("https://boosty.to/ga4ignida", { try_instant_view: false });
-    } catch (_) {
-      window.open("https://boosty.to/ga4ignida", "_blank", "noopener");
+    if (tg && typeof tg.openLink === "function") {
+      try {
+        tg.openLink(url);
+        return;
+      } catch (_) { /* fall through to a normal browser open */ }
     }
+    // WKWebView can return a truthy stub for window.open and then open
+    // nothing. Navigate in the same WebView instead.
+    window.location.href = url;
   };
 }
 
@@ -144,23 +148,30 @@ $("btn-tut-skip").onclick = () => {
   window.GameSFX.click();
   closeTutorial(true);
 };
-$("btn-leaderboard").onclick = async () => {
-  window.GameSFX.click();
+async function loadLeaderboardData() {
+  lbLoadError = null;
   try {
-    const r = await fetchWithTimeout(`/api/game/leaderboard?t=${Date.now()}`, { cache: "no-store", headers: authHeaders() }, 8000);
+    const r = await apiFetch(`/api/game/leaderboard?t=${Date.now()}`, { cache: "no-store", headers: authHeaders() }, 8000);
+    if (!r.ok) throw new Error(`leaderboard HTTP ${r.status}`);
     const d = await r.json();
-    if (d.ok) {
-      LEADERBOARD = d.leaderboard;
-      if (d.endless_leaderboard) ENDLESS_LEADERBOARD = d.endless_leaderboard;
-      if (d.raid) RAID_STATE = d.raid;
-      if (d.raid_leaderboard) RAID_LEADERBOARD = d.raid_leaderboard;
-      if (d.total_players) TOTAL_PLAYERS = d.total_players;
-      PLAYER_RANK = d.player_rank || null;
-      renderRaidMenuBanner();
-    }
-  } catch (_) {}
+    if (!d || d.ok !== true) throw new Error("leaderboard rejected");
+    LEADERBOARD = d.leaderboard || [];
+    if (d.endless_leaderboard) ENDLESS_LEADERBOARD = d.endless_leaderboard;
+    if (d.raid) RAID_STATE = d.raid;
+    if (d.raid_leaderboard) RAID_LEADERBOARD = d.raid_leaderboard;
+    if (d.total_players) TOTAL_PLAYERS = d.total_players;
+    PLAYER_RANK = d.player_rank || null;
+    renderRaidMenuBanner();
+  } catch (_) {
+    lbLoadError = "Рейтинг не загрузился. Проверь связь и попробуй ещё раз.";
+  }
   renderLeaderboard();
   showScreen("leaderboard");
+}
+window.reloadLeaderboardData = loadLeaderboardData;
+$("btn-leaderboard").onclick = () => {
+  window.GameSFX.click();
+  loadLeaderboardData();
 };
 
 document.querySelectorAll("[data-goto]").forEach((btn) => {

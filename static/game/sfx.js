@@ -154,6 +154,9 @@ window.GameSFX = (() => {
       src.connect(flt);
       flt.connect(gain);
       gain.connect(dest);
+      src.onended = () => {
+        try { src.disconnect(); flt.disconnect(); gain.disconnect(); } catch (_) {}
+      };
       src.start(when);
       src.stop(when + dur + 0.02);
     } catch (_) {}
@@ -621,6 +624,8 @@ window.GameSFX = (() => {
       sfxNoise(0.18, 0.1, 0.05, 3000, "bandpass");
     },
     storyTyping() {
+      // Печать идёт каждые ~3 символа: не создаём осциллятор чаще, чем раз в 100 мс.
+      if (!canPlaySfx("storyTyping", 100)) return;
       sfxTone(0, jitter(980, 0.12), 0.015, "square", 0.016);
     },
     toast() {

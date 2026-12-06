@@ -1,12 +1,13 @@
 import { baseGameConfig } from "../game/config";
 import type { Env } from "../env";
 import { signGameToken, verifyGameToken } from "../lib/token";
+import { registerCombatTicket } from "../db/combat";
 import type { CombatAction, CombatSetup } from "./sim";
 
-export const COMBAT_PROTOCOL_VERSION = 1;
+export const COMBAT_PROTOCOL_VERSION = 3;
 // Bump whenever reducer semantics change so old tickets cannot be scored under
 // a different implementation.
-export const COMBAT_SIM_VERSION = 18;
+export const COMBAT_SIM_VERSION = 21;
 const TICKET_TYPE = "combat_ticket";
 const TICKET_MAX_AGE_SEC = 6 * 60 * 60;
 const MAX_ACTIONS = 300;
@@ -25,7 +26,6 @@ export interface CombatTicket {
   stage: number;
   difficulty: number;
   hero: string;
-  seed: number;
   sim: number;
   cfg: string;
   ts?: number;
@@ -36,7 +36,7 @@ export interface CombatPayload {
   run_id: string;
   battle_id: string;
   setup: CombatSetup;
-  actions: Array<{ action: CombatAction; rolls: number[]; has_rolls?: boolean }>;
+  actions: Array<{ action: CombatAction; rolls: number[]; has_rolls?: boolean; tutorial?: boolean }>;
   claimed: {
     battle_damage: number;
     battle_turns: number;
@@ -61,6 +61,17 @@ function cleanId(raw: unknown, max = 64): string {
   return String(raw || "").trim().slice(0, max);
 }
 
+/** FNV-1a is enough for comparing retries of the same client payload. */
+export function hashCombatValue(value: unknown): string {
+  const text = JSON.stringify(value ?? null);
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
 function int(raw: unknown, fallback = 0): number {
   const n = Math.trunc(Number(raw));
   return Number.isFinite(n) ? n : fallback;
@@ -82,8 +93,10 @@ export async function issueCombatTicket(
     difficulty: number;
     hero: string;
   },
-): Promise<{ ticket: string; seed: number; payload: CombatTicket }> {
-  const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+): Promise<{ ticket: string; payload: CombatTicket }> {
+  const rngSeed = [...crypto.getRandomValues(new Uint8Array(32))]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
   const payload: CombatTicket = {
     typ: TICKET_TYPE,
     v: COMBAT_PROTOCOL_VERSION,
@@ -94,12 +107,23 @@ export async function issueCombatTicket(
     stage: int(args.stage),
     difficulty: int(args.difficulty),
     hero: cleanId(args.hero, 32),
-    seed,
     sim: COMBAT_SIM_VERSION,
     cfg: combatConfigTag(),
   };
   const ticket = await signGameToken(payload as unknown as Record<string, unknown>, env.BOT_TOKEN);
-  return { ticket, seed, payload };
+  await registerCombatTicket(env, {
+    userId: payload.uid,
+    runId: payload.run_id,
+    battleId: payload.battle_id,
+    ticketHash: hashCombatValue(ticket),
+    mode: payload.mode,
+    stage: payload.stage,
+    difficulty: payload.difficulty,
+    hero: payload.hero,
+    rngSeed,
+  });
+  // The seed is stored only in D1 and is never returned to a caller.
+  return { ticket, payload };
 }
 
 export async function verifyCombatTicket(env: Env, raw: unknown): Promise<CombatTicket | null> {

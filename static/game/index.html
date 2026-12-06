@@ -72,8 +72,8 @@
   </script>
   <script src="https://telegram.org/js/games.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="/game/fonts/fonts.css?v=c2896bd938" />
-  <link rel="stylesheet" href="/game/style.min.css?v=c2896bd938" />
+  <link rel="stylesheet" href="/game/fonts/fonts.css?v=366668c0b1" />
+  <link rel="stylesheet" href="/game/style.min.css?v=366668c0b1" />
 </head>
 <body>
   <div id="crt-overlay" aria-hidden="true"></div>
@@ -174,7 +174,7 @@
     <div class="secret-slash"></div>
     <div class="secret-ring"></div>
     <div class="secret-ult-card">
-      <div class="poster-tag">СЕКРЕТНЫЙ ПРИЁМ · РИТА ?5 + УЛЬТА</div>
+      <div class="poster-tag">СЕКРЕТНЫЙ ПРИЁМ · РИТА ×5 + УЛЬТА</div>
       <div class="secret-img-wrap">
         <img id="secret-ult-img" src="/game/assets/chars/rita_straponessa.webp?v=5" alt="Рита-страпоннеса" />
         <div class="secret-impact-stamp">ОТСТРАПОНИЛА!</div>
@@ -210,7 +210,7 @@
         <span class="title-txt">ТАНЯ VS БЫВШИЕ</span>
       </div>
       <div class="topbar-actions">
-        <button id="btn-sound" class="icon-btn" title="Звук"><img src="/game/assets/icons/icon_sound.png" class="px-ico-md" alt="Звук" /></button>
+        <button id="btn-sound" class="icon-btn" title="Звук" aria-label="Звук включён" aria-pressed="true"><img src="/game/assets/icons/icon_sound.png" class="px-ico-md" alt="" /></button>
         <button id="btn-home" class="icon-btn" title="Меню"><img src="/game/assets/icons/icon_home.png" class="px-ico-md" alt="Меню" /></button>
       </div>
     </header>
@@ -221,7 +221,7 @@
         <div class="menu-poster">
           <div class="poster-tag">БИЙСКАЯ ЗАКАЛКА · 1994</div>
           <h1 aria-label="Таня против всех бывших">ТАНЯ ПРОТИВ<br/>ВСЕХ БЫВШИХ</h1>
-          <p class="subtitle">Карточный рогалик от Вани (1/10) до Пятилетней (10/10). На подхвате Лиза, Рита и бабушкина бита.</p>
+          <p class="subtitle">Карточный рогалик от Вани (1/10) до Бывшей, с которой пять лет (10/10). На подхвате Лиза, Рита и бабушкина бита.</p>
         </div>
 
         <div id="player-pill" class="player-pill">
@@ -239,42 +239,53 @@
         <div id="admin-event-banner" class="event-banner hidden"></div>
 
         <div class="menu-buttons">
-          <button id="btn-continue-run" class="btn-primary btn-continue hidden"><span class="btn-ico"><img src="/game/assets/icons/icon_next.png" class="px-ico-md" alt="" /></span><span id="btn-continue-label">ПРОДОЛЖИТЬ ЗАБЕГ</span></button>
-          <button id="btn-start-run" class="btn-primary"><span class="btn-ico"><img src="/game/assets/icons/icon_sword.png" class="px-ico-md" alt="" /></span><span>НАЧАТЬ ЗАБЕГ</span></button>
-          <button id="btn-raid-event" class="btn-secondary btn-raid-event"><span class="btn-ico"><img src="/game/assets/icons/icon_crown.png" class="px-ico-md" alt="" /></span><span id="btn-raid-label">ИВЕНТ</span></button>
-          <div id="menu-raid-bar" class="menu-raid-bar">
-            <div class="menu-raid-meta">
-              <span id="menu-raid-title">Соня Сифилисная</span>
-              <span id="menu-raid-hp-txt">5 000 000 / 5 000 000</span>
+          <div class="menu-group" role="group" aria-labelledby="menu-group-play">
+            <div id="menu-group-play" class="menu-group-title">ИГРАТЬ</div>
+            <button id="btn-continue-run" class="btn-primary btn-continue hidden"><span class="btn-ico"><img src="/game/assets/icons/icon_next.png" class="px-ico-md" alt="" /></span><span id="btn-continue-label">ПРОДОЛЖИТЬ ЗАБЕГ</span></button>
+            <button id="btn-start-run" class="btn-primary" aria-label="Начать кампанию: сюжет, 12 бывших" title="Кампания: сюжет, 12 бывших"><span class="btn-ico"><img src="/game/assets/icons/icon_sword.png" class="px-ico-md" alt="" /></span><span>НАЧАТЬ СЮЖЕТ</span></button>
+            <button id="btn-raid-event" class="btn-secondary btn-raid-event"><span class="btn-ico"><img src="/game/assets/icons/icon_crown.png" class="px-ico-md" alt="" /></span><span id="btn-raid-label">ИВЕНТ</span></button>
+            <div id="menu-raid-bar" class="menu-raid-bar">
+              <div class="menu-raid-meta">
+                <span id="menu-raid-title">Соня Сплетница</span>
+                <span id="menu-raid-hp-txt">5 000 000 / 5 000 000</span>
+              </div>
+              <div class="hp-bar-wrap raid-hp-mini"><div id="menu-raid-hp-fill" class="hp-fill hp-boss"></div></div>
             </div>
-            <div class="hp-bar-wrap raid-hp-mini"><div id="menu-raid-hp-fill" class="hp-fill hp-boss"></div></div>
+            <button id="btn-endless" class="btn-secondary btn-endless"><span class="btn-ico"><img src="/game/assets/icons/icon_rage.png" class="px-ico-md" alt="" /></span><span>БЕСКОНЕЧНЫЙ РЕЖИМ</span></button>
+            <div id="menu-locked-hint" class="menu-locked-hint hidden">Откроется после Акта I (этап 8): ивент с боссом на 5 млн HP и бесконечный режим.</div>
           </div>
-          <button id="btn-endless" class="btn-secondary btn-endless"><span class="btn-ico"><img src="/game/assets/icons/icon_rage.png" class="px-ico-md" alt="" /></span><span>БЕСКОНЕЧНЫЙ РЕЖИМ</span></button>
-          <div class="menu-row-2">
-            <button id="btn-events-hub" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span>ИВЕНТЫ · АРХИВ</span></button>
-            <button id="btn-watch-intro" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_music.png" class="px-ico-md" alt="" /></span><span>ИНТРО · VHS</span></button>
+
+          <div class="menu-group" role="group" aria-labelledby="menu-group-progress">
+            <div id="menu-group-progress" class="menu-group-title">ПРОГРЕСС</div>
+            <div class="menu-row-2">
+              <button id="btn-deckbuilder" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_shield.png" class="px-ico-md" alt="" /></span><span id="btn-deck-label">КОЛОДА (10/10)</span></button>
+              <button id="btn-profile" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_rage.png" class="px-ico-md" alt="" /></span><span>ПРОФИЛЬ И ДЕРЕВО</span></button>
+            </div>
+            <div class="menu-row-2">
+              <button id="btn-shop" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_crown.png" class="px-ico-md" alt="" /></span><span>МАГАЗИН И КЕЙСЫ</span></button>
+              <button id="btn-achievements" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span id="btn-ach-label">ДОСТИЖЕНИЯ</span></button>
+            </div>
+            <div class="menu-row-2">
+              <button id="btn-leaderboard" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span>РЕЙТИНГ</span></button>
+              <button id="btn-dossier" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_poop.png" class="px-ico-md" alt="" /></span><span id="btn-dossier-label">ДОСЬЕ (1–10)</span></button>
+            </div>
+            <div class="menu-row-2">
+              <button id="btn-tutorial" class="btn-secondary" style="grid-column:1/-1;"><span class="menu-btn-badge">?</span><span>ОБУЧЕНИЕ</span></button>
+            </div>
           </div>
-          <div id="menu-locked-hint" class="menu-locked-hint hidden">Откроется после Акта I (этап 8): ивент с боссом на 5 млн HP и бесконечный режим.</div>
-          <div class="menu-row-2">
-            <button id="btn-deckbuilder" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_shield.png" class="px-ico-md" alt="" /></span><span id="btn-deck-label">КОЛОДА (10/10)</span></button>
-            <button id="btn-tutorial" class="btn-secondary"><span class="menu-btn-badge">?</span><span>ОБУЧЕНИЕ</span></button>
+
+          <div class="menu-group" role="group" aria-labelledby="menu-group-more">
+            <div id="menu-group-more" class="menu-group-title">ЕЩЁ</div>
+            <div class="menu-row-2">
+              <button id="btn-events-hub" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span>ИВЕНТЫ · АРХИВ</span></button>
+              <button id="btn-watch-intro" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_music.png" class="px-ico-md" alt="" /></span><span>ИНТРО · VHS</span></button>
+            </div>
+            <div class="menu-row-2">
+              <button id="btn-daily-tape" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_music.png" class="px-ico-md" alt="" /></span><span>ДНЕВНАЯ КАССЕТА</span></button>
+              <button id="btn-menu-settings" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_settings.png" class="px-ico-md" alt="" /></span><span>НАСТРОЙКИ</span></button>
+            </div>
+            <a id="btn-boosty" class="btn-secondary btn-support" href="https://boosty.to/ga4ignida" target="_blank" rel="noopener noreferrer">Подогнать на чай</a>
           </div>
-          <div class="menu-row-2">
-            <button id="btn-dossier" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_poop.png" class="px-ico-md" alt="" /></span><span id="btn-dossier-label">ДОСЬЕ (1–10)</span></button>
-            <button id="btn-leaderboard" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span>РЕЙТИНГ</span></button>
-          </div>
-          <div class="menu-row-2">
-            <button id="btn-profile" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_rage.png" class="px-ico-md" alt="" /></span><span>ПРОФИЛЬ И ДЕРЕВО</span></button>
-            <button id="btn-shop" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_crown.png" class="px-ico-md" alt="" /></span><span>МАГАЗИН И КЕЙСЫ</span></button>
-          </div>
-          <div class="menu-row-2">
-            <button id="btn-achievements" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span id="btn-ach-label">ДОСТИЖЕНИЯ</span></button>
-            <button id="btn-menu-settings" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_settings.png" class="px-ico-md" alt="" /></span><span>НАСТРОЙКИ</span></button>
-          </div>
-          <div class="menu-row-2">
-            <button id="btn-daily-tape" class="btn-secondary" style="grid-column:1/-1;"><span class="btn-ico"><img src="/game/assets/icons/icon_music.png" class="px-ico-md" alt="" /></span><span>ДНЕВНАЯ КАССЕТА</span></button>
-          </div>
-          <a id="btn-boosty" class="btn-secondary btn-support" href="https://boosty.to/ga4ignida" target="_blank" rel="noopener noreferrer">Подогнать на чай</a>
         </div>
       </div>
       <div id="menu-scroll-hint" class="menu-scroll-hint hidden" aria-hidden="true">↓ ЕЩЁ</div>
@@ -325,7 +336,9 @@
       <div class="db-summary-bar">
         <span id="db-count-badge">Обычные: 10 / 10</span>
         <span id="db-leg-badge">Легенда: 0 / 1</span>
-        <button id="btn-db-show-all" class="btn-small" type="button">Все 68 карт</button>
+        <button id="btn-db-show-all" class="btn-small" type="button" data-db-view="all">Все карты</button>
+        <button id="btn-db-view-owned" class="btn-small" type="button" data-db-view="owned">Доступные</button>
+        <button id="btn-db-view-deck" class="btn-small" type="button" data-db-view="deck">В колоде</button>
         <button id="btn-db-reset" class="btn-small">Сброс</button>
       </div>
       <div id="db-loadout-box" class="db-loadout-box"></div>
@@ -342,6 +355,10 @@
           <div id="db-presets-list" class="db-presets-list"></div>
           <div id="db-preset-hint" class="muted db-preset-hint hidden"></div>
         </div>
+      </div>
+      <div class="db-search-row">
+        <input id="db-search" class="db-search-input" type="search" autocomplete="off" enterkeyhint="search" aria-label="Поиск карт по названию, эффекту или типу" placeholder="Поиск: название, эффект, тип…" />
+        <span id="db-search-count" class="db-search-count" aria-live="polite"></span>
       </div>
       <div id="db-filters" class="db-filters">
         <button class="db-filter-btn active" data-filter="all">Все</button>
@@ -363,10 +380,10 @@
         <h2><img src="/game/assets/icons/icon_home.png" class="px-ico-lg" alt="" /> ХРОНИКА БЫВШИХ</h2>
         <button class="btn-small" data-goto="menu">< Назад</button>
       </div>
-      <div id="story-tabs" class="db-tabs">
-        <button class="db-filter-btn active" data-story-tab="main">ОСНОВНОЙ СЮЖЕТ</button>
-        <button class="db-filter-btn" data-story-tab="raid">ИВЕНТ</button>
-        <button class="db-filter-btn" data-story-tab="archive">АРХИВ (МУЖ РИТЫ)</button>
+      <div id="story-tabs" class="db-tabs" role="tablist" aria-label="Разделы хроники">
+        <button class="db-filter-btn active" data-story-tab="main" role="tab" aria-selected="true">ОСНОВНОЙ СЮЖЕТ</button>
+        <button class="db-filter-btn" data-story-tab="raid" role="tab" aria-selected="false">ИВЕНТ</button>
+        <button class="db-filter-btn" data-story-tab="archive" role="tab" aria-selected="false">АРХИВ (БЫВШИЙ РИТЫ)</button>
       </div>
       <div id="story-act-picker" class="story-act-picker hidden"></div>
       <div id="hardmode-picker" class="hardmode-picker hidden"></div>
@@ -377,13 +394,13 @@
     <!-- SCREEN 2: DOSSIER / EXES LIST -->
     <section id="screen-dossier" class="screen">
       <div class="panel-header">
-        <h2><img src="/game/assets/icons/icon_poop.png" class="px-ico-lg" alt="" /> ШКАЛА УЁБИЩНОСТИ</h2>
+        <h2><img src="/game/assets/icons/icon_poop.png" class="px-ico-lg" alt="" /> ШКАЛА НАГЛОСТИ</h2>
         <button class="btn-small" data-goto="menu">< Назад</button>
       </div>
-      <div id="dossier-tabs" class="db-tabs">
-        <button class="db-filter-btn active" data-dossier-tab="main">ОСНОВНОЕ ДОСЬЕ</button>
-        <button class="db-filter-btn" data-dossier-tab="raid">ИВЕНТ</button>
-        <button class="db-filter-btn" data-dossier-tab="archive">АРХИВ (МУЖ РИТЫ)</button>
+      <div id="dossier-tabs" class="db-tabs" role="tablist" aria-label="Разделы досье">
+        <button class="db-filter-btn active" data-dossier-tab="main" role="tab" aria-selected="true">ОСНОВНОЕ ДОСЬЕ</button>
+        <button class="db-filter-btn" data-dossier-tab="raid" role="tab" aria-selected="false">ИВЕНТ</button>
+        <button class="db-filter-btn" data-dossier-tab="archive" role="tab" aria-selected="false">АРХИВ (БЫВШИЙ РИТЫ)</button>
       </div>
       <div id="dossier-list" class="scroll-list"></div>
     </section>
@@ -461,7 +478,7 @@
       </div>
 
       <!-- Battle Log -->
-      <div id="battle-log" class="battle-log">Выходи к подъезду…</div>
+      <div id="battle-log" class="battle-log" aria-live="polite" aria-atomic="true">Выходи к подъезду…</div>
 
       <!-- Summon chips (filled by JS) -->
       <div id="summon-bar" class="summon-bar hidden" aria-label="Суммоны"></div>
@@ -498,7 +515,7 @@
           <div id="hero-statuses" class="status-row"></div>
           <div id="team-guard-badge" class="team-guard-badge hidden" aria-live="polite">
             <img src="/game/assets/skills/artem_ally_ult.jpg?v=20261202_18" alt="" />
-            <span class="team-guard-txt">АРТЁМ ?50%</span>
+            <span class="team-guard-txt">АРТЁМ −50%</span>
             <i class="team-guard-dot" title="1 ход врага"></i>
           </div>
         </div>
@@ -531,7 +548,7 @@
         </div>
         <div class="preview-btns">
           <button id="btn-play-selected" class="btn-play">СЫГРАТЬ</button>
-          <button id="btn-cancel-selected" class="btn-cancel-mini">X</button>
+          <button id="btn-cancel-selected" class="btn-cancel-mini" aria-label="Отменить выбор карты">X</button>
         </div>
       </div>
 
@@ -541,9 +558,9 @@
         <div class="battle-footer">
           <div class="deck-pill">
             <img class="deck-back-mini" src="/game/assets/card_back.jpg" alt="Колода" />
-            <span id="deck-counts" class="deck-counts" title="Нажми, чтобы посмотреть колоду и сброс">Колода: 10 | Сброс: 0</span>
+            <span id="deck-counts" class="deck-counts" role="button" tabindex="0" data-kbd="1" title="Нажми, чтобы посмотреть колоду и сброс" aria-label="Открыть колоду и сброс">Колода: 10 | Сброс: 0</span>
           </div>
-          <button id="btn-hand-sort" class="btn-small btn-sort" title="Сортировка карт в руке">Сорт: Порядок</button>
+          <button id="btn-hand-sort" class="btn-small btn-sort" title="Сортировка карт в руке" aria-label="Сортировка карт в руке">Сорт: Порядок</button>
           <button id="btn-end-turn" class="btn-end-turn"><span>КОНЕЦ ХОДА</span></button>
         </div>
       </div>
@@ -554,7 +571,7 @@
       <div class="modal-box">
         <div class="modal-head">
           <h3><img src="/game/assets/icons/icon_crown.png" class="px-ico-md" alt="" /> ПРАВИЛА ИВЕНТА</h3>
-          <button id="btn-close-raid-tut" class="btn-small">X</button>
+          <button id="btn-close-raid-tut" class="btn-small" type="button" aria-label="Закрыть правила ивента">X</button>
         </div>
         <div class="enemy-moves-list" style="gap:8px;margin-top:6px;">
           <div class="dossier-item">
@@ -587,7 +604,7 @@
       <div class="modal-box raid-bonuses-box">
         <div class="modal-head">
           <h3><img src="/game/assets/icons/icon_bonuses.png" class="px-ico-md" alt="" /> МОИ БОНУСЫ В ИВЕНТЕ</h3>
-          <button id="btn-close-raid-bonuses" class="btn-small" type="button">X</button>
+          <button id="btn-close-raid-bonuses" class="btn-small" type="button" aria-label="Закрыть бонусы ивента">X</button>
         </div>
         <div class="raid-bonuses-banner-wrap">
           <img src="/game/assets/raid_bonuses_banner.jpg?v=20261202_18" class="raid-bonuses-banner" alt="" />
@@ -603,7 +620,7 @@
       <div class="modal-box">
         <div class="modal-head">
           <h3 id="modal-ally-title">Подруга на подхвате</h3>
-          <button id="btn-close-ally" class="btn-small">X</button>
+          <button id="btn-close-ally" class="btn-small" aria-label="Закрыть умения подруги">X</button>
         </div>
         <p id="modal-ally-quote" class="ally-quote"></p>
         <div id="modal-ally-skills" class="ally-skills-list"></div>
@@ -615,7 +632,7 @@
       <div class="modal-box enemy-modal-box">
         <div class="modal-head">
           <span id="enemy-modal-tag" class="poster-tag story-tag">ВРАГ</span>
-          <button id="btn-close-enemy" class="btn-small">X</button>
+          <button id="btn-close-enemy" class="btn-small" aria-label="Закрыть описание врага">X</button>
         </div>
         <div class="enemy-modal-top">
           <img id="enemy-modal-avatar" src="/game/assets/card_back.jpg" alt="" />
@@ -638,7 +655,7 @@
       <div class="modal-box battle-tip-box">
         <div class="modal-head">
           <h3 id="battle-tip-title">Подсказка</h3>
-          <button id="btn-close-battle-tip" class="btn-small">X</button>
+          <button id="btn-close-battle-tip" class="btn-small" aria-label="Закрыть подсказку">X</button>
         </div>
         <p id="battle-tip-body" class="battle-tip-body"></p>
       </div>
@@ -814,6 +831,21 @@
               </div>
             </div>
           </section>
+
+          <section class="settings-group" aria-labelledby="settings-privacy-title">
+            <h4 id="settings-privacy-title" class="settings-group-head">
+              <img src="/game/assets/icons/icon_settings.png" class="px-ico-md" alt="" /> ДАННЫЕ И ПРАВИЛА
+            </h4>
+            <div class="settings-group-body">
+              <div class="setting-row" style="flex-wrap:wrap;gap:8px;">
+                <a class="btn-small" href="/game/privacy.html" target="_blank" rel="noopener">ПОЛИТИКА</a>
+                <a class="btn-small" href="/game/terms.html" target="_blank" rel="noopener">УСЛОВИЯ</a>
+                <button id="btn-export-data" class="btn-small" type="button">СКАЧАТЬ ДАННЫЕ</button>
+                <button id="btn-delete-data" class="btn-small" type="button">УДАЛИТЬ ПРОФИЛЬ</button>
+              </div>
+              <div id="privacy-action-status" class="muted settings-hint" role="status" aria-live="polite"></div>
+            </div>
+          </section>
         </div>
 
         <div class="settings-actions">
@@ -828,7 +860,7 @@
       <div class="modal-box">
         <div class="modal-head">
           <h3>КОЛОДА И СБРОС</h3>
-          <button id="btn-close-battle-piles" class="btn-small" type="button">X</button>
+          <button id="btn-close-battle-piles" class="btn-small" type="button" aria-label="Закрыть колоду и сброс">X</button>
         </div>
         <div id="battle-piles-body" class="dossier-list" style="max-height:60vh;overflow:auto;"></div>
       </div>
@@ -1018,7 +1050,7 @@
     <div class="modal-box player-prof-modal-box">
       <div class="modal-head-row">
         <div class="poster-tag">ПРОФИЛЬ ИГРОКА</div>
-        <button id="btn-close-player-prof" class="btn-small" type="button">X</button>
+        <button id="btn-close-player-prof" class="btn-small" type="button" aria-label="Закрыть профиль игрока">X</button>
       </div>
       <div id="player-prof-modal-body"></div>
     </div>
@@ -1073,21 +1105,21 @@
     </div>
   </div>
 
-  <script src="/game/sfx.min.js?v=c2896bd938"></script>
-  <script src="/game/js/state_vfx.min.js?v=c2896bd938"></script>
-  <script src="/game/js/story_dossier.min.js?v=c2896bd938"></script>
-  <script src="/game/js/deck.min.js?v=c2896bd938"></script>
-  <script src="/game/js/raid.min.js?v=c2896bd938"></script>
-  <script src="/game/js/combat/combat-core.min.js?v=c2896bd938"></script>
-  <script src="/game/js/combat_dots.min.js?v=c2896bd938"></script>
-  <script src="/game/js/combat_ults.min.js?v=c2896bd938"></script>
-  <script src="/game/js/battle.min.js?v=c2896bd938"></script>
-  <script src="/game/js/live_update.min.js?v=c2896bd938"></script>
-  <script src="/game/js/events_hub.min.js?v=c2896bd938"></script>
-  <script src="/game/js/profile_tree.min.js?v=c2896bd938"></script>
-  <script src="/game/js/shop_cases.min.js?v=c2896bd938"></script>
-  <script src="/game/js/tutorial_hub.min.js?v=c2896bd938"></script>
-  <script src="/game/js/result_card.min.js?v=c2896bd938"></script>
-  <script src="/game/js/boot.min.js?v=c2896bd938"></script>
+  <script src="/game/sfx.min.js?v=366668c0b1"></script>
+  <script src="/game/js/state_vfx.min.js?v=366668c0b1"></script>
+  <script src="/game/js/story_dossier.min.js?v=366668c0b1"></script>
+  <script src="/game/js/deck.min.js?v=366668c0b1"></script>
+  <script src="/game/js/raid.min.js?v=366668c0b1"></script>
+  <script src="/game/js/combat/combat-core.min.js?v=366668c0b1"></script>
+  <script src="/game/js/combat_dots.min.js?v=366668c0b1"></script>
+  <script src="/game/js/combat_ults.min.js?v=366668c0b1"></script>
+  <script src="/game/js/battle.min.js?v=366668c0b1"></script>
+  <script src="/game/js/live_update.min.js?v=366668c0b1"></script>
+  <script src="/game/js/events_hub.min.js?v=366668c0b1"></script>
+  <script src="/game/js/profile_tree.min.js?v=366668c0b1"></script>
+  <script src="/game/js/shop_cases.min.js?v=366668c0b1"></script>
+  <script src="/game/js/tutorial_hub.min.js?v=366668c0b1"></script>
+  <script src="/game/js/result_card.min.js?v=366668c0b1"></script>
+  <script src="/game/js/boot.min.js?v=366668c0b1"></script>
 </body>
 </html>

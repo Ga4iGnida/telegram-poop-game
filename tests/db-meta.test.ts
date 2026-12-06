@@ -158,6 +158,23 @@ describe("talents", () => {
     expect(reset.talents.ascendancy_nodes).toEqual([]);
     expect(reset.talents.ascendancy_points_avail).toBe(2);
   });
+
+  it("requires every converging ascendancy prerequisite", async () => {
+    const env = createTestEnv();
+    await adminUpdateMeta(env, 508, "ascendancy_points_bonus", 5);
+    for (const id of ["tanya_bouncer_1", "tanya_bouncer_2", "tanya_bouncer_3"]) {
+      const res = await unlockAscendancyNode(env, 508, "tanya_bouncer", id);
+      expect(res.ok).toBe(true);
+    }
+    // tanya_bouncer_5 lists both _3 and _4. One open branch must not be enough.
+    const blocked = await unlockAscendancyNode(env, 508, "tanya_bouncer", "tanya_bouncer_5");
+    expect(blocked.ok).toBe(false);
+    expect(String(blocked.error)).toContain("соседние");
+    const fourth = await unlockAscendancyNode(env, 508, "tanya_bouncer", "tanya_bouncer_4");
+    expect(fourth.ok).toBe(true);
+    const fifth = await unlockAscendancyNode(env, 508, "tanya_bouncer", "tanya_bouncer_5");
+    expect(fifth.ok).toBe(true);
+  });
 });
 
 describe("allies and loadout", () => {
@@ -188,6 +205,8 @@ describe("allies and loadout", () => {
     expect(res.ok).toBe(true);
     expect(res.profile.active_hero).toBe("liza");
     expect(res.profile.active_allies).toEqual(["rita", "artem"]);
+    expect(res.talents).toBeTruthy();
+    expect(res.talents.ascendancy_map).toBeTruthy();
   });
 });
 
@@ -358,6 +377,52 @@ describe("award run rewards", () => {
     expect(hm.ap).toBe(2);
     expect(hm.ap_cap).toBe(12);
     expect(hm.next_tier).toBe(1);
+  });
+
+  it("pays hardmode AP on a repeat final boss kill", async () => {
+    const env = createTestEnv();
+    await getOrCreateMetaProfile(env, 523);
+    const prof = await getOrCreateMetaProfile(env, 523);
+    env.__db.prepare("UPDATE player_meta SET stats=? WHERE user_id=?").run(JSON.stringify({
+      ...prof.stats,
+      story_stage_clears: { "12": 1 },
+      act2_cleared: 1,
+      hardmode_cleared: [0],
+      hardmode_ap: 2,
+      hardmode_best_tier: 0,
+    }), 523);
+    const rew = await awardRunRewards(env, {
+      user_id: 523,
+      damage: 100,
+      mode: "story",
+      won: false,
+      battle_won: true,
+      enemy_kind: "boss",
+      stage: 12,
+      difficulty: 1,
+    });
+    expect(rew.hardmode_ap_gained).toBe(2);
+    const after = await getOrCreateMetaProfile(env, 523);
+    expect(after.stats.hardmode_ap).toBe(4);
+    expect(after.stats.hardmode_best_tier).toBe(1);
+  });
+
+  it("reconciles AP for out-of-order hardmode clears", async () => {
+    const env = createTestEnv();
+    await getOrCreateMetaProfile(env, 522);
+    const writeStats = (stats: Record<string, unknown>) => {
+      env.__db.prepare("UPDATE player_meta SET stats=? WHERE user_id=?").run(JSON.stringify(stats), 522);
+    };
+
+    writeStats({ hardmode_cleared: [0, 10], hardmode_best_tier: 10, hardmode_ap: 2 });
+    expect((await getTalentsState(env, 522)).ascendancy_points_total).toBe(2);
+
+    writeStats({ hardmode_cleared: [0, 1, 2, 3, 4, 5, 10], hardmode_best_tier: 10, hardmode_ap: 2 });
+    expect((await getTalentsState(env, 522)).ascendancy_points_total).toBe(12);
+    expect((await getHardmodeProgress(env, 522)).ap).toBe(12);
+
+    // Re-reading must not grant again or lower the reconciled value.
+    expect((await getTalentsState(env, 522)).ascendancy_points_total).toBe(12);
   });
 });
 

@@ -140,12 +140,12 @@ export async function rerollDailyShop(env: Env, userId: number): Promise<AnyObj>
 
     const paid = await run(
       env,
-      "UPDATE player_meta SET tugriki = tugriki - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND tugriki >= ?",
+      "UPDATE player_meta SET tugriki = tugriki - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND (tugriki - COALESCE(tugriki_paid, 0)) >= ?",
       cost,
       uid,
       cost,
     );
-    if (paid === 0) return { ok: false, error: `Нужно ${cost} Тугриков` };
+    if (paid === 0) return { ok: false, error: `Нужно ${cost} заработанных Тугриков` };
 
     // CAS on reroll_count: two overlapping rerolls cannot both claim the same cheap tier.
     const claimed = await run(
@@ -173,13 +173,17 @@ function buildGrantCardStep(
   cardId: string,
   owned: Record<string, number>,
   stmts: D1PreparedStatement[],
+  guard?: { sql: string; args: unknown[] },
 ): AnyObj {
   const card = CARDS[cardId] ?? {};
   const rarity = String(card.rarity ?? "common");
   const name = String(card.name ?? cardId);
+  const guarded = (sql: string, args: unknown[]) => stmt(env, sql, ...args);
   if (!(cardId in owned)) {
     owned[cardId] = 1;
-    stmts.push(stmt(env, "INSERT OR IGNORE INTO player_cards (user_id, card_id, level) VALUES (?, ?, 1)", uid, cardId));
+    stmts.push(guard
+      ? guarded(`INSERT OR IGNORE INTO player_cards (user_id, card_id, level) SELECT ?, ?, 1 WHERE ${guard.sql}`, [uid, cardId, ...guard.args])
+      : stmt(env, "INSERT OR IGNORE INTO player_cards (user_id, card_id, level) VALUES (?, ?, 1)", uid, cardId));
     return { card_id: cardId, name, rarity, status: "new", level: 1, tugriki: 0 };
   }
   const curLv = owned[cardId];
@@ -187,11 +191,15 @@ function buildGrantCardStep(
     const newLv = curLv + 1;
     owned[cardId] = newLv;
     // Atomic increment: two concurrent opens must not overwrite each other's level.
-    stmts.push(stmt(env, "UPDATE player_cards SET level = MIN(?, level + 1) WHERE user_id = ? AND card_id = ?", MAX_CARD_LEVEL, uid, cardId));
+    stmts.push(guard
+      ? guarded(`UPDATE player_cards SET level = MIN(?, level + 1) WHERE user_id = ? AND card_id = ? AND ${guard.sql}`, [MAX_CARD_LEVEL, uid, cardId, ...guard.args])
+      : stmt(env, "UPDATE player_cards SET level = MIN(?, level + 1) WHERE user_id = ? AND card_id = ?", MAX_CARD_LEVEL, uid, cardId));
     return { card_id: cardId, name, rarity, status: "upgrade", level: newLv, tugriki: 0 };
   }
   const refund = Math.trunc(Number(DUPLICATE_TUGRIKI[rarity] ?? 15));
-  stmts.push(stmt(env, "UPDATE player_meta SET tugriki = tugriki + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", refund, uid));
+  stmts.push(guard
+    ? guarded(`UPDATE player_meta SET tugriki = tugriki + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND ${guard.sql}`, [refund, uid, ...guard.args])
+    : stmt(env, "UPDATE player_meta SET tugriki = tugriki + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", refund, uid));
   return { card_id: cardId, name, rarity, status: "duplicate_max", level: MAX_CARD_LEVEL, tugriki: refund };
 }
 
@@ -206,6 +214,21 @@ async function syncCollectionAchievements(env: Env, uid: number): Promise<void> 
   await syncAchievementMetrics(env, uid, {}, { legendaries_owned: legendaries, cards_at_max: maxed });
 }
 
+type PurchaseRow = {
+  purchase_id: string;
+  status: string;
+  paid: number | null;
+  price: number | null;
+  result_json: string | null;
+  lease_token?: string | null;
+  lease_generation?: number | null;
+  kind?: string;
+};
+
+function completedPurchase(grant: AnyObj, shop: AnyObj, cards: AnyObj, tugriki: number): AnyObj {
+  return { ok: true, grant, shop, cards, tugriki };
+}
+
 export async function buyDailyShopSlot(env: Env, userId: number, slotIdx: number): Promise<AnyObj> {
   const uid = Number(userId);
   const idx = Math.trunc(Number(slotIdx));
@@ -213,53 +236,172 @@ export async function buyDailyShopSlot(env: Env, userId: number, slotIdx: number
   const slots = shop.slots as AnyObj[];
   if (!(idx >= 0 && idx < slots.length)) return { ok: false, error: "Слот не найден" };
   const slot = slots[idx];
-  if (slot?.bought) return { ok: false, error: "Карта уже куплена сегодня" };
 
   const prof = await getOrCreateMetaProfile(env, uid);
   const price = Math.trunc(Number(slot.price));
   if (Number(prof.tugriki) < price) return { ok: false, error: `Нужно ${price} Тугриков` };
 
-  const paid = await run(
+  // Stable idempotency key: a retried request returns the stored grant instead
+  // of charging again, including when the first response was lost.
+  const purchaseId = `daily:${shop.shop_date}:${shop.reroll_count}:${idx}:${slot.card_id}`.slice(0, 180);
+  const loadPurchase = () => first<PurchaseRow>(
     env,
-    "UPDATE player_meta SET tugriki = tugriki - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND tugriki >= ?",
-    price,
+    "SELECT purchase_id, status, paid, price, result_json, kind, lease_token, lease_generation FROM game_shop_purchases WHERE user_id = ? AND purchase_id = ?",
     uid,
-    price,
+    purchaseId,
   );
-  if (paid === 0) return { ok: false, error: `Нужно ${price} Тугриков` };
+  const responseAfterCompleted = async (row: PurchaseRow): Promise<AnyObj> => {
+    if (row.kind && row.kind !== "daily_card") return { ok: false, error: "purchase_id_conflict" };
+    const grant = jparse<AnyObj | null>(row.result_json, null);
+    if (!grant) return { ok: false, error: "Карта уже куплена сегодня" };
+    const fresh = await getOrCreateMetaProfile(env, uid);
+    return completedPurchase(grant, await getDailyShop(env, uid), await getPlayerCards(env, uid), Number(fresh.tugriki));
+  };
 
-  // Claim the slot in the same statement that flips `bought`, so a card is never granted twice.
-  const boughtPath = `$[${idx}].bought`;
+  let purchase = await loadPurchase();
+  if (purchase?.status === "completed") return responseAfterCompleted(purchase);
+  if (purchase?.status === "failed") return { ok: false, error: "Покупка не удалась, попробуйте ещё раз" };
+  if (!purchase && slot?.bought) return { ok: false, error: "Карта уже куплена сегодня" };
+  if (!purchase) {
+    await run(
+      env,
+      `INSERT OR IGNORE INTO game_shop_purchases
+         (user_id, purchase_id, kind, ref, day_key, status, paid, price)
+       VALUES (?, ?, 'daily_card', ?, ?, 'pending', 0, ?)`,
+      uid,
+      purchaseId,
+      `${shop.reroll_count}:${idx}:${slot.card_id}`,
+      shop.shop_date,
+      price,
+    );
+    purchase = await loadPurchase();
+  }
+  if (!purchase) return { ok: false, error: "Не удалось начать покупку" };
+  if (purchase.kind && purchase.kind !== "daily_card") return { ok: false, error: "purchase_id_conflict" };
+  if (purchase.status === "completed") return responseAfterCompleted(purchase);
+
+  // A crashed worker may leave a row in processing. Reclaim it only after a
+  // grace period so a live concurrent request is not resumed twice.
+  if (purchase.status === "processing") {
+    const reclaimed = await run(
+      env,
+      `UPDATE game_shop_purchases
+          SET status = CASE WHEN paid = 1 THEN 'paid' ELSE 'pending' END,
+              lease_token = '', updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = ? AND purchase_id = ? AND status = 'processing'
+          AND updated_at < datetime('now', '-5 minutes')`,
+      uid,
+      purchaseId,
+    );
+    if (!reclaimed) return { ok: false, error: "Покупка уже обрабатывается" };
+    purchase = await loadPurchase();
+    if (!purchase) return { ok: false, error: "Не удалось начать покупку" };
+  }
+
+  const leaseToken = [...crypto.getRandomValues(new Uint8Array(16))]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
   const claimed = await run(
+    env,
+    `UPDATE game_shop_purchases
+        SET status = 'processing', lease_token = ?, lease_generation = lease_generation + 1,
+            updated_at = CURRENT_TIMESTAMP
+      WHERE user_id = ? AND purchase_id = ? AND status IN ('pending', 'paid')`,
+    leaseToken,
+    uid,
+    purchaseId,
+  );
+  if (!claimed) {
+    const current = await loadPurchase();
+    if (current?.status === "completed") return responseAfterCompleted(current);
+    return { ok: false, error: "Покупка уже обрабатывается" };
+  }
+
+  purchase = await loadPurchase();
+  if (!purchase || purchase.status !== "processing") {
+    return { ok: false, error: "Покупка уже обрабатывается" };
+  }
+  const activeLease = {
+    sql: "EXISTS (SELECT 1 FROM game_shop_purchases WHERE user_id = ? AND purchase_id = ? AND status = 'processing' AND lease_token = ? AND lease_generation = ?)",
+    args: [uid, purchaseId, String(purchase.lease_token || leaseToken), Number(purchase.lease_generation || 0)],
+  };
+  // The paid marker is written before the grant; later statements must still
+  // recognize the same lease after status becomes 'paid'.
+  const leaseSql = activeLease.sql.replace("status = 'processing'", "status IN ('processing', 'paid')");
+
+  const alreadyPaid = Number(purchase.paid) === 1;
+  const stmts: D1PreparedStatement[] = [];
+  if (!alreadyPaid) {
+    // The balance guard trigger aborts the whole batch on an overdraw, so the
+    // debit, slot claim and grant below are all-or-nothing.
+    stmts.push(stmt(
+      env,
+      `UPDATE player_meta SET tugriki = tugriki - ?, updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = ? AND (tugriki - COALESCE(tugriki_paid, 0)) >= ? AND ${leaseSql}`,
+      price,
+      uid,
+      price,
+      ...activeLease.args,
+    ));
+  }
+  stmts.push(stmt(
+    env,
+    `UPDATE game_shop_purchases SET paid = 1, status = 'paid', updated_at = CURRENT_TIMESTAMP
+      WHERE user_id = ? AND purchase_id = ? AND ${leaseSql}`,
+    uid,
+    purchaseId,
+    ...activeLease.args,
+  ));
+  const boughtPath = `$[${idx}].bought`;
+  stmts.push(stmt(
     env,
     `UPDATE player_daily_shop
         SET slots = json_set(slots, ?, json('true'))
       WHERE user_id = ? AND shop_date = ?
-        AND COALESCE(json_extract(slots, ?), 0) = 0`,
+        AND COALESCE(json_extract(slots, ?), 0) = 0 AND ${leaseSql}`,
     boughtPath,
     uid,
     String(shop.shop_date),
     boughtPath,
-  );
-  if (claimed === 0) {
-    // shortcut: refund after a lost claim is a second write (D1 has no interactive transactions).
-    await addTugriki(env, uid, price);
-    return { ok: false, error: "Карта уже куплена сегодня" };
+    ...activeLease.args,
+  ));
+  const owned = await getPlayerCards(env, uid);
+  const grant = buildGrantCardStep(env, uid, String(slot.card_id), owned, stmts, { sql: leaseSql, args: activeLease.args });
+  stmts.push(stmt(
+    env,
+    `UPDATE game_shop_purchases SET status = 'completed', result_json = ?, lease_token = '', updated_at = CURRENT_TIMESTAMP
+      WHERE user_id = ? AND purchase_id = ? AND ${leaseSql}`,
+    JSON.stringify(grant),
+    uid,
+    purchaseId,
+    ...activeLease.args,
+  ));
+
+  try {
+    await batch(env, stmts);
+  } catch (e) {
+    await run(
+      env,
+      `UPDATE game_shop_purchases
+          SET status = CASE WHEN paid = 1 THEN 'paid' ELSE 'pending' END, lease_token = '', updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = ? AND purchase_id = ? AND lease_token = ? AND lease_generation = ?`,
+      uid,
+      purchaseId,
+      activeLease.args[2] as string,
+      activeLease.args[3] as number,
+    ).catch(() => 0);
+    if (String(e).includes("insufficient_tugriki")) return { ok: false, error: `Нужно ${price} Тугриков` };
+    console.error("daily shop purchase:", e);
+    return { ok: false, error: "Не удалось купить карту" };
   }
 
-  const owned = await getPlayerCards(env, uid);
-  const stmts: D1PreparedStatement[] = [];
-  const grant = buildGrantCardStep(env, uid, String(slot.card_id), owned, stmts);
-  await batch(env, stmts);
+  const completed = await loadPurchase();
+  if (!completed || completed.status !== "completed") {
+    return { ok: false, error: "Покупка уже обрабатывается" };
+  }
   await syncCollectionAchievements(env, uid);
   const fresh = await getOrCreateMetaProfile(env, uid);
-  return {
-    ok: true,
-    grant,
-    shop: await getDailyShop(env, uid),
-    cards: await getPlayerCards(env, uid),
-    tugriki: Number(fresh.tugriki),
-  };
+  return completedPurchase(grant, await getDailyShop(env, uid), await getPlayerCards(env, uid), Number(fresh.tugriki));
 }
 
 export async function getPityStates(env: Env, userId: number): Promise<Record<string, AnyObj>> {
@@ -306,68 +448,150 @@ function rollRarityNoPity(banner: AnyObj, legProb: number): string {
   return "common";
 }
 
-export async function openCaseBanner(env: Env, userId: number, bannerId: string, openCount = 1): Promise<AnyObj> {
+const CASE_RECLAIM_MS = 30_000;
+
+type CasePurchaseRow = PurchaseRow & {
+  kind?: string;
+  ref?: string;
+};
+
+function casePurchaseId(raw: unknown): string {
+  const value = String(raw || "").trim().slice(0, 96);
+  if (/^[A-Za-z0-9:_-]{8,96}$/.test(value)) return value;
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  return `case-${[...bytes].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+async function loadCasePurchase(env: Env, uid: number, purchaseId: string): Promise<CasePurchaseRow | null> {
+  return first<CasePurchaseRow>(
+    env,
+    "SELECT purchase_id, status, paid, price, result_json, kind, ref, lease_token, lease_generation FROM game_shop_purchases WHERE user_id = ? AND purchase_id = ?",
+    uid,
+    purchaseId,
+  );
+}
+
+async function caseResponse(env: Env, uid: number, row: CasePurchaseRow): Promise<AnyObj> {
+  const saved = jparse<AnyObj | null>(row.result_json, null);
+  if (!saved) return { ok: false, error: "Результат кейса ещё не зафиксирован" };
+  const fresh = await getOrCreateMetaProfile(env, uid);
+  return {
+    ok: true,
+    purchase_id: row.purchase_id,
+    ...saved,
+    pity: await getPityStates(env, uid),
+    cards: await getPlayerCards(env, uid),
+    tugriki: Number(fresh.tugriki),
+    free_standard_cases: Math.max(0, Math.trunc(Number(((fresh.stats ?? {}) as AnyObj).free_standard_cases ?? 0))),
+  };
+}
+
+async function resetCaseClaim(
+  env: Env,
+  uid: number,
+  purchaseId: string,
+  leaseToken?: string,
+  leaseGeneration?: number,
+): Promise<void> {
+  await run(
+    env,
+    `UPDATE game_shop_purchases
+        SET status = CASE WHEN paid = 1 THEN 'paid' ELSE 'pending' END,
+            lease_token = '', updated_at = CURRENT_TIMESTAMP
+      WHERE user_id = ? AND purchase_id = ? AND status = 'processing'
+        ${leaseToken === undefined ? "" : "AND lease_token = ? AND lease_generation = ?"}`,
+    ...(leaseToken === undefined
+      ? [uid, purchaseId]
+      : [uid, purchaseId, leaseToken, Number(leaseGeneration || 0)]),
+  );
+}
+
+/**
+ * A case purchase is a two-phase ledger row:
+ * pending -> processing -> completed (or pending after a recoverable failure).
+ * The debit, pity CAS, card grants and completed result are one D1 batch, so a
+ * worker crash before the batch leaves no charge and a crash after it leaves a
+ * replayable completed result.
+ */
+export async function openCaseBanner(
+  env: Env,
+  userId: number,
+  bannerId: string,
+  openCount = 1,
+  purchaseIdRaw?: unknown,
+): Promise<AnyObj> {
   const uid = Number(userId);
-  // Own-property check: `__proto__`/`constructor` must not resolve to Object.prototype.
   if (!Object.hasOwn(CASE_BANNERS, bannerId)) return { ok: false, error: "Кейс не найден" };
   const banner = CASE_BANNERS[bannerId];
   const pulls = openCount === 5 ? 5 : 1;
+  const purchaseId = casePurchaseId(purchaseIdRaw);
 
-  const prof = await getOrCreateMetaProfile(env, uid);
-  const stats = (prof.stats ?? {}) as AnyObj;
-  const freeBefore = bannerId === "standard" ? Math.max(0, Math.trunc(Number(stats.free_standard_cases ?? 0))) : 0;
-  const price = Math.trunc(Number(banner.price));
-  const refundFree = async (count: number): Promise<void> => {
-    if (count <= 0) return;
+  let purchase = await loadCasePurchase(env, uid, purchaseId);
+  if (purchase?.kind && purchase.kind !== "case") {
+    return { ok: false, error: "purchase_id_conflict", purchase_id: purchaseId };
+  }
+  if (purchase?.status === "completed") return caseResponse(env, uid, purchase);
+  if (purchase?.status === "failed") {
+    return { ok: false, error: "Покупка кейса не удалась, начните новую", purchase_id: purchaseId };
+  }
+  if (purchase?.status === "processing") {
+    const reclaimed = await run(
+      env,
+      `UPDATE game_shop_purchases
+          SET status = CASE WHEN paid = 1 THEN 'paid' ELSE 'pending' END,
+              lease_token = '', updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = ? AND purchase_id = ? AND status = 'processing'
+          AND updated_at < datetime('now', '-${Math.ceil(CASE_RECLAIM_MS / 1000)} seconds')`,
+      uid,
+      purchaseId,
+    );
+    if (!reclaimed) return { ok: false, error: "Кейс уже открывается", purchase_id: purchaseId };
+    purchase = await loadCasePurchase(env, uid, purchaseId);
+  }
+  if (!purchase) {
     await run(
       env,
-      `UPDATE player_meta
-          SET stats = json_set(COALESCE(stats, '{}'), '$.free_standard_cases',
-                CAST(COALESCE(json_extract(stats, '$.free_standard_cases'), 0) + ? AS INTEGER)),
-              updated_at = CURRENT_TIMESTAMP
-        WHERE user_id = ?`,
-      count,
+      `INSERT OR IGNORE INTO game_shop_purchases
+         (user_id, purchase_id, kind, ref, day_key, status, paid, price)
+       VALUES (?, ?, 'case', ?, '', 'pending', 0, 0)`,
       uid,
+      purchaseId,
+      `${bannerId}:${pulls}`,
     );
+    purchase = await loadCasePurchase(env, uid, purchaseId);
+  }
+  if (!purchase) return { ok: false, error: "Не удалось создать покупку кейса", purchase_id: purchaseId };
+  if (purchase.kind && purchase.kind !== "case") {
+    return { ok: false, error: "purchase_id_conflict", purchase_id: purchaseId };
+  }
+  if (purchase.status === "completed") return caseResponse(env, uid, purchase);
+
+  const leaseToken = [...crypto.getRandomValues(new Uint8Array(16))]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  const claimed = await run(
+    env,
+    `UPDATE game_shop_purchases
+        SET status = 'processing', lease_token = ?, lease_generation = lease_generation + 1,
+            updated_at = CURRENT_TIMESTAMP
+      WHERE user_id = ? AND purchase_id = ? AND status = 'pending'`,
+    leaseToken,
+    uid,
+    purchaseId,
+  );
+  if (!claimed) {
+    const current = await loadCasePurchase(env, uid, purchaseId);
+    if (current?.status === "completed") return caseResponse(env, uid, current);
+    return { ok: false, error: "Кейс уже открывается", purchase_id: purchaseId };
+  }
+  const claimedRow = await loadCasePurchase(env, uid, purchaseId);
+  if (!claimedRow || claimedRow.status !== "processing") {
+    return { ok: false, error: "Кейс уже открывается", purchase_id: purchaseId };
+  }
+  const activeLease = {
+    sql: "EXISTS (SELECT 1 FROM game_shop_purchases WHERE user_id = ? AND purchase_id = ? AND status = 'processing' AND lease_token = ? AND lease_generation = ?)",
+    args: [uid, purchaseId, String(claimedRow.lease_token || leaseToken), Number(claimedRow.lease_generation || 0)],
   };
-
-  // Balance gate before any free case is spent: a failed 5x open must not burn free cases.
-  const plannedPaid = pulls - Math.min(pulls, freeBefore);
-  const plannedCost = price * plannedPaid;
-  if (Number(prof.tugriki) < plannedCost) return { ok: false, error: `Нужно ${plannedCost} Тугриков` };
-
-  let usedFreeCount = 0;
-  if (freeBefore > 0) {
-    const spendFree = Math.min(pulls, freeBefore);
-    const consumed = await run(
-      env,
-      `UPDATE player_meta
-          SET stats = json_set(COALESCE(stats, '{}'), '$.free_standard_cases',
-                CAST(COALESCE(json_extract(stats, '$.free_standard_cases'), 0) - ? AS INTEGER)),
-              updated_at = CURRENT_TIMESTAMP
-        WHERE user_id = ? AND COALESCE(json_extract(stats, '$.free_standard_cases'), 0) >= ?`,
-      spendFree,
-      uid,
-      spendFree,
-    );
-    if (consumed > 0) usedFreeCount = spendFree;
-  }
-
-  const paidPulls = pulls - usedFreeCount;
-  const totalCost = price * paidPulls;
-  if (totalCost > 0) {
-    const paid = await run(
-      env,
-      "UPDATE player_meta SET tugriki = tugriki - ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND tugriki >= ?",
-      totalCost,
-      uid,
-      totalCost,
-    );
-    if (paid === 0) {
-      await refundFree(usedFreeCount);
-      return { ok: false, error: `Нужно ${totalCost} Тугриков` };
-    }
-  }
 
   const overallOdds = (banner.odds ?? {}) as Record<string, number>;
   const softPity = Number(banner.leg_soft_pity);
@@ -376,15 +600,27 @@ export async function openCaseBanner(env: Env, userId: number, bannerId: string,
   const rateUp = new Set<string>(Array.isArray(banner.rate_up_cards) ? banner.rate_up_cards.map(String) : []);
   const rank: Record<string, number> = { common: 0, rare: 1, epic: 2, legendary: 3 };
   const allIds = Object.keys(CARDS);
-  let highestRarity = "common";
-  let rewards: AnyObj[] = [];
-  let batchStmts: D1PreparedStatement[] = [];
-  let pityClaimed = false;
+  const price = Math.trunc(Number(banner.price)) || 0;
 
-  // Claim the pity snapshot before any card is granted: two overlapping opens must not
-  // both pay out a legendary on the same hard-pity threshold.
-  for (let attempt = 0; attempt < 3 && !pityClaimed; attempt += 1) {
-    const [pityMap, owned] = await Promise.all([getPityStates(env, uid), getPlayerCards(env, uid)]);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const prof = await getOrCreateMetaProfile(env, uid);
+    const stats = (prof.stats ?? {}) as AnyObj;
+    const freeBefore = bannerId === "standard"
+      ? Math.max(0, Math.trunc(Number(stats.free_standard_cases ?? 0)))
+      : 0;
+    const paidPulls = pulls - Math.min(pulls, freeBefore);
+    const totalCost = price * paidPulls;
+    // Random case rewards may only consume earned currency, never Stars-purchased balance.
+    const earned = Number(prof.tugriki) - Number(prof.tugriki_paid ?? 0);
+    if (earned < totalCost) {
+      await resetCaseClaim(env, uid, purchaseId, activeLease.args[2] as string, activeLease.args[3] as number);
+      return { ok: false, error: `Не хватает ${totalCost} заработанных Тугриков`, purchase_id: purchaseId };
+    }
+
+    const [pityMap, owned] = await Promise.all([
+      getPityStates(env, uid),
+      getPlayerCards(env, uid),
+    ]);
     const prevPity = Object.hasOwn(pityMap, bannerId) ? pityMap[bannerId] : {};
     const pity: AnyObj = {
       pulls_since_rare: Math.max(0, Math.trunc(Number(prevPity.pulls_since_rare ?? 0))),
@@ -393,12 +629,12 @@ export async function openCaseBanner(env: Env, userId: number, bannerId: string,
       guaranteed_featured: Boolean(prevPity.guaranteed_featured),
     };
     const expected = { ...pity };
-    highestRarity = "common";
-    rewards = [];
-    batchStmts = [];
+    let highestRarity = "common";
+    const rewards: AnyObj[] = [];
+    const grantStmts: D1PreparedStatement[] = [];
+    const localOwned: Record<string, number> = { ...owned };
 
     for (let pIdx = 0; pIdx < pulls; pIdx += 1) {
-      // Guarantee counts opened cases, not granted cards.
       pity.pulls_since_rare += 1;
       pity.pulls_since_epic += 1;
       pity.pulls_since_leg += 1;
@@ -409,10 +645,8 @@ export async function openCaseBanner(env: Env, userId: number, bannerId: string,
         const step = pity.pulls_since_leg - softPity + 1;
         legProb = Math.min(0.85, legProb + (0.65 * step) / span);
       }
-
       const rolled: string[] = [];
       for (let i = 0; i < cardsPerCase; i += 1) rolled.push(rollRarityNoPity(banner, legProb));
-
       if (pity.pulls_since_leg >= hardPity && !rolled.includes("legendary")) {
         rolled[0] = "legendary";
       } else if (pity.pulls_since_epic >= Number(banner.epic_pity) && !rolled.some((r) => r === "epic" || r === "legendary")) {
@@ -420,7 +654,6 @@ export async function openCaseBanner(env: Env, userId: number, bannerId: string,
       } else if (pity.pulls_since_rare >= Number(banner.rare_pity) && !rolled.some((r) => r === "rare" || r === "epic" || r === "legendary")) {
         rolled[0] = "rare";
       }
-
       if (rolled.includes("legendary")) {
         pity.pulls_since_leg = 0;
         pity.pulls_since_epic = 0;
@@ -449,20 +682,48 @@ export async function openCaseBanner(env: Env, userId: number, bannerId: string,
             }
           }
         } else if (rateUp.size) {
-          // Non-legendary rate-up: featured ids get weight 3 (three tickets in the pool).
           pool = pool.flatMap((id) => (rateUp.has(id) ? [id, id, id] : [id]));
         }
-        rewards.push(buildGrantCardStep(env, uid, pool[randInt(pool.length)], owned, batchStmts));
+        rewards.push(buildGrantCardStep(env, uid, pool[randInt(pool.length)], localOwned, grantStmts, activeLease));
       }
     }
 
-    const claimed = await run(
+    const usedFree = Math.min(pulls, freeBefore);
+    const stmts: D1PreparedStatement[] = [];
+    if (usedFree > 0) {
+      stmts.push(stmt(
+        env,
+        `UPDATE player_meta
+            SET stats = json_set(COALESCE(stats, '{}'), '$.free_standard_cases',
+                  CAST(COALESCE(json_extract(stats, '$.free_standard_cases'), 0) - ? AS INTEGER)),
+                updated_at = CURRENT_TIMESTAMP
+          WHERE user_id = ? AND COALESCE(json_extract(stats, '$.free_standard_cases'), 0) >= ?
+            AND ${activeLease.sql}`,
+        usedFree,
+        uid,
+        usedFree,
+        ...activeLease.args,
+      ));
+    }
+    if (totalCost > 0) {
+      stmts.push(stmt(
+        env,
+        `UPDATE player_meta SET tugriki = tugriki - ?, updated_at = CURRENT_TIMESTAMP
+          WHERE user_id = ? AND (tugriki - COALESCE(tugriki_paid, 0)) >= ? AND ${activeLease.sql}`,
+        totalCost,
+        uid,
+        totalCost,
+        ...activeLease.args,
+      ));
+    }
+    stmts.push(stmt(
       env,
       `UPDATE player_gacha_pity
           SET pulls_since_rare = ?, pulls_since_epic = ?, pulls_since_leg = ?, guaranteed_featured = ?
         WHERE user_id = ? AND banner_id = ?
           AND COALESCE(pulls_since_rare, 0) = ? AND COALESCE(pulls_since_epic, 0) = ?
-          AND COALESCE(pulls_since_leg, 0) = ? AND COALESCE(guaranteed_featured, 0) = ?`,
+          AND COALESCE(pulls_since_leg, 0) = ? AND COALESCE(guaranteed_featured, 0) = ?
+          AND ${activeLease.sql}`,
       pity.pulls_since_rare,
       pity.pulls_since_epic,
       pity.pulls_since_leg,
@@ -473,45 +734,63 @@ export async function openCaseBanner(env: Env, userId: number, bannerId: string,
       expected.pulls_since_epic,
       expected.pulls_since_leg,
       expected.guaranteed_featured ? 1 : 0,
-    );
-    pityClaimed = claimed > 0;
-  }
-
-  if (!pityClaimed) {
-    // Lost every pity race: refund the purchase and any free case consumed above.
-    if (totalCost > 0) await addTugriki(env, uid, totalCost);
-    await refundFree(usedFreeCount);
-    return { ok: false, error: "Кейс не открылся, попробуйте ещё раз" };
-  }
-
-  batchStmts.push(
-    stmt(
+      ...activeLease.args,
+    ));
+    stmts.push(...grantStmts);
+    stmts.push(stmt(
       env,
       `UPDATE player_meta
           SET stats = json_set(COALESCE(stats, '{}'), '$.cases_opened',
                 CAST(COALESCE(json_extract(stats, '$.cases_opened'), 0) + ? AS INTEGER)),
               updated_at = CURRENT_TIMESTAMP
-        WHERE user_id = ?`,
+        WHERE user_id = ? AND ${activeLease.sql}`,
       pulls,
       uid,
-    ),
-  );
-  await batch(env, batchStmts);
-  await syncAchievementMetrics(env, uid, { cases_opened: pulls });
-  await syncCollectionAchievements(env, uid);
-  await syncDailyQuests(env, uid, { cases: pulls });
+      ...activeLease.args,
+    ));
+    const saved = {
+      banner_id: bannerId,
+      count: pulls,
+      used_free: usedFree > 0,
+      highest_rarity: highestRarity,
+      rewards,
+      price: totalCost,
+    };
+    stmts.push(stmt(
+      env,
+      `UPDATE game_shop_purchases
+          SET status = 'completed', paid = 1, price = ?, result_json = ?,
+              lease_token = '', updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = ? AND purchase_id = ? AND status = 'processing' AND ${activeLease.sql}`,
+      totalCost,
+      JSON.stringify(saved),
+      uid,
+      purchaseId,
+      ...activeLease.args,
+    ));
 
-  const fresh = await getOrCreateMetaProfile(env, uid);
-  return {
-    ok: true,
-    banner_id: bannerId,
-    count: pulls,
-    used_free: usedFreeCount > 0,
-    highest_rarity: highestRarity,
-    rewards,
-    pity: await getPityStates(env, uid),
-    cards: await getPlayerCards(env, uid),
-    tugriki: Number(fresh.tugriki),
-    free_standard_cases: Math.max(0, Math.trunc(Number(((fresh.stats ?? {}) as AnyObj).free_standard_cases ?? 0))),
-  };
+    try {
+      await batch(env, stmts);
+    } catch (e) {
+      const current = await loadCasePurchase(env, uid, purchaseId);
+      if (current?.status === "completed") return caseResponse(env, uid, current);
+      await resetCaseClaim(env, uid, purchaseId, activeLease.args[2] as string, activeLease.args[3] as number);
+      if (String(e).includes("insufficient_tugriki")) {
+        return { ok: false, error: `Не хватает ${totalCost} Тугриков`, purchase_id: purchaseId };
+      }
+      if (attempt < 2) continue;
+      console.error("case purchase:", e);
+      return { ok: false, error: "Не удалось открыть кейс, попробуйте ещё раз", purchase_id: purchaseId };
+    }
+
+    const done = await loadCasePurchase(env, uid, purchaseId);
+    if (!done || done.status !== "completed") {
+      return { ok: false, error: "Кейс уже открывается", purchase_id: purchaseId };
+    }
+    await syncAchievementMetrics(env, uid, { cases_opened: pulls });
+    await syncCollectionAchievements(env, uid);
+    await syncDailyQuests(env, uid, { cases: pulls });
+    return caseResponse(env, uid, done);
+  }
+  return { ok: false, error: "Не удалось открыть кейс, попробуйте ещё раз", purchase_id: purchaseId };
 }

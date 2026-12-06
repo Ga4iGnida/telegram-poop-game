@@ -106,7 +106,7 @@ function rebuildCardLevelTexts(cardId: string, lv: AnyObj, baseShort: string, ba
     }
     case "threat_contract": {
       const bs = n("base", 12), mu = Number(lv.mult ?? 1.5), rg = n("rage", 15);
-      return [`${bs}+${mu}x уёб. ур.`, `${bs} + (${mu} × рейтинг врага) урона. +${rg}% Ярости.`];
+      return [`${bs}+${mu}× наглости`, `${bs} + (${mu} × рейтинг врага) урона. +${rg}% Ярости.`];
     }
     case "biysk_bar": {
       const d = n("dmg", 13), sd = n("self_dmg", 5), e = n("energy", 2), rg = n("rage", 25);

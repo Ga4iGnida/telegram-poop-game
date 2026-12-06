@@ -1,16 +1,35 @@
-import { describe, expect, it } from "vitest";
-import type { Env } from "../src/env";
+import { beforeEach, describe, expect, it } from "vitest";
 import { issueCombatTicket, parseCombatPayload, verifyCombatTicket } from "../src/combat/protocol";
 import { evaluateCombatShadow } from "../src/combat/shadow";
-import { simulateBattle, type CombatSetup } from "../src/combat/sim";
+import { battleRolls } from "../src/combat/battle";
+import { getCombatTicketSeed } from "../src/db/combat";
+import { baseGameConfig } from "../src/game/config";
+import { signGameToken } from "../src/lib/token";
+import { simulateBattle, type CombatAction, type CombatSetup } from "../src/combat/sim";
+import { validateCombatSetup } from "../src/combat/trust";
+import { createTestEnv, type TestEnv } from "./helpers/d1";
 
-const env = { BOT_TOKEN: "test-bot-token" } as Env;
+let env: TestEnv;
+beforeEach(() => {
+  env = createTestEnv();
+});
 
 function setup(seed = 0): CombatSetup {
+  const creep = (baseGameConfig().bosses as any[])[0].creeps[0];
   return {
     seed,
-    hero: { id: "tanya", hp: 84, max_hp: 84, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
-    boss: { id: "creep_vanya_1", hp: 10, max_hp: 30, block: 0, atk: 5, moves: [{ type: "attack", dmg: 5 }] },
+    hero: { id: "tanya", hp: 88, max_hp: 88, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+    boss: {
+      id: creep.id,
+      hp: 10,
+      max_hp: Number(creep.max_hp),
+      block: Number(creep.mechanic?.val) || 0,
+      atk: 0,
+      stage: 1,
+      rating: 1,
+      is_creep: true,
+      moves: (creep.moves || []).map((move: any) => ({ ...move })),
+    },
     deck: ["chair_pgvgv"],
     hand: ["chair_pgvgv"],
     draw_pile: [],
@@ -20,54 +39,98 @@ function setup(seed = 0): CombatSetup {
   };
 }
 
+async function serverSim(ticket: any, setupValue: CombatSetup, actions: CombatAction[]) {
+  const seed = await getCombatTicketSeed(env, {
+    userId: Number(ticket.uid),
+    runId: String(ticket.run_id),
+    battleId: String(ticket.battle_id),
+  });
+  const records = [];
+  for (let index = 0; index < actions.length; index += 1) {
+    const rolls = await battleRolls(seed, String(ticket.battle_id), index + 1);
+    records.push({ action: actions[index], rolls, has_rolls: true });
+  }
+  return simulateBattle(setupValue, records);
+}
+
+async function issue(runId = "run-1", battleId = "battle-1") {
+  return issueCombatTicket(env, {
+    userId: 42,
+    runId,
+    battleId,
+    mode: "story",
+    stage: 1,
+    difficulty: 0,
+    hero: "tanya",
+  });
+}
+
 describe("combat protocol", () => {
   it("issues and verifies a signed stage-1 ticket", async () => {
-    const issued = await issueCombatTicket(env, {
-      userId: 42,
-      runId: "run-1",
-      battleId: "battle-1",
-      mode: "story",
-      stage: 1,
-      difficulty: 0,
-      hero: "tanya",
-    });
+    const issued = await issue();
     expect(issued.ticket).toContain(".");
-    expect(issued.seed).toBeGreaterThanOrEqual(0);
+    expect(issued).not.toHaveProperty("seed");
     const verified = await verifyCombatTicket(env, issued.ticket);
     expect(verified?.uid).toBe(42);
     expect(verified?.run_id).toBe("run-1");
     expect(verified?.battle_id).toBe("battle-1");
-    expect(verified?.seed).toBe(issued.seed);
+    expect(verified).not.toHaveProperty("seed");
+  });
+
+  it("overwrites client-supplied talent bonuses with the server snapshot", async () => {
+    const candidate = setup();
+    candidate.talents = { atk_pct: 9, crit: 9 };
+    const result = await validateCombatSetup(env, candidate, {
+      userId: 42,
+      runId: "run-1",
+      mode: "story",
+      stage: 1,
+      difficulty: 0,
+      hero: "tanya",
+    });
+    expect(result.ok).toBe(true);
+    expect(candidate.talents).not.toHaveProperty("atk_pct", 9);
+    expect(candidate.talents).not.toHaveProperty("crit", 9);
   });
 
   it("rejects a tampered ticket", async () => {
-    const issued = await issueCombatTicket(env, {
-      userId: 42,
-      runId: "run-1",
-      battleId: "battle-1",
-      mode: "story",
-      stage: 1,
-      difficulty: 0,
-      hero: "tanya",
-    });
+    const issued = await issue();
     expect(await verifyCombatTicket(env, `${issued.ticket.slice(0, -1)}x`)).toBeNull();
   });
 
-  it("parses a closed-world transcript and fails closed on malformed actions", async () => {
-    const issued = await issueCombatTicket(env, {
-      userId: 42,
-      runId: "run-1",
-      battleId: "battle-1",
-      mode: "story",
-      stage: 1,
-      difficulty: 0,
-      hero: "tanya",
+  it("rejects a combat ticket from the previous protocol version", async () => {
+    const old = await signGameToken({
+      typ: "combat_ticket", v: 2, uid: 42, run_id: "run-old", battle_id: "battle-old",
+      mode: "story", stage: 1, difficulty: 0, hero: "tanya", sim: 20, cfg: "old",
+    }, env.BOT_TOKEN);
+    expect(await verifyCombatTicket(env, old)).toBeNull();
+  });
+
+  it("ignores client-supplied rolls and uses the server vector", async () => {
+    const issued = await issue("run-rolls", "battle-rolls");
+    const finalSetup = setup(0);
+    const sim = await serverSim(issued.payload, finalSetup, [{ type: "play", card: "chair_pgvgv" }]);
+    const payload = {
+      ticket: issued.ticket,
+      run_id: "run-rolls",
+      battle_id: "battle-rolls",
+      setup: finalSetup,
+      actions: [{ type: "play", card: "chair_pgvgv", rolls: [0.999, 0.999, 0.999] }],
+      claimed: { battle_damage: sim.damage, battle_turns: sim.turns + 1, won: sim.winner === "hero" },
+    };
+    const result = await evaluateCombatShadow(env, payload, {
+      userId: 42, runId: "run-rolls", mode: "story", stage: 1, difficulty: 0,
     });
+    expect(result).toMatchObject({ verdict: "verified", reason: "ok" });
+  });
+
+  it("parses a closed-world transcript and fails closed on malformed actions", async () => {
+    const issued = await issue();
     const base = {
       ticket: issued.ticket,
       run_id: "run-1",
       battle_id: "battle-1",
-      setup: setup(issued.seed),
+      setup: setup(0),
       actions: [{ type: "play", card: "chair_pgvgv" }],
       claimed: { battle_damage: 10, battle_turns: 0, won: true },
     };
@@ -79,7 +142,7 @@ describe("combat protocol", () => {
     expect(parseCombatPayload({ ...base, actions: [{ type: "ult" }] }).ok).toBe(true);
     const ally = parseCombatPayload({
       ...base,
-      setup: { ...setup(issued.seed), ally_levels: { liza: 3 } },
+      setup: { ...setup(0), ally_levels: { liza: 3 } },
       actions: [{ type: "ally", ally: "liza", skill: "liza_shield" }],
     });
     expect(ally.ok).toBe(true);
@@ -91,19 +154,10 @@ describe("combat protocol", () => {
     expect(parseCombatPayload({ ...base, run_id: "" })).toEqual({ ok: false, reason: "malformed" });
   });
 
-  it("re-simulates a matching shadow transcript", async () => {
-    const issued = await issueCombatTicket(env, {
-      userId: 42,
-      runId: "run-1",
-      battleId: "battle-1",
-      mode: "story",
-      stage: 1,
-      difficulty: 0,
-      hero: "tanya",
-    });
-    const finalSetup = setup(issued.seed);
-    const actions = [{ action: { type: "play", card: "chair_pgvgv" } as const, rolls: [] }];
-    const sim = simulateBattle(finalSetup, actions);
+  it("re-simulates a matching shadow transcript with server RNG", async () => {
+    const issued = await issue();
+    const finalSetup = setup(0);
+    const sim = await serverSim(issued.payload, finalSetup, [{ type: "play", card: "chair_pgvgv" }]);
     const payload = {
       ticket: issued.ticket,
       run_id: "run-1",
@@ -119,21 +173,13 @@ describe("combat protocol", () => {
       stage: 1,
       difficulty: 0,
     });
-    expect(result).toEqual({ verdict: "verified", reason: "ok" });
+    expect(result).toMatchObject({ verdict: "verified", reason: "ok" });
   });
 
   it("verifies a shadow transcript that uses an ally skill", async () => {
-    const issued = await issueCombatTicket(env, {
-      userId: 42,
-      runId: "run-ally",
-      battleId: "battle-ally",
-      mode: "story",
-      stage: 1,
-      difficulty: 0,
-      hero: "tanya",
-    });
-    const finalSetup = { ...setup(issued.seed), ally_levels: { tanya: 1 } };
-    const sim = simulateBattle(finalSetup, [{ action: { type: "ally", ally: "tanya", skill: "tanya_chair_hit" }, rolls: [] }]);
+    const issued = await issue("run-ally", "battle-ally");
+    const finalSetup = { ...setup(0), ally_levels: { tanya: 1 } };
+    const sim = await serverSim(issued.payload, finalSetup, [{ type: "ally", ally: "tanya", skill: "tanya_chair_hit" }]);
     const payload = {
       ticket: issued.ticket,
       run_id: "run-ally",
@@ -149,7 +195,7 @@ describe("combat protocol", () => {
       stage: 1,
       difficulty: 0,
     });
-    expect(result).toEqual({ verdict: "verified", reason: "ok" });
+    expect(result).toMatchObject({ verdict: "verified", reason: "ok" });
   });
 
   it("accepts an endless ticket whose wave is not the ticket stage", async () => {
@@ -162,9 +208,8 @@ describe("combat protocol", () => {
       difficulty: 0,
       hero: "tanya",
     });
-    const finalSetup = setup(issued.seed);
-    const actions = [{ action: { type: "play", card: "chair_pgvgv" } as const, rolls: [] }];
-    const sim = simulateBattle(finalSetup, actions);
+    const finalSetup = setup(0);
+    const sim = await serverSim(issued.payload, finalSetup, [{ type: "play", card: "chair_pgvgv" }]);
     const payload = {
       ticket: issued.ticket,
       run_id: "run-endless",
@@ -180,7 +225,7 @@ describe("combat protocol", () => {
       stage: 37,
       difficulty: 0,
     });
-    expect(result).toEqual({ verdict: "verified", reason: "ok" });
+    expect(result).toMatchObject({ verdict: "verified", reason: "ok" });
   });
 
   it("rejects implausible client-supplied setup stats", () => {
@@ -208,20 +253,14 @@ describe("combat protocol", () => {
   });
 
   it("marks a forged claim as a mismatch", async () => {
-    const issued = await issueCombatTicket(env, {
-      userId: 42,
-      runId: "run-1",
-      battleId: "battle-1",
-      mode: "story",
-      stage: 1,
-      difficulty: 0,
-      hero: "tanya",
-    });
+    const issued = await issue();
+    const finalSetup = setup(0);
+    await serverSim(issued.payload, finalSetup, [{ type: "play", card: "chair_pgvgv" }]);
     const payload = {
       ticket: issued.ticket,
       run_id: "run-1",
       battle_id: "battle-1",
-      setup: setup(issued.seed),
+      setup: finalSetup,
       actions: [{ type: "play", card: "chair_pgvgv" }],
       claimed: { battle_damage: 999, battle_turns: 0, won: true },
     };

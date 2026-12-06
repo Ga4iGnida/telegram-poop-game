@@ -1,8 +1,7 @@
 ﻿import type { Env } from "../env";
 import { first, jparse, run } from "../db/client";
 import { getRaidEvent, getRaidLeaderboard, getRaidParticipant, syncRaidDamage, saveRaidProgressState, getRaidSoloRun, startRaidSoloRun, saveRaidSoloProgress, finishRaidSoloRun } from "../db/raid";
-import { getOrCreateMetaProfile, awardRunRewards, awardAllyXp } from "../db/meta";
-import { claimRunReward } from "../db/scores";
+import { getOrCreateMetaProfile } from "../db/meta";
 import { baseGameConfig } from "../game/config";
 import { apiError, json, readJson, safeInt } from "../lib/http";
 import { allowRate } from "../lib/rate-limit";
@@ -17,15 +16,6 @@ function raidFeedStub(env: Env): any {
   } catch {
     return null;
   }
-}
-
-async function allyBattleXp(env: Env, uid: number, battleWon: boolean, enemyKind: string): Promise<Record<string, any> | null> {
-  if (!battleWon) return null;
-  const xp = ({ creep: 5, boss: 20, event: 30 } as Record<string, number>)[String(enemyKind || "")] || 0;
-  if (xp <= 0) return null;
-  const prof = await getOrCreateMetaProfile(env, uid);
-  const allies = await awardAllyXp(env, uid, prof.active_allies || [], xp);
-  return { xp, allies };
 }
 
 /** Public polling is anonymous: brake it per client IP before any D1 query. */
@@ -122,32 +112,13 @@ export async function handleRaidSync(req: Request, env: Env): Promise<Response> 
     extraCards,
   });
 
-  // A run pays out once, on finish. Per-delta payouts let one run collect rewards on every
-  // checkpoint; credited is the damage accumulated for the current run only.
-  let metaRewards: Record<string, any> | null = null;
-  let allyRewards: Record<string, any> | null = null;
-  const credited = Number(res.participant?.last_run_credited || 0);
-  if (res.raid.active !== false && Boolean(data.run_finished) && credited > 0) {
-    if (await claimRunReward(env, user.uid, runId, "raid:finish")) {
-      const battleWon = Boolean(data.run_won ?? data.battle_won);
-      metaRewards = await awardRunRewards(env, {
-        user_id: user.uid,
-        damage: credited,
-        mode: "event_active",
-        won: true,
-        battle_won: battleWon,
-        enemy_kind: "event",
-        event_id: eventId,
-        run_id: runId,
-      });
-      // awardRunRewards already grants the event ally XP; only reshape it for the response.
-      if (metaRewards.allies) {
-        allyRewards = { xp: Number(metaRewards.ally_xp || 0), allies: metaRewards.allies };
-      }
-    }
-  }
+  // Raid damage has no server replay yet. It is visible as unverified progress, but it
+  // must not pay XP/Tugriki from a client-supplied cumulative value.
   return json({
     ok: true,
+    verification: "unverified",
+    verified: false,
+    reward_blocked: "unverified",
     raid: res.raid,
     best_run_damage: res.participant?.best_run_damage || 0,
     today_best_damage: res.todayBestDamage,
@@ -155,8 +126,8 @@ export async function handleRaidSync(req: Request, env: Env): Promise<Response> 
     today_contribution: res.todayContribution,
     delta: res.delta,
     participant: res.participant,
-    meta_rewards: metaRewards,
-    ally_rewards: allyRewards,
+    meta_rewards: null,
+    ally_rewards: null,
     leaderboard: await getRaidLeaderboard(env, eventId, 50),
   });
 }
@@ -345,24 +316,9 @@ export async function handleSoloProgress(req: Request, env: Env): Promise<Respon
   if (r.frozen) return apiError(503, "frozen");
   const { clampSoloPayload } = await import("./common");
   const state = clampSoloPayload(r.data, r.eventId);
-  const prior = await getRaidSoloRun(env, r.uid, r.eventId);
   const run = await saveRaidSoloProgress(env, r.uid, r.eventId, state);
-  // Ally XP only for a real kent/phase milestone. Boss HP alone is not progress:
-  // otherwise posting a 1 HP checkpoint with battle_won farms XP indefinitely.
-  let allyRewards: Record<string, any> | null = null;
-  if (prior && run) {
-    const advanced = Number(run.run_state.kents_killed) > Number(prior.run_state.kents_killed) ||
-      Number(run.run_state.phase_index) > Number(prior.run_state.phase_index);
-    if (advanced) {
-      const startedAt = Number(run.run_state.run_started_at) || 0;
-      const milestone = `${Number(run.run_state.kents_killed) || 0}:${Number(run.run_state.phase_index) || 0}`;
-      // Atomic claim: duplicate/concurrent checkpoints for the same milestone pay once.
-      if (await claimRunReward(env, r.uid, `solo:${r.eventId}:${startedAt}`, milestone)) {
-        allyRewards = await allyBattleXp(env, r.uid, Boolean(r.data.battle_won), String(r.data.enemy_kind || ""));
-      }
-    }
-  }
-  return json({ ok: true, run, ally_rewards: allyRewards });
+  // Checkpoints are client-supplied and have no replay, so they cannot pay ally XP.
+  return json({ ok: true, run, ally_rewards: null, reward_blocked: "unverified" });
 }
 
 export async function handleSoloFinish(req: Request, env: Env): Promise<Response> {
@@ -378,41 +334,22 @@ export async function handleSoloFinish(req: Request, env: Env): Promise<Response
   const kents = Array.isArray(eventCfg.kents) ? eventCfg.kents : [];
   const kentCount = Number(solo.kent_count || kents.length || 0);
   const killed = Math.min(kents.length, Number(state.kents_killed) || 0);
-  const kentDamage = kents.slice(0, killed).reduce((sum: number, k: any) => sum + (Number(k.max_hp) || 0), 0);
   // The finish payload is a claim, not evidence. Reconstruct the damage ceiling from
   // the server-visible checkpoint: remaining boss HP plus the kents actually cleared.
   const bossDamage = Math.max(0, Number(solo.hp || 0) - Math.max(0, Number(state.boss_hp) || 0));
-  const damage = Math.min(
-    Number(solo.hp || 0) + kents.reduce((sum: number, k: any) => sum + (Number(k.max_hp) || 0), 0),
-    bossDamage + kentDamage,
-  );
   // A finish is only credible if the run did the boss damage and cleared the required kents.
   const won = Boolean(r.data.won) && proven && bossDamage >= Number(solo.hp || 0) && killed >= kentCount;
-  const clearBonus = Math.max(0, Number(solo.clear_tugriki || 0));
-  const res = await finishRaidSoloRun(env, r.uid, r.eventId, won);
-  let rewards: Record<string, any> | null = null;
-  if (res.awarded && res.reward_eligible) {
-    const base = await awardRunRewards(env, {
-      user_id: r.uid,
-      damage,
-      mode: "event_archive",
-      won: true,
-      battle_won: true,
-      enemy_kind: "boss",
-      bonus_tugriki: clearBonus,
-      win_metric: String(solo.solo_win_metric || ""),
-    });
-    rewards = {
-      xp: base.gained_xp,
-      tugriki: Number(base.gained_tugriki || 0) + Number(base.gained_clear_bonus || 0),
-      clear_bonus: base.gained_clear_bonus || 0,
-      level: base.level,
-      leveled_up: base.leveled_up,
-    };
-  } else if (res.awarded) {
-    rewards = { xp: 0, tugriki: 0, clear_bonus: 0, leveled_up: 0, daily_capped: true };
-  }
-  return json({ ok: true, rewards, completions_count: res.completions_count });
+  const res = await finishRaidSoloRun(env, r.uid, r.eventId, won, false);
+  // Solo checkpoints are client-supplied. Completion can be recorded, but XP/Tugriki
+  // stay blocked until the server can replay the run.
+  return json({
+    ok: true,
+    verification: "provisional",
+    verified: false,
+    reward_blocked: "unverified",
+    rewards: null,
+    completions_count: res.completions_count,
+  });
 }
 
 export async function handleRaidApi(req: Request, env: Env): Promise<Response | null> {

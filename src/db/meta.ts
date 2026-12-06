@@ -142,7 +142,23 @@ function clampTier(tier: unknown): number {
   return clamp(t, 0, MAX_HARDMODE_TIER);
 }
 
-/** Port of game_data/difficulty.py hardmode_ap_gain: mutates stats, returns AP gained. */
+/** AP is derived from the set of cleared tiers, not from clear order.
+ *  Paid tiers are Normal (0) through +AP_PAID_TIERS-1. This repairs old
+ *  profiles that jumped straight to +10 and missed earlier tier grants. */
+function syncHardmodeAp(stats: AnyObj): number {
+  const rawCleared = Array.isArray(stats.hardmode_cleared) ? stats.hardmode_cleared : [];
+  const paidTiers = new Set<number>();
+  for (const raw of rawCleared) {
+    const t = clampTier(raw);
+    if (t >= 0 && t < AP_PAID_TIERS) paidTiers.add(t);
+  }
+  const earned = Math.min(AP_CAP, paidTiers.size * AP_PER_TIER);
+  const current = Math.max(0, int(stats.hardmode_ap));
+  if (earned > current) stats.hardmode_ap = earned;
+  return Math.max(0, int(stats.hardmode_ap) - current);
+}
+
+/** Hardmode completion still records the tier and best, then reconciles AP. */
 function hardmodeApGain(stats: AnyObj, tier: unknown): number {
   const t = clampTier(tier);
   const best = int(stats.hardmode_best_tier ?? -1, -1);
@@ -150,23 +166,15 @@ function hardmodeApGain(stats: AnyObj, tier: unknown): number {
   const cleared = new Set<number>(
     rawCleared.map((x: unknown) => String(x)).filter((s: string) => /^-?\d+$/.test(s)).map(Number),
   );
-  const isNewTier = !cleared.has(t);
   cleared.add(t);
   stats.hardmode_cleared = [...cleared].sort((a, b) => a - b);
-
-  let gained = 0;
-  if (isNewTier && t > best && t < AP_PAID_TIERS) {
-    const earned = Math.max(0, int(stats.hardmode_ap));
-    gained = Math.max(0, Math.min(AP_PER_TIER, AP_CAP - earned));
-    if (gained) stats.hardmode_ap = earned + gained;
-  }
   if (t > best) stats.hardmode_best_tier = t;
-  return gained;
+  return syncHardmodeAp(stats);
 }
 
 export async function getOrCreateMetaProfile(env: Env, userId: number): Promise<PlayerMeta> {
   const uid = int(userId);
-  const select = "SELECT xp, level, tugriki, unlocked_heroes, story_cleared_tanya, active_hero, active_allies, selected_cosmetics, owned_cosmetics, stats, ascendancy_points_bonus FROM player_meta WHERE user_id = ?";
+  const select = "SELECT xp, level, tugriki, tugriki_paid, unlocked_heroes, story_cleared_tanya, active_hero, active_allies, selected_cosmetics, owned_cosmetics, stats, ascendancy_points_bonus FROM player_meta WHERE user_id = ?";
   let row = await first<Record<string, unknown>>(env, select, uid);
   if (!row) {
     // FTUE: a brand-new profile starts with one free standard case so the shop is not dead on launch.
@@ -181,6 +189,7 @@ export async function getOrCreateMetaProfile(env: Env, userId: number): Promise<
     xp_next: xpToNextLevel(lv),
     level: lv,
     tugriki: Math.max(0, int(row?.tugriki)),
+    tugriki_paid: Math.max(0, Math.min(int(row?.tugriki), int(row?.tugriki_paid))),
     unlocked_heroes: jval<string[]>(row?.unlocked_heroes, ["tanya"]),
     story_cleared_tanya: Boolean(row?.story_cleared_tanya),
     active_hero: String(row?.active_hero || "tanya"),
@@ -350,6 +359,15 @@ async function loadTalents(env: Env, uid: number, activeHero: string, create: bo
 export async function getTalentsState(env: Env, userId: number): Promise<AnyObj> {
   const uid = int(userId);
   const prof = await getOrCreateMetaProfile(env, uid);
+  const syncedAp = syncHardmodeAp(prof.stats);
+  if (syncedAp > 0) {
+    await run(
+      env,
+      "UPDATE player_meta SET stats=json_set(COALESCE(stats, '{}'), '$.hardmode_ap', ?), updated_at=CURRENT_TIMESTAMP WHERE user_id=?",
+      Math.max(0, int(prof.stats.hardmode_ap)),
+      uid,
+    );
+  }
   const activeHero = prof.active_hero || "tanya";
   const st = await loadTalents(env, uid, activeHero, true);
   if (st.migrated) {
@@ -432,8 +450,8 @@ export async function unlockAscendancyNode(
   if (!target) return { ok: false, error: "Узел Восхождения не найден" };
   if (curNodes.includes(nodeId)) return { ok: false, error: "Уже открыто" };
   const requires = ((target.requires as unknown[]) || []).map(String);
-  if (requires.length && !requires.some((req) => curNodes.includes(req))) {
-    return { ok: false, error: "Откройте предыдущий узел Восхождения" };
+  if (requires.length && !requires.every((req) => curNodes.includes(req))) {
+    return { ok: false, error: "Сначала откройте все соседние узлы Восхождения" };
   }
   const spentHero = ascEntryCost(ascMap[heroId]);
   if (int(st.ascendancy_points_total) - spentHero < int(target.cost)) {
@@ -463,7 +481,7 @@ export async function resetTalents(env: Env, userId: number): Promise<AnyObj> {
   if (cost > 0) {
     const changes = await run(
       env,
-      "UPDATE player_meta SET tugriki=tugriki-?, updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND tugriki>=?",
+      "UPDATE player_meta SET tugriki=tugriki-?, updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND (tugriki - COALESCE(tugriki_paid, 0)) >= ?",
       cost,
       uid,
       cost,
@@ -536,7 +554,7 @@ export async function unlockHero(
       )
     : await run(
         env,
-        "UPDATE player_meta SET tugriki=tugriki-?, unlocked_heroes=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND tugriki>=? AND instr(unlocked_heroes, ?)=0",
+        "UPDATE player_meta SET tugriki=tugriki-?, unlocked_heroes=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND (tugriki - COALESCE(tugriki_paid, 0)) >= ? AND instr(unlocked_heroes, ?)=0",
         HERO_UNLOCK_COST,
         heroes,
         uid,
@@ -581,7 +599,7 @@ export async function handleCosmeticAction(
          owned_cosmetics=json_set(COALESCE(owned_cosmetics,'[]'), '$[#]', ?),
          selected_cosmetics=json_set(COALESCE(selected_cosmetics,'{}'), ?, ?),
          updated_at=CURRENT_TIMESTAMP
-       WHERE user_id=? AND tugriki>=? AND instr(COALESCE(owned_cosmetics,'[]'), ?)=0`,
+       WHERE user_id=? AND (tugriki - COALESCE(tugriki_paid, 0)) >= ? AND instr(COALESCE(owned_cosmetics,'[]'), ?)=0`,
       price,
       cid,
       slotPath,
@@ -746,14 +764,14 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   // Act I (stages 1-8) opens Act II; boss kill of stage 8 counts too.
   const act1Clear = mode === "story" && stage >= 8 && (won || (battleWon && enemyKind === "boss"));
   if (act1Clear && difficulty > 0) stats.hardmode_act1_cleared = 1;
-  if (mode === "story" && won && stage >= 12 && difficulty > 0) stats.hardmode_act2_cleared = 1;
+  if (mode === "story" && (battleWon || won) && stage >= 12 && difficulty > 0) stats.hardmode_act2_cleared = 1;
   const clearedTanya = prof.story_cleared_tanya || act1Clear;
   let apBonus = prof.ascendancy_points_bonus;
   if (clearedTanya && apBonus < 2) apBonus = 2;
 
   // Act II (stage 12): +2 AP milestone, once per profile. The claim table serializes
   // two concurrent stage-12 wins so only one of them can add the AP.
-  if (mode === "story" && won && stage >= 12 && !stats.act2_cleared) {
+  if (mode === "story" && (battleWon || won) && stage >= 12 && !stats.act2_cleared) {
     stats.act2_cleared = 1;
     if (await claimRunReward(env, uid, "act2-clear", "act2-ap")) apBonus = Math.min(8, apBonus + 2);
   }
@@ -761,7 +779,10 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   // Endless wave 20 pays no AP (decision 10); keep the flag for existing players.
   if (mode === "endless" && endlessWave >= 20 && !stats.endless_wave20) stats.endless_wave20 = 1;
 
-  const hardmodeApGained = mode === "story" && won && stage >= 12 ? hardmodeApGain(stats, difficulty) : 0;
+  // AP follows the final boss kill, not the once-per-profile full-win reward.
+  const hardmodeApGained = mode === "story" && (battleWon || won) && stage >= 12
+    ? hardmodeApGain(stats, difficulty)
+    : 0;
 
   // First Act I clear pays 600 once per player. The reward claim row is the arbiter:
   // two concurrent stage-8/12 wins can read the same stale profile but only one INSERT wins.
@@ -793,9 +814,9 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   });
 
   let allyXp = 0;
-  if (battleWon && enemyKind === "creep") allyXp = 5;
+  if (battleWon && (mode === "event_active" || mode === "event_archive")) allyXp = 30;
   else if (battleWon && enemyKind === "boss") allyXp = 20;
-  else if (battleWon && (mode === "event_active" || mode === "event_archive")) allyXp = 30;
+  else if (battleWon) allyXp = 5;
   // shortcut: reading allies then writing them is not atomic; combat XP is small and
   // allies are per-user, so concurrent run posts are the only (rare) lost-update case.
   const updatedAllies = allyXp ? await awardAllyXp(env, uid, prof.active_allies, allyXp) : null;
@@ -1208,6 +1229,7 @@ export async function setActiveLoadout(
     ok: true,
     profile: await getOrCreateMetaProfile(env, uid),
     allies: await getPlayerAllies(env, uid),
+    talents: await getTalentsState(env, uid),
   };
 }
 

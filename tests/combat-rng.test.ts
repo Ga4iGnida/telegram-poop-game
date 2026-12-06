@@ -44,6 +44,16 @@ describe("combat RNG replay", () => {
     expect(result.reason).toBe("rng_rolls_missing");
   });
 
+  it("ignores client rolls in server-authoritative replay", () => {
+    const forged = simulateBattle(setup(), [
+      { action: { type: "play", card: "threat_contract" }, rolls: [0], has_rolls: true },
+    ], { trustedRng: true });
+    const clean = simulateBattle(setup(), [
+      { action: { type: "play", card: "threat_contract" }, rolls: [] },
+    ], { trustedRng: true });
+    expect(forged).toEqual(clean);
+  });
+
   it("keeps seeded fallback for legacy actions without rolls", () => {
     const result = simulateBattle(setup(), [
       { action: { type: "play", card: "threat_contract" }, rolls: [] },

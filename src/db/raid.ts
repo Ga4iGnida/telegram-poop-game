@@ -241,8 +241,8 @@ export async function getRaidEvent(env: Env, eventId?: string | null): Promise<R
     return {
       event_id: String(row.event_id),
       active: Boolean(row.active),
-      title: row.title || "Бывший Муж Риты",
-      boss_name: row.boss_name || "Владосос",
+      title: row.title || "Бывший из общего чата",
+      boss_name: row.boss_name || "Созвон-Босс",
       max_hp: Number(row.max_hp || 500000),
       current_hp: Math.max(0, row.current_hp == null ? 500000 : Number(row.current_hp)),
       status: row.status || (row.active ? "active" : "archived"),
@@ -255,8 +255,8 @@ export async function getRaidEvent(env: Env, eventId?: string | null): Promise<R
   return {
     event_id: eid,
     active: true,
-    title: cfg.title || "Бывший Муж Риты",
-    boss_name: boss.name || "Владосос",
+    title: cfg.title || "Бывший из общего чата",
+    boss_name: boss.name || "Созвон-Босс",
     max_hp: 500000,
     current_hp: 500000,
     status: "active",
@@ -360,10 +360,11 @@ interface ParticipantRow {
   raid_state_json: string | null;
   last_run_id: string | null;
   last_run_credited: number | null;
+  verification_status: string | null;
 }
 
 const PARTICIPANT_COLUMNS =
-  "user_id, username, display_name, best_run_damage, total_damage, runs_count, kents_killed, unlocked_pct, kent_order, raid_state_json, last_run_id, last_run_credited";
+  "user_id, username, display_name, best_run_damage, total_damage, runs_count, kents_killed, unlocked_pct, kent_order, raid_state_json, last_run_id, last_run_credited, verification_status";
 
 async function queryParticipant(env: Env, eventId: string, userId: number): Promise<ParticipantRow | null> {
   return first<ParticipantRow>(
@@ -444,6 +445,7 @@ export async function getRaidParticipant(
     raid_progress: progress,
     last_run_id: row.last_run_id || "",
     last_run_credited: Number(row.last_run_credited || 0),
+    verification_status: String(row.verification_status || "legacy"),
     today_best_damage: daily.best_damage,
     today_damage: daily.damage_sum,
     today_contribution: raidPoolContribution(daily.damage_sum),
@@ -738,8 +740,8 @@ export async function syncRaidDamage(env: Env, args: SyncRaidDamageArgs): Promis
   await run(
     env,
     `INSERT INTO raid_participants
-       (event_id, user_id, username, display_name, best_run_damage, total_damage, runs_count, kents_killed, unlocked_pct, kent_order, raid_state_json, last_run_id, last_run_credited, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+       (event_id, user_id, username, display_name, best_run_damage, total_damage, runs_count, kents_killed, unlocked_pct, kent_order, raid_state_json, last_run_id, last_run_credited, verification_status, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unverified', CURRENT_TIMESTAMP)
      ON CONFLICT(event_id, user_id) DO UPDATE SET
        username = COALESCE(NULLIF(excluded.username, ''), raid_participants.username),
        display_name = COALESCE(NULLIF(excluded.display_name, ''), raid_participants.display_name),
@@ -752,6 +754,7 @@ export async function syncRaidDamage(env: Env, args: SyncRaidDamageArgs): Promis
        raid_state_json = COALESCE(NULLIF(raid_participants.raid_state_json, ''), excluded.raid_state_json),
        last_run_credited = CASE WHEN raid_participants.last_run_id = ? AND ? <> '' THEN raid_participants.last_run_credited + ? ELSE ? END,
        last_run_id = COALESCE(NULLIF(excluded.last_run_id, ''), raid_participants.last_run_id),
+       verification_status = CASE WHEN raid_participants.total_damage + ? > 0 THEN 'unverified' ELSE raid_participants.verification_status END,
        updated_at = CURRENT_TIMESTAMP`,
     eventId,
     userId,
@@ -770,6 +773,7 @@ export async function syncRaidDamage(env: Env, args: SyncRaidDamageArgs): Promis
     args.runFinished ? 1 : 0,
     runId,
     runId,
+    delta,
     delta,
     delta,
   );
@@ -810,9 +814,9 @@ export async function syncRaidDamage(env: Env, args: SyncRaidDamageArgs): Promis
 
 /** Freezes the event's top-3 and archives it. The WHERE clause makes a repeat freeze a no-op. */
 export async function freezeHallOfFame(env: Env, eventId: string): Promise<boolean> {
-  const rows = await all<{ user_id: number; username: string | null; display_name: string | null; total_damage: number }>(
+  const rows = await all<{ user_id: number; username: string | null; display_name: string | null; total_damage: number; verification_status: string | null }>(
     env,
-    `SELECT user_id, username, display_name, total_damage FROM raid_participants
+    `SELECT user_id, username, display_name, total_damage, verification_status FROM raid_participants
      WHERE event_id = ? AND total_damage > 0
      ORDER BY total_damage DESC, best_run_damage DESC, user_id ASC LIMIT 3`,
     eventId,
@@ -823,6 +827,7 @@ export async function freezeHallOfFame(env: Env, eventId: string): Promise<boole
     username: r.username || "",
     display_name: r.display_name || "Игрок",
     total_damage: Number(r.total_damage || 0),
+    verification_status: String(r.verification_status || "legacy"),
   }));
   const changed = await run(
     env,
@@ -843,7 +848,7 @@ export async function getRaidLeaderboard(
   const lim = Math.max(1, Math.min(200, Math.trunc(limit)));
   const rows = await all<Record<string, any>>(
     env,
-    `SELECT user_id, username, display_name, best_run_damage, total_damage, runs_count, kents_killed
+    `SELECT user_id, username, display_name, best_run_damage, total_damage, runs_count, kents_killed, verification_status
      FROM raid_participants
      WHERE event_id = ? AND total_damage > 0
      ORDER BY total_damage DESC, best_run_damage DESC, kents_killed DESC, user_id ASC
@@ -860,6 +865,9 @@ export async function getRaidLeaderboard(
     best_run_damage: Number(r.best_run_damage || 0),
     total_damage: Number(r.total_damage || 0),
     runs_count: Number(r.runs_count || 0),
+    verification_status: String(r.verification_status || "legacy"),
+    ranked: false,
+    ranking_status: "provisional_client_damage",
     kents_killed: Number(r.kents_killed || 0),
     unlocked_pct: 100,
     kent_order: [],
@@ -875,7 +883,10 @@ export async function getRaidTop3Ids(
   const ev = await getRaidEvent(env, eid);
   const out: Record<number, number> = {};
   if (ev.status === "archived" && ev.hall_of_fame.length) {
+    // Frozen client-damage entries remain visible in the Hall of Fame, but they
+    // do not mint crowns unless their entry was explicitly verified.
     ev.hall_of_fame.forEach((h, idx) => {
+      if (String(h.verification_status || "legacy") !== "verified") return;
       const uid = Number(h.user_id || 0);
       if (uid) out[uid] = Number(h.rank || idx + 1);
     });
@@ -884,7 +895,7 @@ export async function getRaidTop3Ids(
   const rows = await all<{ user_id: number }>(
     env,
     `SELECT user_id FROM raid_participants
-     WHERE event_id = ? AND total_damage > 0
+     WHERE event_id = ? AND total_damage > 0 AND verification_status = 'verified'
      ORDER BY total_damage DESC, best_run_damage DESC, kents_killed DESC, user_id ASC LIMIT 3`,
     eid,
   );
@@ -1092,6 +1103,7 @@ export async function finishRaidSoloRun(
   userId: number,
   eventId: string | null | undefined,
   won: boolean,
+  allowDailyReward = true,
 ): Promise<RaidSoloFinishResult> {
   const eid = eventId || (await getActiveEventId(env));
   const uid = Number(userId);
@@ -1106,7 +1118,7 @@ export async function finishRaidSoloRun(
   const completions = (cur?.completions_count ?? 0) + (won ? 1 : 0);
   const dayKey = raidTodayKey();
   const prevDay = String(cur?.run_state.last_reward_day || "");
-  const rewardEligible = Boolean(won) && prevDay !== dayKey;
+  const rewardEligible = Boolean(allowDailyReward) && Boolean(won) && prevDay !== dayKey;
   const state = freshSoloState();
   state.closed = true;
   state.last_reward_day = rewardEligible ? dayKey : prevDay;

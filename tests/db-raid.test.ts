@@ -59,7 +59,7 @@ describe("raid events", () => {
     expect(ev.hall_of_fame).toEqual([]);
 
     const vlad = await getRaidEvent(env, "vlad_husband");
-    expect(vlad).toMatchObject({ title: "Бывший Муж Риты", boss_name: "Владосос", active: false });
+    expect(vlad).toMatchObject({ title: "Бывший из общего чата", boss_name: "Созвон-Босс", active: false });
 
     env.__db.exec("DELETE FROM raid_events WHERE event_id = 'vlad_husband'");
     const fallback = await getRaidEvent(env, "vlad_husband");
@@ -282,6 +282,8 @@ describe("raid leaderboard", () => {
     const lb = await getRaidLeaderboard(env, "sonya_syphilis");
     expect(lb.map((row) => row.user_id)).toEqual([10, 11, 12]);
     expect(lb.map((row) => row.rank)).toEqual([1, 2, 3]);
+    expect(lb.every((row) => row.ranked === false)).toBe(true);
+    expect(lb.every((row) => row.ranking_status === "provisional_client_damage")).toBe(true);
     expect(await getRaidLeaderboard(env, "sonya_syphilis", 2)).toHaveLength(2);
   });
 
@@ -291,7 +293,8 @@ describe("raid leaderboard", () => {
     await sync(env, 11, 5000, "r1");
     await sync(env, 12, 3000, "r1");
     await sync(env, 13, 1000, "r1");
-    expect(await getRaidTop3Ids(env, "sonya_syphilis")).toEqual({ 10: 1, 11: 2, 12: 3 });
+    // Client-reported raid damage is provisional and must not mint new crowns.
+    expect(await getRaidTop3Ids(env, "sonya_syphilis")).toEqual({});
 
     await updateRaidEvent(env, "sonya_syphilis", { max_hp: 100000, current_hp: 100 });
     const killing = await sync(env, 14, 1000, "r1");
@@ -299,11 +302,11 @@ describe("raid leaderboard", () => {
     expect(killing.raid.status).toBe("archived");
     expect(killing.raid.active).toBe(false);
     expect(killing.raid.hall_of_fame).toEqual([
-      { rank: 1, user_id: 10, username: "u10", display_name: "User 10", total_damage: 5000 },
-      { rank: 2, user_id: 11, username: "u11", display_name: "User 11", total_damage: 5000 },
-      { rank: 3, user_id: 12, username: "u12", display_name: "User 12", total_damage: 3000 },
+      { rank: 1, user_id: 10, username: "u10", display_name: "User 10", total_damage: 5000, verification_status: "unverified" },
+      { rank: 2, user_id: 11, username: "u11", display_name: "User 11", total_damage: 5000, verification_status: "unverified" },
+      { rank: 3, user_id: 12, username: "u12", display_name: "User 12", total_damage: 3000, verification_status: "unverified" },
     ]);
-    expect(await getRaidTop3Ids(env, "sonya_syphilis")).toEqual({ 10: 1, 11: 2, 12: 3 });
+    expect(await getRaidTop3Ids(env, "sonya_syphilis")).toEqual({});
     expect(await freezeHallOfFame(env, "sonya_syphilis")).toBe(false);
     expect((await sync(env, 15, 1000, "r1")).delta).toBe(0);
   });
@@ -321,6 +324,20 @@ describe("raid leaderboard", () => {
 });
 
 describe("raid solo archive", () => {
+  it("does not consume a daily reward for a provisional finish", async () => {
+    const env = createTestEnv();
+    await startRaidSoloRun(env, 501);
+    const provisional = await finishRaidSoloRun(env, 501, "sonya_syphilis", true, false);
+    expect(provisional.awarded).toBe(true);
+    expect(provisional.reward_eligible).toBe(false);
+    expect(provisional.run!.run_state.last_reward_day).toBe("");
+
+    await startRaidSoloRun(env, 501);
+    const trusted = await finishRaidSoloRun(env, 501, "sonya_syphilis", true, true);
+    expect(trusted.reward_eligible).toBe(true);
+    expect(trusted.run!.run_state.last_reward_day).not.toBe("");
+  });
+
   it("runs start -> checkpoint -> finish with one reward per day", async () => {
     const env = createTestEnv();
     expect(await getRaidSoloRun(env, 500)).toBeNull();

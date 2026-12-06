@@ -1,15 +1,27 @@
 ﻿import type { Env } from "../env";
 import { ANALYTICS_EVENTS, analyticsDay, getAnalyticsReport, getTodayAnalytics, recordAnalyticsEvent } from "../db/analytics";
-import { all, jparse } from "../db/client";
+import { all, jparse, run } from "../db/client";
 import { getGameOverrides, isAdmin } from "../db/settings";
-import { getGameDeck, getGameLeaderboard, getGameLeaderboardMeta, getEndlessLeaderboard, getPlayerGameStats, getGameRun, saveGameDeck, saveGameRun, clearGameRun, submitGameRun, getRunReceipt, claimRunReward, saveBattleLog, acquireScoreLock, releaseScoreLock } from "../db/scores";
+import { getGameDeck, getGameLeaderboard, getGameLeaderboardMeta, getEndlessLeaderboard, getPlayerGameStats, getGameRun, saveGameDeck, saveGameRun, clearGameRun, claimRunReward, saveBattleLog, acquireScoreLock, releaseScoreLock } from "../db/scores";
+import { recordVerifiedBattle, getVerifiedBattleResult } from "../db/verified-scores";
 import { getRaidEvent, getRaidLeaderboard, getRaidParticipant } from "../db/raid";
 import { getDmBlockedUids } from "../db/targets";
 import { getOrCreateMetaProfile, getTalentsState, awardRunRewards, getPlayerAllies, getPlayerAchievements, getPublicPlayerProfile, enrichLeaderboardDifficulty, ensureDailyQuests } from "../db/meta";
 import { getPlayerCards, getDailyShop, getPityStates } from "../db/shop";
+import { beginRiskPurchase, claimRiskToken, completeRiskPurchase, getRiskResult, type RiskResult } from "../db/risk";
 import { baseGameConfig, buildGameConfig } from "../game/config";
 import { issueCombatTicket } from "../combat/protocol";
+import { getActiveBattle, getFinishedBattleOutcome, startBattle } from "../combat/battle";
 import { evaluateCombatShadow, type CombatShadowResult } from "../combat/shadow";
+import { applyRunCombatState, bindEndlessBattle, claimEndlessBattle, completeEndlessBattle, endlessWaveFor, getEndlessRoute, releaseEndlessBattleClaim, startEndlessRoute, type RunCombatState } from "../combat/endless";
+import {
+  getEndlessNodeForBattle,
+  handleEndlessChoose,
+  handleEndlessComplete,
+  handleEndlessStart,
+  handleEndlessState,
+  handleEndlessTrader,
+} from "./endless";
 import { apiError, json, readJson, safeInt } from "../lib/http";
 import { allowRate } from "../lib/rate-limit";
 import { getBotUsername, tgApi, downloadTelegramFile } from "../lib/telegram";
@@ -30,31 +42,44 @@ function configTag(text: string): string {
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
+function emptyStats(user: { uid: number; username: string; displayName: string }): Record<string, any> {
+  return {
+    user_id: user.uid,
+    username: user.username,
+    display_name: user.displayName,
+    best_score: 0,
+    max_stage: 0,
+    wins_count: 0,
+    best_turns: null,
+    total_runs: 0,
+    total_damage: 0,
+    endless_best_score: 0,
+    endless_best_wave: 0,
+    act1_best_score: 0,
+    act1_best_difficulty: 0,
+    act1_max_stage: 0,
+    act2_best_score: 0,
+    act2_best_difficulty: 0,
+    act2_max_stage: 0,
+    leaderboard_score: 0,
+    verified_battles: 0,
+    verified_damage: 0,
+    verified_score: 0,
+    verified_max_stage: 0,
+    verified_endless_score: 0,
+    verified_endless_wave: 0,
+    verification_status: "legacy",
+  };
+}
+
 function applyHardmodeScore(score: number, tier: number): number {
   const t = Math.max(0, Math.min(10, Math.trunc(tier || 0)));
   return Math.max(0, Math.round(Math.max(0, Math.trunc(score)) * Math.round((1 + 0.3 * t) * 10000) / 10000));
 }
 
-// A story run cannot deal more damage than the enemies it actually fights.
-// Generous slack (1.5x + 1000) keeps overkill/shields/hardmode safe while
-// stopping the old 999999 ceiling from feeding total_damage and achievements.
-function storyDamageBudget(stage: number, tier: number, crossAct = false): number {
-  const bosses = (baseGameConfig().bosses || []) as Array<Record<string, any>>;
-  const idx = Math.max(0, Math.min(bosses.length - 1, (Math.max(1, stage) || 1) - 1));
-  // `damage` is cumulative for the whole run. Act II starts at stage 9, so its
-  // budget covers 9..N; Act I covers 1..N. Per-stage HP would reject a legitimate
-  // 12-stage run that accumulated more damage than the final boss alone. A run
-  // that started in Act I carries that damage into Act II, so crossAct widens the
-  // window back to stage 1 instead of zeroing the first Act II damage delta.
-  const start = crossAct ? 0 : idx >= 8 ? 8 : 0;
-  const enemyHp = bosses.slice(start, idx + 1).reduce((sum: number, boss: Record<string, any>) => {
-    const creeps = Array.isArray(boss.creeps)
-      ? boss.creeps.reduce((total: number, c: any) => total + (Number(c?.max_hp) || 0), 0)
-      : 0;
-    return sum + (Number(boss.max_hp) || 0) + creeps;
-  }, 0);
-  const hardmode = 1 + 0.3 * Math.max(0, Math.min(10, tier || 0));
-  return Math.max(1000, Math.round(enemyHp * hardmode * 1.5) + 1000);
+function unlockedHardmodeTier(stats: Record<string, any> | null | undefined): number {
+  const best = Number(stats?.hardmode_best_tier ?? -1);
+  return stats?.act2_cleared || best >= 0 ? Math.min(10, Math.max(0, best + 1)) : 0;
 }
 
 export async function getGameConfigJson(_env: Env, overrides: Record<string, any>, eventId: string): Promise<string> {
@@ -236,6 +261,129 @@ function sanitizeCombatLog(
   return { log: out, counters: hasCounters ? total : null };
 }
 
+/** Server-authoritative "second wind" choice. The client only chooses whether
+ * to spend HP; the deduction, one-shot token and buff are written here. */
+export async function handleRiskChoice(req: Request, env: Env): Promise<Response> {
+  const parsed = await readJson<Record<string, any>>(req, 8192);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  const user = await gameUser(env, extractToken(req, new URL(req.url), body.token));
+  if (!user) return apiError(403, "unauthorized");
+  if (!allowRate(`${user.uid}:risk`, 10, 60_000)) return apiError(429, "rate_limited");
+
+  const runId = String(body.run_id || "").trim().slice(0, 64);
+  if (!runId) return apiError(400, "bad_run_id");
+  const purchaseId = String(body.purchase_id || crypto.randomUUID()).trim().slice(0, 64);
+  if (!purchaseId) return apiError(400, "bad_purchase_id");
+
+  const saved = await getRiskResult(env, user.uid, purchaseId);
+  if (saved?.status === "completed" && saved.result) {
+    const r = saved.result;
+    return json({ ok: true, purchase_id: r.purchase_id, token: r.purchase_id, run_id: r.run_id, mode: r.mode, hp: r.hp, buff: r.buff });
+  }
+
+  const saveRaw = await getGameRun(env, user.uid);
+  const save = jparse<Record<string, any> | null>(saveRaw, null);
+  const endlessRoute = await getEndlessRoute(env, user.uid, runId);
+  if (endlessRoute && (!save || String(save.mode || "") === "endless" || save.endlessServer)) {
+    if (endlessRoute.status !== "active") return apiError(400, "risk_run_inactive");
+    if (endlessRoute.active_battle_id) return apiError(409, "risk_in_battle");
+    const hpBefore = Math.trunc(Number(endlessRoute.hero_hp));
+    if (!Number.isFinite(hpBefore) || hpBefore <= 10) return apiError(400, "risk_hp_too_low");
+    const combat = jparse<Record<string, any>>(endlessRoute.combat_state_json, {});
+    if (combat.risk_buff && String(combat.risk_buff.token || "") !== purchaseId) {
+      return apiError(409, "risk_already_active");
+    }
+    let hp = hpBefore;
+    if (String(combat.risk_buff?.token || "") !== purchaseId) {
+      hp = hpBefore - 10;
+      const nextCombat = { ...combat, risk_buff: { pct: 0.15, turns: 2, token: purchaseId } };
+      const changed = await run(
+        env,
+        `UPDATE game_endless_runs
+            SET hero_hp = ?, combat_state_json = ?, state_version = state_version + 1,
+                updated_at = CURRENT_TIMESTAMP
+          WHERE user_id = ? AND run_id = ? AND status = 'active'
+            AND active_battle_id IS NULL AND hero_hp = ?`,
+        hp,
+        JSON.stringify(nextCombat),
+        user.uid,
+        runId,
+        hpBefore,
+      );
+      if (!changed) {
+        const latest = await getEndlessRoute(env, user.uid, runId);
+        const latestCombat = jparse<Record<string, any>>(latest?.combat_state_json, {});
+        if (!latest || String(latestCombat.risk_buff?.token || "") !== purchaseId) {
+          return apiError(409, "risk_state_conflict");
+        }
+        hp = Math.trunc(Number(latest.hero_hp) || hp);
+      }
+    }
+    const result: RiskResult = {
+      purchase_id: purchaseId,
+      run_id: runId,
+      mode: "endless",
+      hp,
+      buff: { pct: 0.15, turns: 2 },
+    };
+    await beginRiskPurchase(env, user.uid, purchaseId, runId);
+    await completeRiskPurchase(env, user.uid, result);
+    return json({ ok: true, token: purchaseId, ...result });
+  }
+
+  if (!save || String(save.runId || save.run_id || "") !== runId) {
+    return apiError(400, "risk_no_active_run");
+  }
+  if (String(save.mode || "story") === "raid" || save.raid) return apiError(400, "risk_not_raid");
+  const hero = save.hero && typeof save.hero === "object" ? save.hero as Record<string, any> : null;
+  if (!hero) return apiError(400, "risk_no_hero");
+  const hpBefore = Math.trunc(Number(hero.hp));
+  if (!Number.isFinite(hpBefore) || hpBefore <= 10) return apiError(400, "risk_hp_too_low");
+  if (String(save.riskPurchaseId || "") !== purchaseId
+    && (save.riskDmgBuff || Number(hero.heroDmgBuffTurns) > 0)) {
+    return apiError(409, "risk_already_active");
+  }
+
+  let hp = hpBefore;
+  if (String(save.riskPurchaseId || "") !== purchaseId) {
+    hp = hpBefore - 10;
+    const next = {
+      ...save,
+      hero: { ...hero, hp },
+      riskDmgBuff: { pct: 0.15, turns: 2, token: purchaseId },
+      riskPurchaseId: purchaseId,
+    };
+    const changed = await run(
+      env,
+      `UPDATE game_saves SET save_json = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = ? AND save_json = ?`,
+      JSON.stringify(next),
+      user.uid,
+      saveRaw,
+    );
+    if (!changed) {
+      const latestRaw = await getGameRun(env, user.uid);
+      const latest = jparse<Record<string, any> | null>(latestRaw, null);
+      if (!latest || String(latest.riskPurchaseId || "") !== purchaseId) {
+        return apiError(409, "risk_state_conflict");
+      }
+      hp = Math.trunc(Number(latest.hero?.hp) || hp);
+    }
+  }
+
+  const result: RiskResult = {
+    purchase_id: purchaseId,
+    run_id: runId,
+    mode: "story",
+    hp,
+    buff: { pct: 0.15, turns: 2 },
+  };
+  await beginRiskPurchase(env, user.uid, purchaseId, runId);
+  await completeRiskPurchase(env, user.uid, result);
+  return json({ ok: true, token: purchaseId, ...result });
+}
+
 export async function handleRunStart(req: Request, env: Env): Promise<Response> {
   const parsed = await readJson<Record<string, any>>(req, 8192);
   if (!parsed.ok) return parsed.response;
@@ -252,14 +400,151 @@ export async function handleRunStart(req: Request, env: Env): Promise<Response> 
   const maxStage = mode === "endless" ? 9999 : 12;
   const stage = safeInt(body.stage, 0, maxStage, 0);
   const difficulty = safeInt(body.difficulty, 0, 10, 0);
+  const wave = safeInt(body.wave_index, 0, 3, 0);
+  let endlessWave = safeInt(body.endless_wave, 0, 9999, 0);
+  const endlessRouteNode = mode === "endless"
+    ? await getEndlessNodeForBattle(env, user.uid, runId)
+    : null;
+  let endlessRun = mode === "endless" ? await getEndlessRoute(env, user.uid, runId) : null;
+  if (endlessRun && !String(endlessRun.deck_json || "").match(/\[\s*"/)) {
+    // Legacy active runs predate the canonical snapshot. Hydrate before combat
+    // so they cannot fall back to a client-supplied deck or relic list.
+    await startEndlessRoute(env, {
+      userId: user.uid,
+      runId,
+      hero: endlessRun.hero,
+      heroHp: endlessRun.hero_hp,
+      heroMaxHp: endlessRun.hero_max_hp,
+    });
+    endlessRun = await getEndlessRoute(env, user.uid, runId);
+  }
   const hero = String(body.hero_id || "tanya").trim().slice(0, 32);
   const heroes = (baseGameConfig().heroes || {}) as Record<string, unknown>;
-  if ((mode !== "story" && mode !== "endless") || stage < 1 || stage > maxStage
-    || difficulty !== 0 || !heroes[hero]) {
+  if ((mode !== "story" && mode !== "endless") || stage < 1 || stage > maxStage || !heroes[hero]) {
     return apiError(400, "out_of_scope");
+  }
+  // Hardmode has its own progression gate; endless never carries a hardmode tier.
+  if (mode === "endless" && difficulty !== 0) return apiError(400, "out_of_scope");
+  const runProfile = await getOrCreateMetaProfile(env, user.uid);
+  if (mode === "story" && difficulty > 0 && difficulty > unlockedHardmodeTier(runProfile.stats)) {
+    return apiError(400, "hardmode_locked");
+  }
+  if (mode === "story" && stage > 1) {
+    const prior = await getPlayerGameStats(env, user.uid);
+    const priorMaxStage = Math.max(0, Number(prior?.max_stage || 0));
+    const act2Entry = stage === 9 && Boolean(runProfile.story_cleared_tanya);
+    if (!act2Entry && priorMaxStage < stage - 1) return apiError(403, "stage_locked");
   }
   const battleId = String(body.battle_id || crypto.randomUUID()).trim().slice(0, 64);
   if (!battleId) return apiError(400, "bad_battle_id");
+  let session: Awaited<ReturnType<typeof startBattle>> | null = null;
+  let consumedCombatState: RunCombatState | null = null;
+  if (body.setup && typeof body.setup === "object" && !Array.isArray(body.setup)) {
+    const setup = body.setup as Record<string, any>;
+    setup.hero = { ...(setup.hero || {}) };
+    setup.hero.hero_dmg_buff_pct = 0;
+    setup.hero.hero_dmg_buff_turns = 0;
+    const riskToken = String(body.risk_token || "").trim().slice(0, 64);
+    if (riskToken) {
+      const risk = await claimRiskToken(env, {
+        userId: user.uid,
+        purchaseId: riskToken,
+        runId,
+        mode,
+        battleId,
+      });
+      if (!risk.ok) return apiError(400, risk.error);
+      setup.hero.hero_dmg_buff_pct = risk.buff.pct;
+      setup.hero.hero_dmg_buff_turns = risk.buff.turns;
+    }
+    if (endlessRouteNode) {
+      // The route owns the encounter. A client can submit its hero/deck state,
+      // but it cannot replace the boss or start summons returned by the server.
+      setup.boss = { ...(endlessRouteNode.node.boss || {}) };
+      setup.start_summons = Array.isArray(endlessRouteNode.node.start_summons)
+        ? endlessRouteNode.node.start_summons
+        : [];
+      setup.enemy_summons = [];
+      endlessWave = endlessWaveFor(endlessRouteNode.cycle, endlessRouteNode.nodeIndex);
+    }
+    if (endlessRun) {
+      // Deck, card levels and relics come from the immutable server run
+      // snapshot. A forged setup can never add a card or relic to Endless.
+      const runDeck = JSON.parse(endlessRun.deck_json || "[]") as string[];
+      const runLevels = JSON.parse(endlessRun.deck_levels_json || "{}") as Record<string, number>;
+      const runItems = JSON.parse(endlessRun.items_json || "[]") as string[];
+      if (Array.isArray(runDeck) && runDeck.length) setup.deck = runDeck.slice();
+      if (runLevels && typeof runLevels === "object" && Object.keys(runLevels).length) setup.card_levels = { ...runLevels };
+      setup.items = Array.isArray(runItems) ? runItems.slice() : [];
+
+      // Endless cooldowns/rage are owned by the route, never by the client.
+      // A purchased trader effect is applied once and cleared after the battle
+      // session is created; the same battle id returns the existing session.
+      const activeBattle = await getActiveBattle(env, user.uid);
+      const activeSnapshot = activeBattle
+        && activeBattle.run_id === runId
+        && activeBattle.mode === "endless"
+        ? activeBattle.snapshot
+        : null;
+      const activeState = activeSnapshot
+        ? {
+            rage: Number(activeSnapshot.hero?.rage) || 0,
+            cooldowns: activeSnapshot.cooldowns || {},
+            ally_cd: Object.fromEntries(Object.entries(activeSnapshot.allies || {})
+              .map(([id, ally]) => [id, Math.max(0, Number((ally as any)?.cd) || 0)])),
+            pending_rage: 0,
+            pending_cd_reset: 0,
+          }
+        : endlessRun.combat_state_json;
+      consumedCombatState = applyRunCombatState(setup, activeState);
+    }
+    if (endlessRouteNode) {
+      const claim = await claimEndlessBattle(env, {
+        userId: user.uid,
+        runId,
+        nodeIndex: endlessRouteNode.nodeIndex,
+        battleId,
+      });
+      if (!claim.ok) {
+        return apiError(409, "endless_battle_already_started", {
+          battle_id: claim.battleId || undefined,
+        });
+      }
+    }
+    session = await startBattle(env, {
+      userId: user.uid,
+      battleId,
+      runId,
+      mode,
+      stage,
+      difficulty,
+      hero,
+      wave,
+      endlessWave,
+      endlessNode: endlessRouteNode?.nodeIndex || 0,
+      endlessCycle: endlessRouteNode?.cycle || 0,
+    }, setup as any);
+    if (!session.ok) {
+      if (endlessRouteNode) {
+        await releaseEndlessBattleClaim(env, {
+          userId: user.uid,
+          runId,
+          nodeIndex: endlessRouteNode.nodeIndex,
+          battleId,
+        });
+      }
+      return apiError(400, session.error);
+    }
+    if (endlessRouteNode && session.ok && session.battle.status === "active") {
+      await bindEndlessBattle(env, {
+        userId: user.uid,
+        runId,
+        nodeIndex: endlessRouteNode.nodeIndex,
+        battleId,
+        combatState: consumedCombatState || undefined,
+      });
+    }
+  }
   const issued = await issueCombatTicket(env, {
     userId: user.uid,
     runId,
@@ -272,13 +557,20 @@ export async function handleRunStart(req: Request, env: Env): Promise<Response> 
   return json({
     ok: true,
     ticket: issued.ticket,
-    seed: issued.seed,
     run_id: runId,
     battle_id: battleId,
     protocol: issued.payload.v,
     sim_version: issued.payload.sim,
     config_tag: issued.payload.cfg,
     expires_in: 21600,
+    ...(session && session.ok ? {
+      battle: {
+        battle_id: session.battle.battle_id,
+        state_version: session.battle.state_version,
+        status: session.battle.status,
+        snapshot: session.battle.snapshot,
+      },
+    } : {}),
   });
 }
 
@@ -292,257 +584,296 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
   if (!allowRate(`${user.uid}:score`, 15, 10_000)) return apiError(429, "rate_limited");
 
-  const modeRaw = String(body.mode || "story");
-  const mode = modeRaw === "endless" ? "endless" : "story";
+  let mode = String(body.mode || "story") === "endless" ? "endless" : "story";
   let difficulty = safeInt(body.difficulty, 0, 10, 0);
-  const stage = safeInt(body.stage, 0, 12, 0);
-  const won = Boolean(body.won);
-  const turns = safeInt(body.turns, 1, 9999, 1);
-  // New clients send the current battle's turn count; old ones fall back to the run total.
-  const battleTurns = safeInt(body.battle_turns, 1, 9999, turns);
-  const rawDamage = safeInt(body.damage, 0, 999999, 0);
-  let endlessWave = safeInt(body.endless_wave, 0, 9999, 0);
+  let stage = safeInt(body.stage, 0, 12, 0);
   const runId = String(body.run_id || "").trim().slice(0, 64);
   if (!runId) return apiError(400, "bad_run_id");
-  const battleDamage = safeInt(body.battle_damage, 0, 999999, 0);
-  const combatLogResult = body.battle_log === undefined ? null : sanitizeCombatLog(body.battle_log, battleTurns, battleDamage);
-  const combatLog = combatLogResult ? combatLogResult.log : null;
-  const logCounters = combatLogResult ? combatLogResult.counters : null;
+  const postedBattleId = String(
+    body.battle_id || (body.combat && typeof body.combat === "object" ? body.combat.battle_id : "") || "",
+  ).trim().slice(0, 96);
 
-  // Receipts are the anti-replay source of truth: they track every run, not just the last one.
-  const prevProfile = await getOrCreateMetaProfile(env, user.uid);
-  const prevStats: Record<string, any> = prevProfile.stats;
-  const receipt = await getRunReceipt(env, user.uid, runId);
-  const sameRun = String(prevStats.score_run_id || "") === runId;
-  const priorScore = mode === "story" ? await getPlayerGameStats(env, user.uid) : null;
-  const priorMaxStage = Math.max(0, Number(priorScore?.max_stage || 0));
-  // A fresh client may only enter the first stage; later stages need prior progression.
-  // story_cleared_tanya (top-level profile field) only opens the Act II entrance at stage 9,
-  // not a shortcut to later Act II stages or the final boss.
-  const act2Entry = stage === 9 && Boolean(prevProfile.story_cleared_tanya);
-  const invalidStage = mode === "story" && stage > 1 && !act2Entry && priorMaxStage < stage - 1;
-
-  // Clamp difficulty before the damage budget: an unlocked tier must not raise the
-  // budget for a player who cannot actually use it yet.
-  if (mode === "story" && difficulty > 0) {
-    const best = Number(prevStats?.hardmode_best_tier ?? -1);
-    const unlockedTier = prevStats?.act2_cleared || best >= 0 ? Math.min(10, Math.max(0, best + 1)) : 0;
-    if (difficulty > unlockedTier) difficulty = 0;
+  // The action API's finished battle is the only source of truth for a new
+  // score submission. Body values are ignored whenever this row exists.
+  const finished = postedBattleId ? await getFinishedBattleOutcome(env, user.uid, postedBattleId) : null;
+  const finishedMismatch = Boolean(finished && finished.battle.run_id !== runId);
+  if (finished) {
+    mode = finished.battle.mode === "endless" ? "endless" : "story";
+    stage = finished.battle.stage;
+    difficulty = finished.battle.difficulty;
   }
-  // A run that started in Act I carries its cumulative damage into Act II, so widen
-  // the budget window instead of zeroing the first Act II damage delta.
-  const crossAct = mode === "story" && stage >= 9 && Number(prevStats.score_run_damage || 0) > 0;
-  const damage = mode === "story" ? Math.min(rawDamage, storyDamageBudget(stage, difficulty, crossAct)) : rawDamage;
-  if (mode === "endless") {
-    // The client owns the wave number, so cap it by reported damage; otherwise a single
-    // 1-damage post could claim wave 9999 rewards and leaderboard rank.
-    const plausibleWave = Math.max(1, 1 + Math.floor(damage / 250));
-    endlessWave = Math.min(endlessWave || 1, plausibleWave);
-  }
-  // A wave takes at least one run turn: a 20-turn run cannot be on wave 4000.
-  const endlessPlausible = mode !== "endless" || (endlessWave >= 1 && endlessWave <= Math.max(1, turns));
-  // Mirror the reward cap: a wave cannot carry more than 4000 damage per wave.
-  const endlessDamageCap = Math.max(3000, endlessWave * 4000);
-  const endlessDamageOk = mode !== "endless" || rawDamage <= endlessDamageCap;
-  const endlessValid = endlessPlausible && endlessDamageOk;
 
-  const enemyKind = String(body.enemy_kind || "");
-  // Final story clears are the highest-value target, so require a server replay
-  // verdict before granting the stage/wins. Hardmode has no recorder yet.
-  let combatShadow: CombatShadowResult | null = null;
-  if (body.combat !== undefined) {
-    try {
-      combatShadow = await evaluateCombatShadow(env, body.combat, {
+  // Serialize every score/reward mutation for this user.
+  const scoreLockKey = "__score__";
+  const scoreLock = await acquireScoreLock(env, user.uid, scoreLockKey);
+  if (!scoreLock) return apiError(429, "score_busy");
+  try {
+    const prevProfile = await getOrCreateMetaProfile(env, user.uid);
+    const prevStats: Record<string, any> = prevProfile.stats;
+    const priorScore = mode === "story" ? await getPlayerGameStats(env, user.uid) : null;
+    const priorMaxStage = Math.max(0, Number(priorScore?.max_stage || 0));
+    const act2Entry = stage === 9 && Boolean(prevProfile.story_cleared_tanya);
+    const invalidStage = mode === "story" && stage > 1 && !act2Entry && priorMaxStage < stage - 1;
+    if (mode === "story" && difficulty > 0 && difficulty > unlockedHardmodeTier(prevStats)) difficulty = 0;
+
+    if (maint.frozen) {
+      const lbMeta = await getGameLeaderboardMeta(env, user.uid);
+      return json({
+        ok: true,
+        accepted: false,
+        frozen: true,
+        stats: (await getPlayerGameStats(env, user.uid)) || emptyStats(user),
+        tg_synced: false,
+        leaderboard: await enrichLeaderboardDifficulty(env, await getGameLeaderboard(env, 50)),
+        endless_leaderboard: await getEndlessLeaderboard(env, 50),
+        total_players: lbMeta.total_players,
+        player_rank: lbMeta.player_rank,
+      });
+    }
+
+    let combatShadow: CombatShadowResult | null = null;
+    if (finished) {
+      combatShadow = {
+        verdict: "verified",
+        reason: "ok",
+        battle_id: finished.battle.battle_id,
+        encounter: finished.encounter,
+        battle_damage: finished.scored.damage,
+        battle_turns: finished.scored.turns,
+        battle_won: finished.scored.won,
+        battle_score: finished.scored.score,
+      };
+    } else if (body.combat !== undefined) {
+      // Audit/telemetry only: this verdict is never used to write the score
+      // ledger or rewards. New scores require a finished action battle.
+      try {
+        combatShadow = await evaluateCombatShadow(env, body.combat, {
+          userId: user.uid,
+          runId,
+          mode,
+          stage,
+          difficulty,
+          endlessWave: mode === "endless" ? safeInt(body.endless_wave, 1, 9999, 1) : 0,
+        });
+      } catch (e) {
+        console.error("combat shadow audit:", e);
+      }
+    }
+
+    const unavailable = async (reason: string): Promise<Response> => {
+      const lbMeta = await getGameLeaderboardMeta(env, user.uid);
+      return json({
+        ok: true,
+        accepted: false,
+        verification: "unverified",
+        reason,
+        stats: (await getPlayerGameStats(env, user.uid)) || emptyStats(user),
+        meta_rewards: null,
+        tg_synced: false,
+        combat_shadow: combatShadow,
+        leaderboard: await enrichLeaderboardDifficulty(env, await getGameLeaderboard(env, 50)),
+        endless_leaderboard: await getEndlessLeaderboard(env, 50),
+        total_players: lbMeta.total_players,
+        player_rank: lbMeta.player_rank,
+      });
+    };
+
+    if (finishedMismatch) return unavailable("battle_run_mismatch");
+    if (invalidStage) return unavailable("stage_locked");
+    if (!postedBattleId) return unavailable("combat_unverified");
+    if (mode === "endless") {
+      const route = await getEndlessRoute(env, user.uid, runId);
+      if (!route) {
+        // New Endless scores must come from a server-owned route. Legacy
+        // local-generation battles stay readable in history but cannot write
+        // verified score/rewards.
+        return unavailable("endless_route_required");
+      }
+      if (finished && Number(finished.battle.endless_cycle) <= 0) {
+        return unavailable("endless_route_required");
+      }
+    }
+
+    const finalAlreadyCleared = Number(prevStats?.story_stage_clears?.["12"] || 0) > 0;
+    let ledger: Awaited<ReturnType<typeof recordVerifiedBattle>> | null = null;
+    if (finished && combatShadow?.verdict === "verified" && combatShadow.battle_damage !== undefined
+      && combatShadow.battle_score !== undefined && combatShadow.battle_id) {
+      const encounter = combatShadow.encounter;
+      if (!encounter) return unavailable("encounter_unverified");
+      const battleWon = Boolean(combatShadow.battle_won);
+      const enemyKind = encounter.kind === "endless" ? "endless" : encounter.kind;
+      const clearedStage = mode === "story" && battleWon && (encounter.kind === "boss" || stage >= 12)
+        ? stage
+        : 0;
+      const finalWon = mode === "story" && stage >= 12 && battleWon && !finalAlreadyCleared;
+      ledger = await recordVerifiedBattle(env, {
+        userId: user.uid,
+        username: user.username,
+        displayName: user.displayName,
+        runId,
+        battleId: combatShadow.battle_id,
+        mode,
+        stage,
+        difficulty,
+        enemyKind,
+        damage: combatShadow.battle_damage,
+        turns: combatShadow.battle_turns || 1,
+        score: applyHardmodeScore(combatShadow.battle_score, mode === "story" ? difficulty : 0),
+        won: battleWon,
+        finalWon,
+        clearedStage,
+        act: stage >= 9 ? 2 : 1,
+        endlessWave: mode === "endless"
+          ? (Number(finished.battle.endless_cycle) > 0
+            ? endlessWaveFor(Number(finished.battle.endless_cycle), Number(finished.battle.endless_node))
+            : Number(finished.battle.endless_wave || 0))
+          : 0,
+        endlessWaveTrusted: mode === "endless" && Number(finished.battle.endless_cycle) > 0,
+      });
+    } else {
+      // A retry may arrive after the combat ticket was consumed and the body is
+      // no longer available. Trust only a ledger row created by a verified replay.
+      const stored = await getVerifiedBattleResult(env, user.uid, runId, postedBattleId);
+      if (!stored) return unavailable(combatShadow?.verdict === "verified" ? "ledger_missing" : "combat_unverified");
+      if (stored.mode !== mode || stored.stage !== stage || stored.difficulty !== difficulty
+        || (mode === "endless") !== (stored.enemy_kind === "endless")) {
+        return unavailable("ledger_mismatch");
+      }
+      // Reconcile the aggregate from the ledger even on a retry/crash window.
+      ledger = await recordVerifiedBattle(env, {
+        userId: user.uid,
+        username: user.username,
+        displayName: user.displayName,
+        runId,
+        battleId: postedBattleId,
+        mode,
+        stage,
+        difficulty,
+        enemyKind: stored.enemy_kind,
+        damage: stored.battle_damage,
+        turns: stored.battle_turns,
+        score: stored.battle_score,
+        won: stored.battle_won,
+        finalWon: Boolean(stored.final_won),
+        clearedStage: Number(stored.ended_cleared_stage || 0),
+        act: stage >= 9 ? 2 : 1,
+        endlessWave: mode === "endless" ? stored.endless_wave : 0,
+        endlessWaveTrusted: mode === "endless",
+      });
+      if (!ledger) return unavailable("ledger_missing");
+    }
+    if (!ledger) return unavailable("ledger_missing");
+
+    // Move the server-owned route only after the verified ledger accepted the
+    // battle. A duplicate score hits the already-completed node and is a no-op.
+    let endlessRoute: Awaited<ReturnType<typeof completeEndlessBattle>> = null;
+    if (mode === "endless" && finished && Number(finished.battle.endless_cycle) > 0) {
+      endlessRoute = await completeEndlessBattle(env, {
+        userId: user.uid,
+        runId,
+        nodeIndex: Number(finished.battle.endless_node) || 0,
+        cycle: Number(finished.battle.endless_cycle) || 1,
+        damage: Math.max(0, Number(ledger.battle_damage) || 0),
+        won: Boolean(ledger.battle_won),
+        heroHp: Number(finished.battle.snapshot?.hero?.hp) || undefined,
+        heroMaxHp: Number(finished.battle.snapshot?.hero?.max_hp) || undefined,
+        combatState: {
+          rage: Math.max(0, Math.min(100, Number(finished.battle.snapshot?.hero?.rage) || 0)),
+          cooldowns: (finished.battle.snapshot?.cooldowns && typeof finished.battle.snapshot.cooldowns === "object")
+            ? finished.battle.snapshot.cooldowns
+            : {},
+          ally_cd: (finished.battle.snapshot?.allies && typeof finished.battle.snapshot.allies === "object")
+            ? Object.fromEntries(Object.entries(finished.battle.snapshot.allies as Record<string, any>)
+              .map(([id, ally]) => [id, Math.max(0, Number(ally?.cd) || 0)]))
+            : {},
+          pending_rage: 0,
+          pending_cd_reset: 0,
+        },
+      });
+    }
+
+    const battleWon = Boolean(ledger.battle_won);
+    const enemyKind = String(ledger.enemy_kind || "");
+    const rewardWon = Boolean(ledger.won_claimed);
+    // Observability only: the client log is never used for score, progression or rewards.
+    const combatLogResult = body.battle_log === undefined
+      ? null
+      : sanitizeCombatLog(body.battle_log, Number(ledger.battle_turns || 1), Number(ledger.battle_damage || 0));
+    const rewardDamage = Math.max(0, Number(ledger.battle_damage || 0));
+    const endlessWave = mode === "endless" ? Math.max(1, Number(ledger.endless_wave || 0)) : 0;
+    const serverStats = (await getPlayerGameStats(env, user.uid)) || emptyStats(user);
+
+    let tgSynced = false;
+    const cid = user.payload.cid, mid = user.payload.mid, imid = user.payload.imid;
+    const telegramScore = Math.max(0, Number(serverStats?.leaderboard_score || serverStats?.best_score || ledger.score || 0));
+    if (telegramScore > 0 && ((cid && mid) || imid)) {
+      try {
+        await tgApi(env, "setGameScore", {
+          user_id: user.uid,
+          score: telegramScore,
+          force: true,
+          disable_edit_message: false,
+          ...(cid ? { chat_id: cid } : {}),
+          ...(mid ? { message_id: mid } : {}),
+          ...(imid ? { inline_message_id: imid } : {}),
+        });
+        tgSynced = true;
+      } catch {
+        // Telegram may reject a score for an inline message that no longer exists.
+      }
+    }
+
+    let metaRewards: Record<string, any> | null = null;
+    if (rewardDamage > 0 || rewardWon) {
+      const claimed = await claimRunReward(env, user.uid, runId, `verified:${postedBattleId}`);
+      if (claimed) {
+        metaRewards = await awardRunRewards(env, {
+          user_id: user.uid,
+          damage: rewardDamage,
+          turns: Math.max(1, Number(ledger.turns || 1)),
+          mode,
+          won: rewardWon,
+          stage: mode === "endless" ? 1 : stage,
+          endless_wave: endlessWave,
+          battle_won: battleWon,
+          enemy_kind: enemyKind,
+          combat_metrics_from_log: false,
+          starter_lv1: false,
+          fork_tug_pct: 0,
+          run_id: runId,
+          run_total: ledger.damage,
+          difficulty: mode === "story" ? difficulty : 0,
+        });
+      }
+    }
+    if (combatLogResult) {
+      await saveBattleLog(env, {
         userId: user.uid,
         runId,
         mode,
         stage,
-        difficulty,
+        battleDamage: Number(ledger.battle_damage || 0),
+        log: combatLogResult.log,
       });
-    } catch (e) {
-      console.error("combat shadow:", e);
     }
-  }
-  const finalCombatRequired = mode === "story" && stage >= 12 && difficulty === 0;
-  const finalCombatOk = !finalCombatRequired || combatShadow?.verdict === "verified";
-  const storyFinalWin = mode === "story" && won && stage >= 12 && finalCombatOk;
-  const battleWonRaw = Boolean(body.battle_won) || (mode === "story" && won && !storyFinalWin);
-  const bossWinClaim = enemyKind === "boss" && Boolean(body.battle_won);
-  // A final clear needs a real run; a boss cannot die on the first battle turn.
-  const impossibleSpeed = mode === "story"
-    && ((won && stage >= 12 && turns < 24) || (bossWinClaim && battleTurns < 2));
-  // No verified, plausible log means no progress at all: damage, score, stage
-  // and rewards stay zero.
-  const validCombatLog = combatLogResult !== null && battleDamage > 0 && battleDamage <= damage && endlessValid;
-  const invalidCombatLog = !validCombatLog;
-  const endlessBattleWon = mode !== "endless" || Boolean(body.battle_won);
-  const battleWon = Boolean(validCombatLog && !impossibleSpeed && !invalidStage && battleWonRaw && endlessBattleWon);
-  const effectiveDamage = validCombatLog && !impossibleSpeed && !invalidStage && endlessBattleWon ? damage : 0;
-  const effectiveEndlessWave = mode !== "endless" || (validCombatLog && Boolean(body.battle_won)) ? endlessWave : 0;
 
-  let damageDelta = 0;
-  if (!receipt) damageDelta = effectiveDamage;
-  else if (sameRun || !prevStats.score_run_id) {
-    damageDelta = Math.max(0, effectiveDamage - (sameRun ? Number(prevStats.score_run_damage || 0) : 0));
-  }
-  if (invalidStage || impossibleSpeed || invalidCombatLog) damageDelta = 0;
-
-  const maxRawScore = mode === "endless" ? Math.max(5000, (effectiveEndlessWave || 1) * 5000) : Math.max(2000, Math.max(1, stage) * 3500);
-  const scoreBlocked = invalidCombatLog || invalidStage || impossibleSpeed
-    || (mode === "endless" && !(validCombatLog && Boolean(body.battle_won)));
-  const rawScore = scoreBlocked ? 0 : Math.min(safeInt(body.score, 0, 999999, 0), maxRawScore);
-  let score = rawScore;
-  if (mode === "story" && difficulty > 0) score = applyHardmodeScore(score, difficulty);
-  // Per-act score is the points this run earned in its act. The client sends it as
-  // raw base points, so sanitize it, clamp it to the run's raw total (a forged act
-  // score cannot exceed the submitted score), then scale it like `score`.
-  // The act comes from the reached stage, never from the request body.
-  const act = stage >= 9 ? 2 : 1;
-  const rawActScore = body.act_score === undefined || body.act_score === null
-    ? rawScore
-    : safeInt(body.act_score, 0, 999999, 0);
-  let actScore = Math.min(rawActScore, rawScore);
-  if (mode === "story" && difficulty > 0) actScore = applyHardmodeScore(actScore, difficulty);
-  const wonDuplicate = Boolean(storyFinalWin && receipt && Number(receipt.won) === 1);
-  // Only the stage-12 final boss is a full story win. An earlier "won" is just a battle
-  // result: it keeps battle rewards but must not bump win counters or pay win rewards.
-  const rewardWon = storyFinalWin && !wonDuplicate && !impossibleSpeed && !invalidStage && !invalidCombatLog;
-  // max_stage advances only on a real boss clear or the stage-12 final; a
-  // creep/elite post (even with a forged won:true) keeps stage 0.
-  const clearedStage = storyFinalWin || (battleWon && enemyKind === "boss" && finalCombatOk);
-  const stageToWrite = !invalidCombatLog && clearedStage && !invalidStage ? stage : 0;
-
-  if (maint.frozen) {
     const lbMeta = await getGameLeaderboardMeta(env, user.uid);
     return json({
       ok: true,
-      frozen: true,
-      stats: await getPlayerGameStats(env, user.uid),
-      tg_synced: false,
+      accepted: true,
+      verification: "verified",
+      stats: serverStats,
+      meta_rewards: metaRewards,
+      tg_synced: tgSynced,
+      combat_shadow: combatShadow,
+      endless: endlessRoute,
       leaderboard: await enrichLeaderboardDifficulty(env, await getGameLeaderboard(env, 50)),
       endless_leaderboard: await getEndlessLeaderboard(env, 50),
       total_players: lbMeta.total_players,
       player_rank: lbMeta.player_rank,
     });
-  }
-
-  const receiptState: { existed: boolean; created: boolean; winClaimed?: boolean } = { existed: false, created: false };
-  const stats = await submitGameRun(env, {
-    userId: user.uid,
-    username: user.username,
-    displayName: user.displayName,
-    score,
-    stage: stageToWrite,
-    won: rewardWon,
-    turns,
-    damage: effectiveDamage,
-    mode,
-    endlessWave: effectiveEndlessWave,
-    runId: runId || undefined,
-    difficulty,
-    act,
-    actScore,
-    damageDelta,
-    receiptState,
-  });
-  // A concurrent duplicate can read an empty receipt, then lose the insert race.
-  // It must not pay meta rewards even though it got past the initial check.
-  const lostReceiptRace = !receiptState.existed && !receiptState.created;
-  const lostWinClaim = mode === "story" && rewardWon && !receiptState.winClaimed;
-
-  let tgSynced = false;
-  const cid = user.payload.cid, mid = user.payload.mid, imid = user.payload.imid;
-  if (score > 0 && ((cid && mid) || imid)) {
-    try {
-      await tgApi(env, "setGameScore", {
-        user_id: user.uid,
-        score: Math.max(score, Number(stats.leaderboard_score || stats.best_score || score)),
-        force: true,
-        disable_edit_message: false,
-        ...(cid ? { chat_id: cid } : {}),
-        ...(mid ? { message_id: mid } : {}),
-        ...(imid ? { inline_message_id: imid } : {}),
-      });
-      tgSynced = true;
-    } catch {
-      // Telegram may reject a score for an inline message that no longer exists.
-    }
-  }
-
-  // Serialize the reward half of one run. The score write above is idempotent;
-  // without this lock two parallel posts can read the same watermark and both
-  // compute a positive damage delta, paying twice.
-  const scoreLock = await acquireScoreLock(env, user.uid, runId);
-  if (!scoreLock) return apiError(429, "score_busy");
-  try {
-  let rewardDamage = mode === "endless"
-    ? Math.min(damageDelta, Math.max(3000, (effectiveEndlessWave || stage) * 4000))
-    : Math.min(damageDelta, Math.max(2000, stage * 3000));
-  if (turns > 300 || impossibleSpeed || invalidStage || invalidCombatLog || !endlessValid) rewardDamage = 0;
-  const forkPct = Math.max(0, Math.min(0.2, Number(body.fork_tug_pct) || 0));
-  // Combat metrics are client-reported. Zero-damage battle posts cannot progress achievements/quests.
-  const battleMetrics = battleWon && rewardDamage > 0 && !invalidStage && !impossibleSpeed;
-  // New logs carry per-turn counters; old logs fall back to the capped body values.
-  const logSynergies = logCounters ? logCounters.s : null;
-  const logSummons = logCounters ? logCounters.u : null;
-  const bodySynergies = Math.min(turns * 2, safeInt(body.synergies_triggered, 0, 20, 0));
-  const bodySummons = Math.min(turns, safeInt(body.summons_spawned, 0, 10, 0));
-  const synergiesTriggered = battleMetrics ? (logSynergies ?? bodySynergies) : 0;
-  const summonsSpawned = battleMetrics ? (logSummons ?? bodySummons) : 0;
-
-  let metaRewards: Record<string, any> | null = null;
-  const shouldPayReward = !invalidStage && !invalidCombatLog && !impossibleSpeed && endlessValid && !lostReceiptRace && !lostWinClaim
-    && (damageDelta > 0 || rewardWon || (mode === "story" && battleWon && rewardDamage > 0));
-  const claimKey = `${Math.max(0, Math.round(effectiveDamage))}:${rewardWon ? 1 : 0}:${battleWon ? 1 : 0}:${enemyKind}`;
-  const rewardClaimed = shouldPayReward
-    ? (runId ? await claimRunReward(env, user.uid, runId, claimKey) : true)
-    : false;
-  if (shouldPayReward && rewardClaimed) {
-    metaRewards = await awardRunRewards(env, {
-      user_id: user.uid,
-      damage: rewardDamage,
-      turns,
-      mode,
-      won: rewardWon,
-      stage,
-      endless_wave: effectiveEndlessWave,
-      battle_won: battleWon,
-      enemy_kind: enemyKind,
-      synergies_triggered: synergiesTriggered,
-      summons_spawned: summonsSpawned,
-      // Achievement progress only trusts counters that came from the battle log.
-      combat_metrics_from_log: Boolean(logCounters),
-      starter_lv1: Boolean(body.starter_lv1),
-      fork_tug_pct: forkPct,
-      run_id: runId,
-      run_total: effectiveDamage,
-      difficulty: mode === "story" ? difficulty : 0,
-    });
-  }
-  if (combatLog) {
-    await saveBattleLog(env, {
-      userId: user.uid,
-      runId,
-      mode,
-      stage,
-      battleDamage,
-      log: combatLog,
-    });
-  }
-  const lbMeta = await getGameLeaderboardMeta(env, user.uid);
-  return json({
-    ok: true,
-    stats,
-    meta_rewards: metaRewards,
-    tg_synced: tgSynced,
-    combat_shadow: combatShadow,
-    leaderboard: await enrichLeaderboardDifficulty(env, await getGameLeaderboard(env, 50)),
-    endless_leaderboard: await getEndlessLeaderboard(env, 50),
-    total_players: lbMeta.total_players,
-    player_rank: lbMeta.player_rank,
-  });
   } finally {
-    await releaseScoreLock(env, user.uid, runId);
+    await releaseScoreLock(env, user.uid, scoreLockKey);
   }
 }
 
@@ -772,7 +1103,13 @@ export async function handleGameApi(req: Request, env: Env, ctx: ExecutionContex
   if (m === "GET" && p === "/api/game/admin/analytics") return handleAdminAnalytics(req, env);
   if (m === "GET" && p === "/api/game/config") return handleGameConfig(req, env, ctx);
   if (m === "GET" && p === "/api/game/leaderboard") return handleLeaderboard(req, env);
+  if (m === "POST" && p === "/api/game/run/risk") return handleRiskChoice(req, env);
   if (m === "POST" && p === "/api/game/run/start") return handleRunStart(req, env);
+  if (m === "POST" && p === "/api/game/endless/start") return handleEndlessStart(req, env);
+  if (m === "GET" && p === "/api/game/endless/state") return handleEndlessState(req, env);
+  if (m === "POST" && p === "/api/game/endless/choose") return handleEndlessChoose(req, env);
+  if (m === "POST" && p === "/api/game/endless/trader") return handleEndlessTrader(req, env);
+  if (m === "POST" && p === "/api/game/endless/complete") return handleEndlessComplete(req, env);
   if (m === "POST" && p === "/api/game/score") return handleScore(req, env);
   if (m === "POST" && p === "/api/game/save") return handleSave(req, env);
   if (m === "POST" && p === "/api/game/deck") return handleDeck(req, env);

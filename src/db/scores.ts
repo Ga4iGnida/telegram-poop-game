@@ -337,6 +337,13 @@ export async function getPlayerGameStats(env: Env, userId: number): Promise<Game
             COALESCE(act2_best_score, 0) AS act2_best_score,
             COALESCE(act2_best_difficulty, 0) AS act2_best_difficulty,
             COALESCE(act2_max_stage, 0) AS act2_max_stage,
+            COALESCE(verified_battles, 0) AS verified_battles,
+            COALESCE(verified_damage, 0) AS verified_damage,
+            COALESCE(verified_score, 0) AS verified_score,
+            COALESCE(verified_max_stage, 0) AS verified_max_stage,
+            COALESCE(verified_endless_score, 0) AS verified_endless_score,
+            COALESCE(verified_endless_wave, 0) AS verified_endless_wave,
+            COALESCE(verification_status, 'legacy') AS verification_status,
             ${LB_SCORE_SQL} AS leaderboard_score
      FROM game_scores WHERE user_id = ?`,
     toInt(userId),
@@ -361,6 +368,13 @@ export async function getPlayerGameStats(env: Env, userId: number): Promise<Game
     act2_best_difficulty: Number(row.act2_best_difficulty || 0),
     act2_max_stage: Number(row.act2_max_stage || 0),
     leaderboard_score: Number(row.leaderboard_score || 0),
+    verified_battles: Number(row.verified_battles || 0),
+    verified_damage: Number(row.verified_damage || 0),
+    verified_score: Number(row.verified_score || 0),
+    verified_max_stage: Number(row.verified_max_stage || 0),
+    verified_endless_score: Number(row.verified_endless_score || 0),
+    verified_endless_wave: Number(row.verified_endless_wave || 0),
+    verification_status: (String(row.verification_status || "legacy") as GameStats["verification_status"]),
   };
 }
 
@@ -374,6 +388,10 @@ export async function getGameLeaderboard(env: Env, limit = 50, eventId?: string 
             COALESCE(act2_best_score, 0) AS act2_best_score,
             COALESCE(act2_best_difficulty, 0) AS act2_best_difficulty,
             COALESCE(act2_max_stage, 0) AS act2_max_stage,
+            COALESCE(verified_battles, 0) AS verified_battles,
+            COALESCE(verified_damage, 0) AS verified_damage,
+            COALESCE(verified_score, 0) AS verified_score,
+            COALESCE(verification_status, 'legacy') AS verification_status,
             ${LB_SCORE_SQL} AS leaderboard_score
      FROM game_scores
      ORDER BY leaderboard_score DESC, wins_count DESC, best_turns ASC, max_stage DESC, user_id ASC
@@ -399,6 +417,10 @@ export async function getGameLeaderboard(env: Env, limit = 50, eventId?: string 
     act2_best_difficulty: Number(row.act2_best_difficulty || 0),
     act2_max_stage: Number(row.act2_max_stage || 0),
     leaderboard_score: Number(row.leaderboard_score || 0),
+    verified_battles: Number(row.verified_battles || 0),
+    verified_damage: Number(row.verified_damage || 0),
+    verified_score: Number(row.verified_score || 0),
+    verification_status: String(row.verification_status || "legacy"),
     raid_crown: crownFor(crowns, Number(row.user_id)),
   }));
 }
@@ -408,10 +430,18 @@ export async function getEndlessLeaderboard(env: Env, limit = 50, eventId?: stri
     env,
     `SELECT user_id, username, display_name,
             COALESCE(endless_best_score, 0) AS endless_best_score,
-            COALESCE(endless_best_wave, 0) AS endless_best_wave
+            COALESCE(endless_best_wave, 0) AS endless_best_wave,
+            COALESCE(verified_battles, 0) AS verified_battles,
+            COALESCE(verified_endless_score, 0) AS verified_endless_score,
+            COALESCE(verified_endless_wave, 0) AS verified_endless_wave,
+            COALESCE(verification_status, 'legacy') AS verification_status
      FROM game_scores
      WHERE COALESCE(endless_best_score, 0) > 0 OR COALESCE(endless_best_wave, 0) > 0
-     ORDER BY endless_best_wave DESC, endless_best_score DESC, user_id ASC
+     ORDER BY
+       CASE WHEN COALESCE(verified_endless_wave, 0) > 0 THEN 0 ELSE 1 END ASC,
+       CASE WHEN COALESCE(verified_endless_wave, 0) > 0 THEN verified_endless_wave ELSE 0 END DESC,
+       CASE WHEN COALESCE(verified_endless_wave, 0) > 0 THEN verified_endless_score ELSE 0 END DESC,
+       endless_best_wave DESC, endless_best_score DESC, user_id ASC
      LIMIT ?`,
     Math.max(1, toInt(limit) || 50),
   );
@@ -423,6 +453,12 @@ export async function getEndlessLeaderboard(env: Env, limit = 50, eventId?: stri
     display_name: String(row.display_name || "Игрок"),
     endless_best_score: Number(row.endless_best_score || 0),
     endless_best_wave: Number(row.endless_best_wave || 0),
+    verified_battles: Number(row.verified_battles || 0),
+    verified_endless_score: Number(row.verified_endless_score || 0),
+    verified_endless_wave: Number(row.verified_endless_wave || 0),
+    verification_status: String(row.verification_status || "legacy"),
+    endless_verified: Number(row.verified_endless_wave || 0) > 0,
+    endless_wave_source: Number(row.verified_endless_wave || 0) > 0 ? "verified" : "legacy",
     raid_crown: crownFor(crowns, Number(row.user_id)),
   }));
 }
@@ -498,6 +534,9 @@ export async function resetAllGameScoresKeepNames(env: Env): Promise<number> {
          endless_best_wave = 0,
          act1_best_score = 0, act1_best_difficulty = 0, act1_max_stage = 0,
          act2_best_score = 0, act2_best_difficulty = 0, act2_max_stage = 0,
+         verified_battles = 0, verified_damage = 0, verified_score = 0,
+         verified_max_stage = 0, verified_endless_score = 0, verified_endless_wave = 0,
+         verification_status = 'legacy',
          updated_at = CURRENT_TIMESTAMP`,
   );
   return Number(countRow?.n ?? 0);
@@ -525,6 +564,7 @@ export async function resetAllPlayerProgressKeepNames(env: Env): Promise<void> {
     stmt(env, "DELETE FROM game_run_receipts"),
     stmt(env, "DELETE FROM game_run_reward_claims"),
     stmt(env, "DELETE FROM game_battle_logs"),
+    stmt(env, "DELETE FROM game_battle_results"),
   ]);
 }
 
@@ -539,6 +579,9 @@ export async function adminResetSinglePlayerKeepName(env: Env, userId: number): 
            endless_best_score = 0, endless_best_wave = 0,
            act1_best_score = 0, act1_best_difficulty = 0, act1_max_stage = 0,
            act2_best_score = 0, act2_best_difficulty = 0, act2_max_stage = 0,
+           verified_battles = 0, verified_damage = 0, verified_score = 0,
+           verified_max_stage = 0, verified_endless_score = 0, verified_endless_wave = 0,
+           verification_status = 'legacy',
            updated_at = CURRENT_TIMESTAMP
        WHERE user_id = ?`,
       uid,
@@ -546,6 +589,7 @@ export async function adminResetSinglePlayerKeepName(env: Env, userId: number): 
     stmt(env, "DELETE FROM game_run_receipts WHERE user_id = ?", uid),
     stmt(env, "DELETE FROM game_run_reward_claims WHERE user_id = ?", uid),
     stmt(env, "DELETE FROM game_battle_logs WHERE user_id = ?", uid),
+    stmt(env, "DELETE FROM game_battle_results WHERE user_id = ?", uid),
   ]);
   return getPlayerGameStats(env, uid);
 }
@@ -559,6 +603,7 @@ export async function adminDeleteGamePlayer(env: Env, userId: number): Promise<b
     stmt(env, "DELETE FROM game_run_receipts WHERE user_id = ?", uid),
     stmt(env, "DELETE FROM game_run_reward_claims WHERE user_id = ?", uid),
     stmt(env, "DELETE FROM game_battle_logs WHERE user_id = ?", uid),
+    stmt(env, "DELETE FROM game_battle_results WHERE user_id = ?", uid),
     ...PLAYER_META_WIPE_TABLES.map((tbl) => stmt(env, `DELETE FROM ${tbl} WHERE user_id = ?`, uid)),
     stmt(env, "DELETE FROM raid_solo_runs WHERE user_id = ?", uid),
   ]);
@@ -611,6 +656,7 @@ export async function getGameAggregateStats(env: Env): Promise<AnyObj> {
               COALESCE(SUM(total_runs), 0) AS total_runs,
               COALESCE(SUM(wins_count), 0) AS total_wins,
               COALESCE(SUM(total_damage), 0) AS total_damage,
+              COALESCE(SUM(verified_damage), 0) AS verified_damage,
               COALESCE(MAX(best_score), 0) AS top_score,
               COALESCE(SUM(CASE WHEN wins_count > 0 THEN 1 ELSE 0 END), 0) AS winners_count,
               COALESCE(SUM(CASE WHEN total_runs > 0 THEN 1 ELSE 0 END), 0) AS active_players
@@ -639,6 +685,7 @@ export async function getGameAggregateStats(env: Env): Promise<AnyObj> {
     total_runs: toInt(r.total_runs),
     total_wins: toInt(r.total_wins),
     total_damage: toInt(r.total_damage),
+    verified_damage: toInt(r.verified_damage),
     top_score: toInt(r.top_score),
     winners_count: toInt(r.winners_count),
     active_players: toInt(r.active_players),

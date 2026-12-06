@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest";
+﻿import { beforeEach, describe, expect, it } from "vitest";
 import worker from "../src/index";
 import { createTestEnv, queryTestDb, type TestEnv } from "./helpers/d1";
+import { seedVerifiedScore } from "./helpers/verified";
 import { signGameToken } from "../src/lib/token";
 import { createHash, createHmac } from "node:crypto";
 
@@ -55,6 +56,8 @@ async function post(env: TestEnv, path: string, body: unknown, tok?: string) {
         battle_log: testCombatLog(battleDamage, battleTurns),
       };
     }
+    const scoreToken = String((payload as Record<string, unknown>).token || tok || "");
+    if (scoreToken) payload = await seedVerifiedScore(env, scoreToken, payload as Record<string, unknown>);
   }
   return call(env, path, {
     method: "POST",
@@ -220,7 +223,7 @@ describe("http api", () => {
 
   it("rejects login-widget with invalid HMAC", async () => {
     const authDate = Math.floor(Date.now() / 1000);
-    // Wrong hash — should be rejected regardless of token used
+    // Wrong hash вЂ” should be rejected regardless of token used
     const widgetPayload = { id: "42", first_name: "Faker", auth_date: String(authDate), hash: "deadbeef".repeat(8) };
     const r = await call(env, "/api/game/auth/login-widget", {
       method: "POST",
@@ -276,7 +279,9 @@ describe("http api", () => {
     expect(sync.status).toBe(200);
     const data = await sync.json() as any;
     expect(data.delta).toBe(1000);
+    expect(data.verified).toBe(false);
     expect(data.raid.current_hp).toBe(4_999_000);
+    expect(data.participant.verification_status).toBe("unverified");
     // Lowering the cumulative damage within the same run must not add damage.
     const lower = await (await post(env, "/api/game/raid/sync", {
       token: tok, event_id: "sonya_syphilis", run_damage: 999, run_id: "raid-1", kents_killed: 1, run_finished: false,
@@ -299,8 +304,13 @@ describe("http api", () => {
     const configQueries = e.__queries() - beforeConfig;
     expect(configQueries, `config used ${configQueries} queries`).toBeLessThan(50);
 
+    const scoreBody = await seedVerifiedScore(e, tok, {
+      token: tok, score: 100, stage: 1, won: true, turns: 5, damage: 100, run_id: "q-1",
+    });
     const beforeScore = e.__queries();
-    await post(e, "/api/game/score", { token: tok, score: 100, stage: 1, won: true, turns: 5, damage: 100, run_id: "q-1" });
+    await call(e, "/api/game/score", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(scoreBody),
+    });
     const scoreQueries = e.__queries() - beforeScore;
     expect(scoreQueries, `score used ${scoreQueries} queries`).toBeLessThan(50);
 
@@ -356,7 +366,7 @@ describe("http api", () => {
       turns: 30, damage: 100, run_id: "wave-9999",
     })).json() as any;
     expect(endless.stats.best_score).toBeLessThanOrEqual(5000);
-    expect(endless.meta_rewards.xp).toBeLessThan(1000);
+    expect(endless.meta_rewards.gained_xp).toBeLessThan(1000);
     const meta = await (await authed(e, "/api/game/meta/state", tok)).json() as any;
     expect(meta.profile.stats.max_endless_wave).toBe(1);
   });
@@ -384,7 +394,7 @@ describe("http api", () => {
     expect(act2.meta_rewards).toBeTruthy();
   });
 
-  it("blocks story stages ahead of progress but allows the first stage", async () => {
+  it("blocks campaign progression without a verified combat replay", async () => {
     const e = createTestEnv();
     const tok = await token(e, 79);
     const score = (body: Record<string, unknown>) => post(e, "/api/game/score", { token: tok, mode: "story", turns: 10, ...body });
@@ -397,12 +407,13 @@ describe("http api", () => {
     const meta = await (await authed(e, "/api/game/meta/state", tok)).json() as any;
     expect(meta.profile.stats.story_wins || 0).toBe(0);
 
-    const first = await (await score({ score: 100, stage: 1, won: false, battle_won: true, enemy_kind: "boss", damage: 100, run_id: "gate-1" })).json() as any;
+    const first = await (await score({ score: 100, stage: 1, won: false, battle_won: true, enemy_kind: "boss", __serverEnemyKind: "creep", damage: 100, run_id: "gate-1" })).json() as any;
     expect(first.stats.best_score).toBe(100);
-    expect(first.stats.max_stage).toBe(1);
+    expect(first.stats.max_stage).toBe(0); // trusted creep win does not advance the campaign
 
     const second = await (await score({ score: 200, stage: 2, won: true, damage: 200, run_id: "gate-2" })).json() as any;
-    expect(second.stats.best_score).toBe(200);
+    expect(second.stats.best_score).toBe(100);
+    expect(second.stats.max_stage).toBe(0);
     expect(second.stats.wins_count).toBe(0);
   });
 
@@ -436,22 +447,26 @@ describe("http api", () => {
     const e = createTestEnv();
     const tok = await token(e, 80);
     const score = (runId: string) => post(e, "/api/game/score", {
-      token: tok, mode: "story", score: 500, stage: 1, won: true, battle_won: true, enemy_kind: "boss",
+      token: tok, mode: "story", score: 500, stage: 1, won: true, battle_won: true, enemy_kind: "boss", __serverEnemyKind: "creep",
       turns: 10, damage: 500, run_id: runId,
     });
 
     const first = await (await score("stage1-a")).json() as any;
     const second = await (await score("stage1-b")).json() as any;
     const third = await (await score("stage1-c")).json() as any;
-    expect(first.meta_rewards.gained_tugriki).toBeGreaterThanOrEqual(40);
+    expect(first.meta_rewards.gained_tugriki).toBeGreaterThanOrEqual(10);
     expect(second.meta_rewards.gained_tugriki).toBeLessThan(first.meta_rewards.gained_tugriki / 3);
     expect(third.meta_rewards.gained_tugriki).toBeLessThanOrEqual(second.meta_rewards.gained_tugriki);
 
     const meta = await (await authed(e, "/api/game/meta/state", tok)).json() as any;
     expect(meta.profile.stats.story_wins || 0).toBe(0);
     expect(meta.profile.tugriki).toBeLessThan(100);
-    expect(third.stats.max_stage).toBe(1);
+    expect(third.stats.max_stage).toBe(0);
     expect(third.stats.wins_count).toBe(0);
+    // A forged `enemy_kind: "boss"` must not close a case file or open Act II.
+    expect(meta.profile.stats.story_stage_clears || {}).toEqual({});
+    expect(meta.profile.stats.story_cases_closed || 0).toBe(0);
+    expect(Boolean(meta.profile.story_cleared_tanya)).toBe(false);
   });
 
   it("does not count zero-damage battle posts as combat progress", async () => {
@@ -518,7 +533,8 @@ describe("http api", () => {
 
     const bad = await (await score({
       score: 100, won: false, battle_won: true, enemy_kind: "creep", damage: 100,
-      battle_damage: 100, battle_turns: 1, battle_log: [{ t: 1, d: 50, hp: 80, e: 3 }], run_id: "log-bad",
+      battle_damage: 100, battle_turns: 1, battle_log: [{ t: 1, d: 50, hp: 80, e: 3 }],
+      run_id: "log-bad", __unverified: true,
     })).json() as any;
     expect(bad.meta_rewards).toBeFalsy();
     expect(Number(queryTestDb<{ n: number }>(e, "SELECT COUNT(*) AS n FROM game_battle_logs")[0].n)).toBe(1);
@@ -539,8 +555,8 @@ describe("http api", () => {
     expect(res.meta_rewards).toBeTruthy();
     const meta = await (await authed(e, "/api/game/meta/state", tok)).json() as any;
     const ach = (id: string) => meta.achievements.find((a: any) => a.id === id);
-    expect(ach("ach_synergy_100").progress).toBe(3);
-    expect(ach("ach_summons_150").progress).toBe(2);
+    expect(ach("ach_synergy_100").progress).toBe(0);
+    expect(ach("ach_summons_150").progress).toBe(0);
     const stored = JSON.parse(String(queryTestDb<{ log_json: string }>(
       e, "SELECT log_json FROM game_battle_logs WHERE user_id=?", 88,
     )[0].log_json));
@@ -571,11 +587,62 @@ describe("http api", () => {
     expect(res.meta_rewards).toBeTruthy();
     const meta = await (await authed(e, "/api/game/meta/state", tok)).json() as any;
     const dq = meta.daily_quests.quests;
-    expect(dq.find((q: any) => q.id === "dq_synergy").progress).toBe(20);
-    expect(dq.find((q: any) => q.id === "dq_summon").progress).toBe(10);
+    expect(dq.find((q: any) => q.id === "dq_synergy").progress).toBe(0);
+    expect(dq.find((q: any) => q.id === "dq_summon").progress).toBe(0);
     const ach = (id: string) => meta.achievements.find((a: any) => a.id === id);
     expect(ach("ach_synergy_100").progress).toBe(0);
     expect(ach("ach_summons_150").progress).toBe(0);
+  });
+
+  it("serializes two different concurrent runs without losing rewards", async () => {
+    const e = createTestEnv();
+    const seqTok = await token(e, 97);
+    const parTok = await token(e, 98);
+    const body = (tok: string, runId: string) => ({
+      token: tok, mode: "story", score: 100, stage: 1, won: false, battle_won: true,
+      enemy_kind: "creep", turns: 10, damage: 100, run_id: runId,
+    });
+    await post(e, "/api/game/score", body(seqTok, "seq-a"));
+    await post(e, "/api/game/score", body(seqTok, "seq-b"));
+    await Promise.all([
+      post(e, "/api/game/score", body(parTok, "par-a")),
+      post(e, "/api/game/score", body(parTok, "par-b")),
+    ]);
+    const seqMeta = await (await authed(e, "/api/game/meta/state", seqTok)).json() as any;
+    const parMeta = await (await authed(e, "/api/game/meta/state", parTok)).json() as any;
+    expect(parMeta.profile.tugriki).toBe(seqMeta.profile.tugriki);
+    expect(parMeta.profile.stats.total_damage).toBe(seqMeta.profile.stats.total_damage);
+    expect(queryTestDb<{ n: number }>(e, "SELECT COUNT(*) AS n FROM game_run_receipts WHERE user_id = 98")[0].n).toBe(2);
+    expect(queryTestDb<{ n: number }>(e, "SELECT COUNT(*) AS n FROM game_run_locks WHERE user_id = 98")[0].n).toBe(0);
+  });
+
+  it("serializes identical concurrent score posts to one reward", async () => {
+    const e = createTestEnv();
+    const singleTok = await token(e, 95);
+    const doubleTok = await token(e, 96);
+    const body = (tok: string) => ({
+      token: tok, mode: "story", score: 300, stage: 1, won: false, battle_won: true,
+      enemy_kind: "creep", turns: 10, damage: 300, run_id: "race-same",
+    });
+    const single = await post(e, "/api/game/score", body(singleTok));
+    expect(single.status).toBe(200);
+    const [a, b] = await Promise.all([
+      post(e, "/api/game/score", body(doubleTok)),
+      post(e, "/api/game/score", body(doubleTok)),
+    ]);
+    expect(a.status).toBe(200);
+    expect(b.status).toBe(200);
+
+    const singleMeta = await (await authed(e, "/api/game/meta/state", singleTok)).json() as any;
+    const doubleMeta = await (await authed(e, "/api/game/meta/state", doubleTok)).json() as any;
+    expect(doubleMeta.profile.tugriki).toBe(singleMeta.profile.tugriki);
+    expect(doubleMeta.profile.stats.total_damage).toBe(singleMeta.profile.stats.total_damage);
+    expect(queryTestDb<{ n: number }>(
+      e, "SELECT COUNT(*) AS n FROM game_run_receipts WHERE user_id = 96 AND run_id = 'race-same'",
+    )[0].n).toBe(1);
+    expect(queryTestDb<{ n: number }>(
+      e, "SELECT COUNT(*) AS n FROM game_run_locks WHERE user_id = 96",
+    )[0].n).toBe(0);
   });
 
   it("rejects battle logs with out-of-range or over-budget combat counters", async () => {
@@ -586,13 +653,13 @@ describe("http api", () => {
         enemy_kind: "creep", damage: 100, battle_damage: 100, ...body,
       });
     const perRow = await (await score({
-      token: await token(e, 90), turns: 10, battle_turns: 1,
+      token: await token(e, 90), turns: 10, battle_turns: 1, __unverified: true,
       battle_log: [{ t: 1, d: 100, hp: 80, e: 3, s: 21, u: 1, k: 0 }], run_id: "log-s21",
     })).json() as any;
     expect(perRow.meta_rewards).toBeFalsy();
 
     const overBudget = await (await score({
-      token: await token(e, 91), turns: 2, battle_turns: 2,
+      token: await token(e, 91), turns: 2, battle_turns: 2, __unverified: true,
       battle_log: [
         { t: 1, d: 50, hp: 80, e: 3, s: 0, u: 3, k: 0 },
         { t: 2, d: 50, hp: 80, e: 3, s: 0, u: 2, k: 0 },
@@ -753,7 +820,8 @@ describe("http api", () => {
     expect(first.delta).toBeLessThan(250_000);
     expect(second.delta).toBeLessThan(250_000);
     expect(first.raid.current_hp - second.raid.current_hp).toBe(second.delta);
-    expect(second.meta_rewards?.gained_tugriki || 0).toBeLessThan(4050);
+    expect(second.meta_rewards).toBeNull();
+    expect(second.reward_blocked).toBe("unverified");
 
     unlockAct1(e, 76);
     const tok2 = await token(e, 76);
@@ -788,7 +856,7 @@ describe("http api", () => {
     expect((await r.json() as any).delta).toBe(500);
   });
 
-  it("pays solo ally XP once per kent/phase, not per boss-HP checkpoint", async () => {
+  it("does not pay solo ally XP from client checkpoints without a replay", async () => {
     const e = createTestEnv();
     unlockAct1(e, 79);
     const tok = await token(e, 79);
@@ -806,7 +874,8 @@ describe("http api", () => {
     const firstKent = await (await progress({
       kents_killed: 1, phase_index: 0, boss_hp: null, battle_won: true, enemy_kind: "creep",
     })).json() as any;
-    expect(firstKent.ally_rewards?.xp || 0).toBeGreaterThan(0);
+    expect(firstKent.ally_rewards).toBeNull();
+    expect(firstKent.reward_blocked).toBe("unverified");
     // A kent checkpoint sends null: the server keeps the last stored (clamped) boss HP.
     expect(firstKent.run.run_state.boss_hp).toBe(900);
 
@@ -824,7 +893,8 @@ describe("http api", () => {
     const bossHpChunk = await (await progress({
       kents_killed: 1, phase_index: 1, boss_hp: 300, battle_won: true, enemy_kind: "boss",
     })).json() as any;
-    expect(bossHpChunk.ally_rewards?.xp || 0).toBeGreaterThan(0);
+    expect(bossHpChunk.ally_rewards).toBeNull();
+    expect(bossHpChunk.reward_blocked).toBe("unverified");
 
     const nextChunk = await (await progress({
       kents_killed: 1, phase_index: 1, boss_hp: 200, battle_won: true, enemy_kind: "boss",
@@ -838,7 +908,161 @@ describe("http api", () => {
     const finish = await (await post(e, "/api/game/raid/solo/finish", {
       token: tok, event_id: "sonya_syphilis", won: true, damage: 999999,
     })).json() as any;
-    expect(finish.rewards?.xp || 0).toBeGreaterThan(0);
+    expect(finish.rewards).toBeNull();
+    expect(finish.reward_blocked).toBe("unverified");
+  });
+});
+
+describe("case purchase HTTP ledger", () => {
+  let env: TestEnv;
+  beforeEach(() => {
+    env = createTestEnv();
+  });
+
+  function setCaseMeta(uid: number, tugriki: number): void {
+    env.__db.prepare(
+      `INSERT INTO player_meta (user_id, tugriki, stats) VALUES (?, ?, '{}')
+       ON CONFLICT(user_id) DO UPDATE SET tugriki = excluded.tugriki, stats = excluded.stats`,
+    ).run(uid, tugriki);
+  }
+
+  function cards(uid: number): number {
+    return Number(queryTestDb<{ c: number }>(env, "SELECT COUNT(*) AS c FROM player_cards WHERE user_id = ?", uid)[0]?.c || 0);
+  }
+
+  function balance(uid: number): number {
+    return Number(queryTestDb<{ t: number }>(env, "SELECT tugriki AS t FROM player_meta WHERE user_id = ?", uid)[0]?.t || 0);
+  }
+
+  it("replays one purchase_id without a second debit or grant", async () => {
+    const uid = 710;
+    const tok = await token(env, uid);
+    setCaseMeta(uid, 5000);
+    const purchaseId = "case-http-idem-0001";
+
+    const first = await post(env, "/api/game/shop/case/open", {
+      token: tok, banner_id: "standard", count: 1, purchase_id: purchaseId,
+    }, tok);
+    expect(first.status).toBe(200);
+    const firstBody = await first.json() as any;
+    expect(firstBody.ok).toBe(true);
+    expect(firstBody.purchase_id).toBe(purchaseId);
+    const afterFirst = { balance: balance(uid), cards: cards(uid), rewards: firstBody.rewards };
+
+    const second = await post(env, "/api/game/shop/case/open", {
+      token: tok, banner_id: "standard", count: 5, purchase_id: purchaseId,
+    }, tok);
+    expect(second.status).toBe(200);
+    const secondBody = await second.json() as any;
+    expect(secondBody.purchase_id).toBe(purchaseId);
+    expect(secondBody.rewards).toEqual(afterFirst.rewards);
+    expect(balance(uid)).toBe(afterFirst.balance);
+    expect(cards(uid)).toBe(afterFirst.cards);
+  });
+
+  it("recovers after a simulated worker batch failure with the same id", async () => {
+    const uid = 711;
+    const tok = await token(env, uid);
+    setCaseMeta(uid, 5000);
+    const purchaseId = "case-http-recovery-0001";
+    env.__db.exec(
+      "CREATE TRIGGER fail_case_http_debit BEFORE UPDATE OF tugriki ON player_meta BEGIN SELECT RAISE(ABORT, 'boom'); END",
+    );
+
+    const failed = await post(env, "/api/game/shop/case/open", {
+      token: tok, banner_id: "standard", purchase_id: purchaseId,
+    }, tok);
+    expect(failed.status).toBe(400);
+    expect(balance(uid)).toBe(5000);
+
+    env.__db.exec("DROP TRIGGER fail_case_http_debit");
+    const recovered = await post(env, "/api/game/shop/case/open", {
+      token: tok, banner_id: "standard", purchase_id: purchaseId,
+    }, tok);
+    expect(recovered.status).toBe(200);
+    expect((await recovered.json() as any).ok).toBe(true);
+    expect(balance(uid)).toBeLessThan(5000);
+  });
+
+  it("allows only one of two concurrent requests with the same id", async () => {
+    const uid = 712;
+    const tok = await token(env, uid);
+    setCaseMeta(uid, 5000);
+    const purchaseId = "case-http-concurrent-0001";
+
+    const [a, b] = await Promise.all([
+      post(env, "/api/game/shop/case/open", { token: tok, banner_id: "standard", purchase_id: purchaseId }, tok),
+      post(env, "/api/game/shop/case/open", { token: tok, banner_id: "standard", purchase_id: purchaseId }, tok),
+    ]);
+    const bodies = [await a.json() as any, await b.json() as any];
+    expect(bodies.filter((x) => x.ok === true).length).toBeGreaterThanOrEqual(1);
+    if (bodies.every((x) => x.ok === true)) expect(bodies[1].rewards).toEqual(bodies[0].rewards);
+    expect(balance(uid)).toBeLessThan(5000);
+    expect(queryTestDb<{ c: number }>(
+      env, "SELECT COUNT(*) AS c FROM game_shop_purchases WHERE user_id = ? AND purchase_id = ?", uid, purchaseId,
+    )[0].c).toBe(1);
+  });
+
+  it("does not debit a second different purchase when the balance is exhausted", async () => {
+    const uid = 715;
+    const tok = await token(env, uid);
+    setCaseMeta(uid, 150);
+
+    const first = await post(env, "/api/game/shop/case/open", {
+      token: tok, banner_id: "standard", purchase_id: "case-http-different-0001",
+    }, tok);
+    expect(first.status).toBe(200);
+    const remaining = balance(uid);
+    expect(remaining).toBeLessThan(120);
+
+    const second = await post(env, "/api/game/shop/case/open", {
+      token: tok, banner_id: "standard", purchase_id: "case-http-different-0002",
+    }, tok);
+    expect(second.status).toBe(400);
+    expect(balance(uid)).toBe(remaining);
+  });
+
+  it("does not spend paid currency on a random case", async () => {
+    const uid = 713;
+    const tok = await token(env, uid);
+    setCaseMeta(uid, 1000);
+    env.__db.prepare("UPDATE player_meta SET tugriki_paid = 1000 WHERE user_id = ?").run(uid);
+
+    const res = await post(env, "/api/game/shop/case/open", {
+      token: tok, banner_id: "standard", purchase_id: "case-http-paid-0001",
+    }, tok);
+    expect(res.status).toBe(400);
+    expect(balance(uid)).toBe(1000);
+    expect(cards(uid)).toBe(0);
+  });
+
+  it("ignores client price/reward fields and rejects a purchase-id collision", async () => {
+    const uid = 714;
+    const tok = await token(env, uid);
+    setCaseMeta(uid, 5000);
+
+    const tampered = await post(env, "/api/game/shop/case/open", {
+      token: tok,
+      banner_id: "standard",
+      purchase_id: "case-http-tamper-0001",
+      price: 0,
+      rewards: [{ card_id: "definitely_not_a_card", rarity: "legendary" }],
+    }, tok);
+    expect(tampered.status).toBe(200);
+    const body = await tampered.json() as any;
+    expect(body.price).toBeGreaterThan(0);
+    expect(body.rewards).not.toEqual([{ card_id: "definitely_not_a_card", rarity: "legendary" }]);
+
+    env.__db.prepare(
+      `INSERT INTO game_shop_purchases
+         (user_id, purchase_id, kind, ref, day_key, status, paid, price, result_json)
+       VALUES (?, ?, 'daily_card', 'x', '', 'completed', 1, 1, '{}')`,
+    ).run(uid, "case-http-collision-0001");
+    const collision = await post(env, "/api/game/shop/case/open", {
+      token: tok, banner_id: "standard", purchase_id: "case-http-collision-0001",
+    }, tok);
+    expect(collision.status).toBe(400);
+    expect((await collision.json() as any).error).toBe("purchase_id_conflict");
   });
 });
 
