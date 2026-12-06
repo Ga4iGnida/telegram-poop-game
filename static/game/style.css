@@ -7713,20 +7713,52 @@ html.animations-off .status-chip { animation: none !important; transition: none 
 }
 
 /* GDD v1.0 Phase 2: Horizontal Landscape-First Battle Layout (Slay the Spire x Task Bar Hero) */
+@media (orientation: landscape) {
+  #app {
+    padding-left: max(6px, env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px));
+    padding-right: max(6px, env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px));
+  }
+}
+
 @media (min-width: 640px), (orientation: landscape) {
   #app:has(#screen-battle.active) {
     max-width: min(960px, 96vw);
   }
   #screen-battle.active {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: auto 1fr auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto;
     grid-template-areas:
-      "top top"
       "hero boss"
+      "log log"
+      "summon summon"
       "hand hand";
-    gap: 8px;
-    align-items: end;
+    gap: 6px 10px;
+    align-items: start;
+    align-content: start;
+    overflow-y: auto;
+    min-height: 0;
+  }
+  #screen-battle .hero-zone {
+    grid-area: hero;
+    min-width: 0;
+  }
+  #screen-battle .boss-zone {
+    grid-area: boss;
+    min-width: 0;
+  }
+  #screen-battle .battle-log {
+    grid-area: log;
+    margin: 0;
+  }
+  #screen-battle .summon-bar {
+    grid-area: summon;
+    justify-content: center;
+  }
+  #screen-battle .hand-container {
+    grid-area: hand;
+    min-width: 0;
+    margin-top: 0;
   }
   #screen-battle .hp-text {
     white-space: nowrap;
@@ -7735,22 +7767,36 @@ html.animations-off .status-chip { animation: none !important; transition: none 
     flex-shrink: 0;
     white-space: nowrap;
   }
-  #screen-battle .battle-topbar { grid-area: top; }
-  #screen-battle .hero-zone {
-    grid-area: hero;
+  #screen-battle #boss-statuses,
+  #screen-battle #hero-statuses {
     display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-height: none;
+    overflow: visible;
   }
-  #screen-battle .boss-zone {
-    grid-area: boss;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
+}
+
+@media (min-width: 720px) and (min-height: 600px) {
+  #screen-battle .hero-zone .portrait-box,
+  #screen-battle .boss-zone .portrait-box {
+    width: 88px;
+    height: 88px;
+    image-rendering: pixelated;
   }
-  #screen-battle .hand-container,
-  #screen-battle .battle-footer {
-    grid-area: hand;
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  #screen-battle .hero-zone .portrait-box,
+  #screen-battle .boss-zone .portrait-box {
+    width: 52px;
+    height: 52px;
+  }
+  #screen-battle .play-card {
+    min-height: 92px;
+  }
+  #screen-battle .card-art {
+    height: 36px;
   }
 }
 
@@ -7766,27 +7812,7 @@ html.animations-off .status-chip { animation: none !important; transition: none 
   .vfx-melee-lunge { animation: none; }
 }
 
-/* GDD v1.0 Phase 2: Full-body pixel sprite framing & Boss/Phase2 lunges */
-@media (min-width: 640px), (orientation: landscape) {
-  #screen-battle .hero-zone .portrait-box,
-  #screen-battle .boss-zone .portrait-box {
-    width: 112px;
-    height: 112px;
-    image-rendering: pixelated;
-  }
-  #screen-battle .summon-bar {
-    grid-column: 1 / -1;
-    justify-content: center;
-  }
-  #screen-battle #boss-statuses,
-  #screen-battle #hero-statuses {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    max-height: none;
-    overflow: visible;
-  }
-}
+
 
 @keyframes vfxBossLunge {
   0% { transform: translateX(0) scale(1); }
