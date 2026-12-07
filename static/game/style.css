@@ -8174,38 +8174,145 @@ html.animations-off .status-chip { animation: none !important; transition: none 
 /* Landscape battle v5: top-left stats HUD + compact hero box + roomy summons */
 @media (orientation: landscape) {
   #screen-battle.active {
-    grid-template-columns: auto minmax(0, 1fr) minmax(0, 30%);
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
   #screen-battle .hero-stats-box {
     flex: 0 1 auto;
-    width: clamp(165px, 24vw, 240px);
-    max-width: 240px;
+    width: auto;
+    max-width: none;
+    padding: 6px 8px;
   }
-  #screen-battle #hero-synergies {
+  #screen-battle .hero-portrait-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+  }
+  #screen-battle .hero-arena-name {
+    font-size: calc(10px * var(--fs));
+    color: #f4e6c2;
+    text-align: center;
+    max-width: 82px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #screen-battle .hero-bars {
     position: fixed;
     top: max(6px, env(safe-area-inset-top, 0px));
     left: max(10px, env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px));
-    z-index: 55;
+    z-index: 56;
+    width: clamp(190px, 28vw, 275px);
+    padding: 5px 8px;
+    background: rgba(12, 14, 13, 0.86);
+    border: 1px solid rgba(216, 184, 112, 0.4);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  #screen-battle #hero-synergies {
+    position: static;
     display: flex;
     flex-wrap: nowrap;
     align-items: center;
-    gap: 4px;
-    margin: 0;
-    padding: 3px 6px;
-    background: rgba(10, 12, 11, 0.78);
-    border: 1px solid rgba(216, 184, 112, 0.35);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+    gap: 3px;
+    margin: 2px 0 0;
+    padding: 2px 4px;
+    background: rgba(8, 10, 9, 0.72);
+    border: 1px solid rgba(216, 184, 112, 0.25);
+    box-shadow: none;
   }
-  #screen-battle #hero-statuses {
+  #screen-battle #hero-statuses,
+  #screen-battle #boss-statuses {
+    display: none !important;
+  }
+  #screen-battle .boss-hud-top {
     position: fixed;
-    top: calc(30px + max(6px, env(safe-area-inset-top, 0px)));
-    left: max(10px, env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px));
-    z-index: 55;
-    max-width: 50vw;
-    margin: 0;
+    top: calc(36px + max(6px, env(safe-area-inset-top, 0px)));
+    right: max(10px, env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px));
+    z-index: 56;
+    width: clamp(200px, 30vw, 310px);
+    padding: 5px 8px;
+    background: rgba(12, 14, 13, 0.86);
+    border: 1px solid rgba(224, 93, 56, 0.45);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  #screen-battle .boss-zone {
+    padding: 6px 8px;
+    width: auto;
+    max-width: 190px;
+  }
+  #screen-battle .boss-card-row {
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    text-align: center;
+  }
+  #screen-battle .boss-info {
+    align-items: center;
   }
   #screen-battle .summon-bar {
-    justify-content: flex-start;
-    padding: 0 4px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    width: 100%;
+    padding: 0 6px;
+    align-items: end;
+  }
+  #screen-battle .summon-bar.hidden {
+    display: none;
+  }
+  #screen-battle .summon-half {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+  }
+  #screen-battle .summon-half-hero { justify-content: flex-start; }
+  #screen-battle .summon-half-boss { justify-content: flex-end; }
+  #screen-battle .hand-container {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "cards end" "cards sort";
+  }
+  #screen-battle .deck-pill {
+    position: fixed;
+    left: max(8px, env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px));
+    bottom: clamp(104px, 30vh, 210px);
+    z-index: 54;
+    background: rgba(12, 14, 13, 0.82);
+    border: 1px solid rgba(216, 184, 112, 0.35);
+    padding: 3px 5px;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    max-width: 68px;
+  }
+}
+
+.portrait-battle-lock { display: none; }
+.battle-only-btn { display: none; }
+body:has(#screen-battle.active) .battle-only-btn { display: inline-flex; align-items: center; }
+body:has(#screen-battle.active) #btn-home { display: none; }
+.effects-pill-btn { padding: 2px 6px; font-size: calc(8.5px * var(--fs)); line-height: 1.15; }
+.hm-mods-group summary { cursor: pointer; font-weight: bold; color: #f0c975; padding: 4px 0; }
+@media (orientation: portrait) {
+  .hero-arena-name { display: none; }
+  #screen-battle.active .portrait-battle-lock {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 220;
+    background: rgba(8, 10, 10, 0.97);
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+  }
+  #screen-battle.active > :not(#portrait-battle-lock) {
+    visibility: hidden;
   }
 }

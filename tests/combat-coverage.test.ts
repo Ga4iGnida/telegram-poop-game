@@ -36,6 +36,15 @@ function configuredBossIds(): string[] {
       if (elite) ids.add(`elite_${elite}`);
     }
   }
+  for (const b of [
+    ...((cfg.act2_liza_bosses || []) as Array<Record<string, any>>),
+    ...((cfg.act3_rita_bosses || []) as Array<Record<string, any>>),
+    ...((cfg.act4_bosses || []) as Array<Record<string, any>>),
+    ...(cfg.act5_super_ex ? [cfg.act5_super_ex as Record<string, any>] : []),
+    ...((cfg.secret_bosses || []) as Array<Record<string, any>>),
+  ]) {
+    if (b?.id) ids.add(String(b.id));
+  }
   return [...ids].sort();
 }
 
@@ -48,7 +57,7 @@ describe("combat coverage manifest", () => {
     expect(Object.keys(COMBAT_ALLY_COVERAGE).sort()).toEqual(Object.keys((cfg.allies || {}) as Record<string, unknown>).sort());
     expect(cardCoverageSummary().total).toBe(80);
     expect(Object.keys(COMBAT_BOSS_COVERAGE).sort()).toEqual(configuredBossIds());
-    expect(bossCoverageSummary()).toEqual({ simulated: 55, pending: 0, total: 55 });
+    expect(bossCoverageSummary()).toEqual({ simulated: 79, pending: 0, total: 79 });
   });
 
   it("does not claim coverage for an effect the reducer rejects", () => {

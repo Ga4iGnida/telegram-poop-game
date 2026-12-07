@@ -6,9 +6,10 @@ import { getGameDeck, getGameLeaderboard, getGameLeaderboardMeta, getEndlessLead
 import { recordVerifiedBattle, getVerifiedBattleResult } from "../db/verified-scores";
 import { getRaidEvent, getRaidLeaderboard, getRaidParticipant } from "../db/raid";
 import { getDmBlockedUids } from "../db/targets";
-import { getOrCreateMetaProfile, getTalentsState, awardRunRewards, getPlayerAllies, getPlayerAchievements, getPublicPlayerProfile, enrichLeaderboardDifficulty, ensureDailyQuests } from "../db/meta";
+import { getOrCreateMetaProfile, getTalentsState, awardRunRewards, markActCleared, unlockHeroesForAct, getPlayerAllies, getPlayerAchievements, getPublicPlayerProfile, enrichLeaderboardDifficulty, ensureDailyQuests } from "../db/meta";
+import { getPlayerRelations } from "../db/relations";
 import { getPlayerCards, getDailyShop, getPityStates } from "../db/shop";
-import { getCampaignProgress } from "../db/campaign";
+import { getCampaignProgress, recordCampaignProgress } from "../db/campaign";
 import { beginRiskPurchase, claimRiskToken, completeRiskPurchase, getRiskResult, type RiskResult } from "../db/risk";
 import { baseGameConfig, buildGameConfig } from "../game/config";
 import { actForStage, finalCampaignStage, firstStageOfAct } from "../game/campaign";
@@ -82,7 +83,7 @@ function applyHardmodeScore(score: number, tier: number): number {
 
 function unlockedHardmodeTier(stats: Record<string, any> | null | undefined): number {
   const best = Number(stats?.hardmode_best_tier ?? -1);
-  return stats?.act2_cleared || best >= 0 ? Math.min(10, Math.max(0, best + 1)) : 0;
+  return stats?.act2_cleared || stats?.act5_cleared || best >= 0 ? Math.min(5, Math.max(0, best + 1)) : 0;
 }
 
 export async function getGameConfigJson(_env: Env, overrides: Record<string, any>, eventId: string): Promise<string> {
@@ -97,7 +98,7 @@ export async function getGameConfigJson(_env: Env, overrides: Record<string, any
 
 export async function buildMetaBundle(env: Env, uid: number): Promise<Record<string, unknown>> {
   const profile = await getOrCreateMetaProfile(env, uid);
-  const [talents, allies, cards, daily, pity, achievements, campaign] = await Promise.all([
+  const [talents, allies, cards, daily, pity, achievements, campaign, relations] = await Promise.all([
     getTalentsState(env, uid),
     getPlayerAllies(env, uid),
     getPlayerCards(env, uid),
@@ -105,8 +106,9 @@ export async function buildMetaBundle(env: Env, uid: number): Promise<Record<str
     getPityStates(env, uid),
     getPlayerAchievements(env, uid),
     getCampaignProgress(env, uid, profile),
+    getPlayerRelations(env, uid),
   ]);
-  return { profile, talents, allies, cards, daily_shop: daily, pity, achievements, daily_quests: ensureDailyQuests(profile.stats), campaign };
+  return { profile, talents, allies, cards, daily_shop: daily, pity, achievements, daily_quests: ensureDailyQuests(profile.stats), campaign, relations };
 }
 
 export async function handleGameConfig(req: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
@@ -435,7 +437,12 @@ export async function handleRunStart(req: Request, env: Env): Promise<Response> 
   if (mode === "story" && difficulty > 0 && difficulty > unlockedHardmodeTier(runProfile.stats)) {
     return apiError(400, "hardmode_locked");
   }
-  if (mode === "story" && stage > 1) {
+  const specialGate = Boolean(
+    body.setup && typeof body.setup === "object" && !Array.isArray(body.setup)
+    && (((body.setup as any).act_id && String((body.setup as any).act_id) !== "act1" && String((body.setup as any).act_id) !== "1")
+      || (body.setup as any).secret_boss_id),
+  );
+  if (mode === "story" && stage > 1 && !specialGate) {
     const prior = await getPlayerGameStats(env, user.uid);
     const priorMaxStage = Math.max(0, Number(prior?.max_stage || 0));
     const act2Entry = stage === act2Start && Boolean(runProfile.story_cleared_tanya);
@@ -620,8 +627,12 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
     const prevStats: Record<string, any> = prevProfile.stats;
     const priorScore = mode === "story" ? await getPlayerGameStats(env, user.uid) : null;
     const priorMaxStage = Math.max(0, Number(priorScore?.max_stage || 0));
+    const specialFinished = Boolean(
+      (finished?.battle?.setup as any)?.act_id && String((finished?.battle?.setup as any)?.act_id) !== "act1" && String((finished?.battle?.setup as any)?.act_id) !== "1"
+      || (finished?.battle?.setup as any)?.secret_boss_id,
+    );
     const act2Entry = stage === act2Start && Boolean(prevProfile.story_cleared_tanya);
-    const invalidStage = mode === "story" && stage > 1 && !act2Entry && priorMaxStage < stage - 1;
+    const invalidStage = mode === "story" && stage > 1 && !act2Entry && !specialFinished && priorMaxStage < stage - 1;
     if (mode === "story" && difficulty > 0 && difficulty > unlockedHardmodeTier(prevStats)) difficulty = 0;
 
     if (maint.frozen) {
@@ -864,6 +875,29 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
           run_total: ledger.damage,
           difficulty: mode === "story" ? difficulty : 0,
         });
+        if (mode === "story" && battleWon) {
+          const snapAct = String((finished?.battle?.snapshot as Record<string, any> | undefined)?.act_id || "");
+          const snapBoss = String(finished?.battle?.snapshot?.boss?.id || "");
+          const snapSecret = String((finished?.battle?.snapshot as Record<string, any> | undefined)?.secret_boss_id || "");
+          let clearedAct = 0;
+          if (snapAct === "act5" && snapBoss === "super_ex") clearedAct = 5;
+          else if (snapAct === "act4" && snapBoss === "act4_common_entity") clearedAct = 4;
+          else if (snapAct === "act3" && snapBoss === "rita_boss_4") clearedAct = 3;
+          else if (snapAct === "act2" && snapBoss === "liza_ex_6") clearedAct = 2;
+          else if (!snapAct && !snapSecret && (stage === 8 || (stage >= 12 && rewardWon))) clearedAct = actForStage(stage);
+          if (clearedAct > 0) {
+            await markActCleared(env, user.uid, clearedAct);
+            await unlockHeroesForAct(env, user.uid, clearedAct);
+            if (clearedAct >= 2) {
+              await recordCampaignProgress(env, user.uid, {
+                actId: `act_${clearedAct}`,
+                heroId: String(finished?.battle?.snapshot?.hero?.id || prevProfile.active_hero || "tanya"),
+                unlocked: true,
+                cleared: true,
+              });
+            }
+          }
+        }
       }
     }
     if (combatLogResult) {
@@ -931,6 +965,7 @@ export async function handleDeck(req: Request, env: Env): Promise<Response> {
   if (deck.cards.length < 8 || deck.cards.length > 10) return apiError(400, "bad_deck_size");
   const cardsCfg = (baseGameConfig().cards || {}) as Record<string, any>;
   const [owned, prof] = await Promise.all([getPlayerCards(env, user.uid), getOrCreateMetaProfile(env, user.uid)]);
+  if (!prof.stats?.act5_cleared) return apiError(403, "deckbuilder_locked");
   const counts = new Map<string, number>();
   for (const rawCid of deck.cards) {
     const cid = String(rawCid || "");

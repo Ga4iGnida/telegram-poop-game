@@ -249,6 +249,10 @@ describe("http api", () => {
     expect(cfg.saved_run.stage).toBe(2);
     const clear = await post(env, "/api/game/save", { token: tok, clear: true });
     expect((await clear.json() as any).cleared).toBe(true);
+    await authed(env, "/api/game/meta/state", tok);
+    const lockedDeck = await post(env, "/api/game/deck", { token: tok, deck: { cards: ["chair_pgvgv", "chair_pgvgv", "idi_v_pen", "idi_v_pen", "fact", "fact", "tarelochnitsa", "tarelochnitsa"] } });
+    expect(lockedDeck.status).toBe(403);
+    env.__db.prepare("UPDATE player_meta SET stats = '{\"act5_cleared\":true}' WHERE user_id = 42").run();
     const deck = await post(env, "/api/game/deck", { token: tok, deck: { cards: ["chair_pgvgv", "chair_pgvgv", "idi_v_pen", "idi_v_pen", "fact", "fact", "tarelochnitsa", "tarelochnitsa"] } });
     expect((await deck.json() as any).ok).toBe(true);
     const deckTooSmall = await post(env, "/api/game/deck", { token: tok, deck: { cards: [] } });
@@ -335,6 +339,7 @@ describe("http api", () => {
     expect(sc.ok).toBe(true);
     expect(sc.stats.best_score).toBe(1000);
 
+    e.__db.prepare("UPDATE player_meta SET stats = '{\"act5_cleared\":true}' WHERE user_id = 999").run();
     const badDeck = await post(e, "/api/game/deck", {
       token: tok,
       deck: { cards: ["chair_pgvgv", "chair_pgvgv", "idi_v_pen", "idi_v_pen", "fact", "fact", "tyson_bez_skidki", "tyson_bez_skidki"] },
@@ -794,6 +799,7 @@ describe("http api", () => {
          ON CONFLICT(user_id) DO UPDATE SET unlocked_heroes = excluded.unlocked_heroes, active_hero = excluded.active_hero`,
       )
       .run(74, JSON.stringify(["tanya", "ruslan"]), "tanya");
+    e.__db.prepare("UPDATE player_meta SET stats = '{\"act5_cleared\":true}' WHERE user_id = ?").run(74);
     const insertCard = e.__db.prepare("INSERT INTO player_cards (user_id, card_id, level) VALUES (?, ?, 1)");
     insertCard.run(74, "leg_biysk_queen");
     insertCard.run(74, "leg_venereal_storm");

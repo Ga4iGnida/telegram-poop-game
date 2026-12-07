@@ -118,6 +118,7 @@ function ownedCardLevel(
   config: AnyObj,
   owned: Record<string, number>,
   heroId: string,
+  allowSpecialLegendary = false,
 ): number | null {
   const card = config.cards?.[cardId];
   const unique = ((config.heroes?.[heroId]?.unique_cards) || []).some((c: AnyObj) => c.id === cardId);
@@ -126,6 +127,7 @@ function ownedCardLevel(
   const level = Number(owned[cardId]);
   if (Number.isFinite(level) && level > 0) return Math.min(maxLevel, Math.trunc(level));
   if (card?.starter || unique) return 1;
+  if (allowSpecialLegendary && String(card?.rarity || "") === "legendary") return 1;
   return null;
 }
 
@@ -180,22 +182,29 @@ export async function validateCombatSetup(
     ...Object.keys(config.cards || {}),
     ...(((heroObj.unique_cards as AnyObj[]) || []).map((c) => c.id)),
   ]);
+  const isSpecialMode = Boolean(setup.secret_boss_id || (setup.act_id && setup.act_id !== "act1" && setup.act_id !== "1"));
   const cardCounts = new Map<string, number>();
+  let specialLegCount = 0;
   for (const cardId of setup.deck) {
     if (!allowedCards.has(cardId)) return { ok: false, reason: "unknown_card" };
-    const level = ownedCardLevel(cardId, config, owned, ctx.hero);
+    const card = config.cards?.[cardId];
+    const isUnownedSpecialLeg = isSpecialMode && String(card?.rarity || "") === "legendary" && !(Number(owned[cardId]) > 0);
+    if (isUnownedSpecialLeg) {
+      specialLegCount += 1;
+      if (specialLegCount > 1) return { ok: false, reason: "unowned_card" };
+    }
+    const level = ownedCardLevel(cardId, config, owned, ctx.hero, isSpecialMode);
     if (level === null) return { ok: false, reason: "unowned_card" };
     const wanted = int(setup.card_levels?.[cardId] || 1);
     if (wanted < 1 || wanted > level) return { ok: false, reason: "card_level_invalid" };
     const count = (cardCounts.get(cardId) || 0) + 1;
-    const card = config.cards?.[cardId];
     const maxCopies = Number(card?.cooldown) > 0 ? 1 : 2;
     if (count > maxCopies) return { ok: false, reason: "card_copies_invalid" };
     cardCounts.set(cardId, count);
   }
   for (const [cardId, level] of Object.entries(setup.card_levels || {})) {
     if (!allowedCards.has(cardId)) return { ok: false, reason: "unknown_card" };
-    const maxLevel = ownedCardLevel(cardId, config, owned, ctx.hero);
+    const maxLevel = ownedCardLevel(cardId, config, owned, ctx.hero, isSpecialMode);
     if (maxLevel === null || int(level) < 1 || int(level) > maxLevel) {
       return { ok: false, reason: "card_level_invalid" };
     }
@@ -247,6 +256,71 @@ export async function validateCombatSetup(
     };
   }
   if (ctx.mode !== "story") return { ok: false, reason: "mode_not_supported" };
+
+  // Support Acts II-V and Secret Bosses directly from config with full validation
+  const actId = String(setup.act_id || "");
+  const secretBossId = String(setup.secret_boss_id || "");
+  if (secretBossId || (actId && actId !== "act1" && actId !== "1")) {
+    const pStats = (profile.stats || {}) as AnyObj;
+    const replayAll = Boolean(pStats.act5_cleared);
+    if (secretBossId && !replayAll) return { ok: false, reason: "postgame_locked" };
+    if (secretBossId && actId) return { ok: false, reason: "encounter_mismatch" };
+    if (!replayAll) {
+      if (actId === "act2" && !profile.story_cleared_tanya && !pStats.act1_cleared && !unlocked.includes("liza")) return { ok: false, reason: "act_locked" };
+      if (actId === "act3" && !pStats.act2_cleared && !unlocked.includes("rita")) return { ok: false, reason: "act_locked" };
+      if (actId === "act4" && !pStats.act3_cleared && !unlocked.includes("jenya")) return { ok: false, reason: "act_locked" };
+      if (actId === "act5" && !pStats.act4_cleared) return { ok: false, reason: "act_locked" };
+    }
+
+    const actPools: Record<string, AnyObj[]> = {
+      act2: (config.act2_liza_bosses as AnyObj[]) || [],
+      act3: (config.act3_rita_bosses as AnyObj[]) || [],
+      act4: (config.act4_bosses as AnyObj[]) || [],
+      act5: config.act5_super_ex ? [config.act5_super_ex as AnyObj] : [],
+    };
+    const pool = secretBossId ? ((config.secret_bosses as AnyObj[]) || []) : (actPools[actId] || []);
+    const targetId = secretBossId || String(setup.boss.id || "");
+    if (secretBossId && String(setup.boss.id || "") !== secretBossId) return { ok: false, reason: "encounter_mismatch" };
+    const specialBoss = pool.find((b) => String(b?.id || "") === targetId);
+    if (!specialBoss) return { ok: false, reason: "encounter_mismatch" };
+    const hmRow = hardmodeRow(config, ctx.difficulty);
+    const hmHp = Math.max(0.5, Number(hmRow.hp_mult || 1));
+    const hmDmg = Math.max(0.5, Number(hmRow.dmg_mult || 1));
+    const talentHp = 1 + Math.max(0, Math.min(0.4, Number(stats.enemy_hp_mult) || 0));
+    const expectedMax = Math.max(10, Math.round(Math.max(1, Math.round((Number(specialBoss.hp) || 200) * hmHp)) * talentHp));
+    if (setup.boss.max_hp !== expectedMax) return { ok: false, reason: "boss_max_hp_mismatch" };
+    if (setup.boss.hp <= 0 || setup.boss.hp > setup.boss.max_hp) return { ok: false, reason: "boss_hp_invalid" };
+    if (setup.boss.atk !== 0) return { ok: false, reason: "boss_atk_invalid" };
+    const hmModsSpecial = Array.isArray(hmRow.mods) ? hmRow.mods.map(String) : [];
+    const hmShieldModSpecial = (Array.isArray(config.hardmode?.modifiers) ? config.hardmode.modifiers : [])
+      .find((mod: AnyObj) => String(mod.id) === "hm_start_shield");
+    const hmShieldPctSpecial = Number(hmShieldModSpecial?.hook?.val ?? hmShieldModSpecial?.val ?? 0.12) || 0;
+    const spStartShield = (specialBoss.mechanic && String(specialBoss.mechanic.id || "").includes("start_shield")
+      ? Math.max(0, Number(specialBoss.mechanic.val) || 0) : 0)
+      + (hmModsSpecial.includes("hm_start_shield") ? Math.round(expectedMax * hmShieldPctSpecial) : 0);
+    (setup.boss as AnyObj).block = Math.max(0, spStartShield);
+    const expectedMoves = Array.isArray(specialBoss.moves) ? specialBoss.moves : [];
+    if ((setup.boss.moves || []).length !== expectedMoves.length) return { ok: false, reason: "boss_moves_mismatch" };
+    const expMoveMap = new Map(expectedMoves.map((m: AnyObj) => [String(m.id), m]));
+    for (const move of setup.boss.moves || []) {
+      if (!validateMove(move, expMoveMap.get(String(move.id)), hmDmg)) return { ok: false, reason: "boss_move_mismatch" };
+    }
+    if (specialBoss.mechanic) (setup.boss as AnyObj).mechanic = specialBoss.mechanic;
+    if (!sameMechanic(setup.boss.mechanic, specialBoss.mechanic || null)) return { ok: false, reason: "boss_mechanic_mismatch" };
+    if (specialBoss.phase2) {
+      const p2 = { ...(specialBoss.phase2 as AnyObj) };
+      if (Number(p2.shield) > 0) p2.shield = Math.round(Number(p2.shield) * hmHp);
+      (setup.boss as AnyObj).phase2 = p2;
+    }
+    return {
+      ok: true,
+      encounter: {
+        id: targetId,
+        kind: "boss",
+        stage: ctx.stage,
+      },
+    };
+  }
 
   const expected = expectedBossStats(config, ctx.stage, ctx.difficulty, Number(stats.enemy_hp_mult) || 0);
   if (!expected) return { ok: false, reason: "stage_not_supported" };

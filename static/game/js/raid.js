@@ -203,7 +203,9 @@ function tryStunBoss(b, label = "СТАН!") {
     return false;
   }
   if (b.stun_resist > 0 && Math.random() < b.stun_resist) {
-    spawnFloat("boss-float-layer", "СОПРОТИВЛЕНИЕ СТАНУ", "shield");
+    const compDmg = Math.min(45, 6 + Math.round((b.max_hp || b.maxHp || 100) * 0.025));
+    b.hp = Math.max(0, b.hp - compDmg);
+    spawnFloat("boss-float-layer", `РЕЗИСТ · -${compDmg} HP`, "dmg");
     playAnimeFX("parry", "boss-float-layer", { label: "СОПРОТИВЛЕНИЕ СТАНУ", color: "#ffcf5c" });
     return false;
   }

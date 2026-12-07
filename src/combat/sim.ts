@@ -163,6 +163,15 @@ export interface CombatSetup {
   }>;
   last_played?: string | null;
   ally_levels?: Record<string, number>;
+  ally_charge?: Record<string, number>;
+  ally_sympathy_mult?: Record<string, number>;
+  ally_sympathy_tier?: Record<string, number>;
+  solo_mode?: boolean;
+  team_roster?: string[];
+  act_id?: string;
+  run_reward_cards?: string[];
+  hardmode_tier?: number;
+  secret_boss_id?: string;
   tutorial?: boolean;
   /** Server-derived talent stats. Never trusted from the client verbatim. */
   talents?: Record<string, number>;
@@ -202,6 +211,9 @@ export interface CombatSnapshot {
   damage: number;
   blocked: number;
   last_played: string;
+  act_id?: string;
+  secret_boss_id?: string;
+  super_stage?: number;
 }
 
 export interface CombatResult {
@@ -431,14 +443,16 @@ export function simulateBattle(
   };
   const hardmode = {
     atkGrowth: difficulty >= 1,
+    handPunish: difficulty >= 2 ? 4 : 0,
     thorns: difficulty >= 3 ? 3 : 0,
+    critResist: difficulty >= 3 ? 0.1 : 0,
+    dotFast: difficulty >= 3 ? 0.35 : 0,
+    dotShrug: 0,
     regen: difficulty >= 4 ? 4 : 0,
-    critResist: difficulty >= 5 ? 0.1 : 0,
-    summon: difficulty >= 6,
-    handPunish: difficulty >= 7 ? 4 : 0,
-    dotShrug: difficulty >= 8 ? 0.25 : 0,
-    energyDrain: difficulty >= 9 ? 1 : 0,
-    enrage: difficulty >= 10 ? 0.3 : 0,
+    summon: difficulty >= 5,
+    stunResist: difficulty >= 3 ? 0.25 : 0,
+    energyDrain: 0,
+    enrage: difficulty >= 5 ? 0.3 : 0,
   };
   let currentTutorial = tutorial;
   const hero = {
@@ -500,9 +514,9 @@ export function simulateBattle(
     fine_turns: Math.max(0, int(setup.boss.fine_turns)),
     fine_pct: Math.max(0, Number(setup.boss.fine_pct || 0.05)),
     fine_heal: Math.max(0, int(setup.boss.fine_heal, 3)),
-    stun_resist: Math.min(1, Math.max(0, Number(setup.boss.stun_resist || 0))),
+    stun_resist: Math.min(1, Math.max(0, Number(setup.boss.stun_resist || 0) + (difficulty >= 3 ? 0.25 : 0))),
     moves: Array.isArray(setup.boss.moves) && setup.boss.moves.length
-      ? setup.boss.moves
+      ? setup.boss.moves.map((m: Record<string, any>) => ({ ...m }))
       : [{ dmg: Math.max(1, int(setup.boss.atk)), type: "attack" }],
     move_index: 0,
     phase2: setup.boss.phase2 || null,
@@ -621,13 +635,114 @@ export function simulateBattle(
   if (!HERO_CACHE.has(heroId)) return unsupported("hero_not_supported");
   if (!combatBossSupport(boss.id).supported) return unsupported("boss_not_supported");
 
+  if (difficulty >= 5 && !boss.is_creep && boss.moves.length >= 2) {
+    boss.moves = boss.moves.map((m: Record<string, any>, idx: number) => (
+      idx === 1 && Number(m.dmg) > 0
+        ? { ...m, dmg: Math.round(Number(m.dmg) * 1.15), block: Math.max(8, int(m.block)) }
+        : m
+    ));
+    if (!boss.moves.some((m: Record<string, any>) => m.id === "hm5_phase1_press")) {
+      const p1Name = boss.id.startsWith("liza_ex_") ? "Архивный прессинг +5"
+        : boss.id.startsWith("rita_") ? "Созвон-прессинг +5"
+          : boss.id.startsWith("act4_") ? "Дымный пробой +5"
+            : boss.id === "super_ex" ? "Хтонический срыв +5"
+              : "Накат +5";
+      boss.moves.push({
+        id: "hm5_phase1_press",
+        name: p1Name,
+        type: "attack_debuff",
+        dmg: Math.max(10, Math.round((Number(boss.moves[0]?.dmg) || int(boss.atk) || 12) * 0.9)),
+        vuln: 1,
+        block: 8,
+      });
+    }
+  }
+  const sState = state as Record<string, any>;
+  if (boss.id === "super_ex") sState.super_stage = 1;
+  const swapHeroUniqueCards = (oldHeroId: string, nextHeroId: string) => {
+    const oldUniques = ((HERO_CACHE.get(oldHeroId)?.unique_cards) || []).map((u: any) => String(u?.id || "")).filter(Boolean);
+    const newUniques = ((HERO_CACHE.get(nextHeroId)?.unique_cards) || []).map((u: any) => String(u?.id || "")).filter(Boolean);
+    if (!oldUniques.length || !newUniques.length) return;
+    const mapCard = (cid: string) => {
+      const idx = oldUniques.indexOf(cid);
+      if (idx < 0) return cid;
+      const mapped = newUniques[idx] || newUniques[0] || cid;
+      if (mapped !== cid) {
+        state.card_levels[mapped] = Math.max(int(state.card_levels[mapped], 1), int(state.card_levels[cid], 1));
+      }
+      return mapped;
+    };
+    state.hand = state.hand.map(mapCard);
+    state.draw_pile = state.draw_pile.map(mapCard);
+    state.discard_pile = state.discard_pile.map(mapCard);
+  };
+  const rotateTeamHero = (markInjured: boolean): boolean => {
+    const rawRoster = (setup as Record<string, any>).team_roster;
+    if (!Array.isArray(rawRoster) || rawRoster.length < 2) return false;
+    const roster = rawRoster.map(String);
+    const injured: string[] = Array.isArray(sState.injured_heroes) ? sState.injured_heroes : [];
+    if (markInjured && !injured.includes(hero.id)) injured.push(hero.id);
+    sState.injured_heroes = injured;
+    const idx = roster.indexOf(hero.id);
+    const nextHero = roster.find((hid, i) => i > idx && !injured.includes(hid))
+      || roster.find((hid) => hid !== hero.id && !injured.includes(hid));
+    if (!nextHero) return false;
+    const prevHero = hero.id;
+    const nextCfg = HERO_CACHE.get(nextHero);
+    hero.id = nextHero;
+    if (nextCfg?.max_hp || nextCfg?.base_hp) hero.max_hp = Math.max(60, int(nextCfg.max_hp || nextCfg.base_hp));
+    if (nextCfg?.energy_per_turn || nextCfg?.energy) hero.energy_per_turn = Math.max(3, int(nextCfg.energy_per_turn || nextCfg.energy));
+    hero.hp = Math.max(1, Math.round(hero.max_hp * (markInjured ? 0.75 : 0.85)));
+    hero.rage = 0;
+    if (markInjured) hero.block = 0;
+    hero.energy = Math.max(hero.energy, hero.energy_per_turn);
+    swapHeroUniqueCards(prevHero, nextHero);
+    return true;
+  };
   const triggerPhase2 = () => {
+    if (boss.id === "super_ex" && boss.hp > 0) {
+      const curStage = Number(sState.super_stage || 1);
+      const pct = boss.hp / Math.max(1, boss.max_hp);
+      const nextStage = pct <= 0.25 ? 4 : pct <= 0.5 ? 3 : pct <= 0.75 ? 2 : 1;
+      if (nextStage > curStage) {
+        sState.super_stage = nextStage;
+        const shields = [0, 0, 12, 20, 28];
+        const atks = [0, 0, 2, 3, 4];
+        if (boss.buff_ban_turns <= 0) {
+          boss.block += shields[nextStage] || 16;
+          boss.atk_bonus += atks[nextStage] || 2;
+        }
+        if (nextStage >= 3) hero.burn = Math.max(hero.burn, 1), hero.burn_turns = Math.max(hero.burn_turns, 1);
+        rotateTeamHero(false);
+      }
+    }
     if (!boss.phase2 || boss.phase2_done) return;
     if (boss.hp > boss.max_hp * Number(boss.phase2.threshold || 0.5)) return;
     boss.phase2_done = true;
+    if (boss.id === "act4_common_entity" && boss.hp > 0) rotateTeamHero(false);
     if (boss.buff_ban_turns <= 0) {
-      boss.block += Math.max(0, int(boss.phase2.shield));
+      boss.block += Math.max(0, int(boss.phase2.shield)) + (difficulty >= 5 ? 10 : 0);
       boss.atk_bonus += Math.max(0, int(boss.phase2.atk_up));
+    }
+    if (difficulty >= 5) {
+      for (const m of boss.moves) {
+        if (Number(m.dmg) > 0) m.dmg = Math.round(Number(m.dmg) * 1.2);
+      }
+      if (!boss.is_creep && boss.moves.length >= 2 && !boss.moves.some((m: Record<string, any>) => m.id === "hm5_phase2_frenzy")) {
+        const p2Name = boss.id.startsWith("liza_ex_") ? "Хор бывших +5"
+          : boss.id.startsWith("rita_") ? "Ярость развода +5"
+            : boss.id.startsWith("act4_") ? "Тень Дым'ОК +5"
+              : boss.id === "super_ex" ? "Форма В: Без тормозов"
+                : "Пиздец без тормозов";
+        boss.moves.push({
+          id: "hm5_phase2_frenzy",
+          name: p2Name,
+          type: "attack_debuff",
+          dmg: Math.max(12, Math.round((Number(boss.atk) || int(boss.moves[0]?.dmg) || 14) * 1.25)),
+          weak: 1,
+          block: 12,
+        });
+      }
     }
     boss.reflect = Math.max(boss.reflect, int(boss.phase2.reflect));
     if (Number(boss.phase2.rage_gift) > 0) {
@@ -670,7 +785,7 @@ export function simulateBattle(
     let dmg = Math.max(0, int(raw) + (addBossAtk ? boss.atk_bonus + boss.temp_atk_bonus : 0));
     if (boss.weak_turns > 0) dmg = Math.round(dmg * 0.65);
     if (boss.frost_turns > 0) dmg = Math.round(dmg * 0.75);
-    if (hero.vuln_turns > 0) dmg = Math.round(dmg * 1.25);
+    if (hero.vuln_turns > 0) dmg = Math.round(dmg * 1.35);
     if (hero.team_damage_reduction_next > 0) {
       dmg = Math.round(dmg * (1 - Math.min(1, hero.team_damage_reduction_next)));
     }
@@ -713,15 +828,8 @@ export function simulateBattle(
       hero.revive_charge = false;
       hero.hp = Math.max(1, Math.round(hero.max_hp * 0.5));
     }
-    if (hero.hp <= 0 && Array.isArray((setup as Record<string, any>).team_roster)) {
-      const roster = ((setup as Record<string, any>).team_roster as string[]).map(String);
-      const injured = (state as Record<string, any>).injured_heroes || ((state as Record<string, any>).injured_heroes = []);
-      if (!injured.includes(hero.id)) injured.push(hero.id);
-      const nextHero = roster.find((hid) => hid !== hero.id && !injured.includes(hid));
-      if (nextHero) {
-        hero.id = nextHero;
-        hero.hp = Math.max(1, Math.round(hero.max_hp * 0.75));
-      }
+    if (hero.hp <= 0) {
+      rotateTeamHero(true);
     }
     if (dmg > 0) {
       hero.rage = Math.min(100, hero.rage + Math.round(Math.min(25, Math.ceil(dmg * 1.2)) * (1 + talent("rage_mult"))));
@@ -812,7 +920,8 @@ export function simulateBattle(
       - (boss.mechanic?.id === "anti_crit" ? Number(boss.mechanic.val || 0.15) : 0)
       - hardmode.critResist
       - (boss.phase2_done && boss.block > 0 ? Number(boss.phase2?.anti_crit || 0) : 0)));
-    const crit = canCrit && (!currentTutorial || hero.crit_next >= 1) && (guaranteedCrit || roll() < critChance);
+    const forcedCrit = guaranteedCrit || hero.crit_next >= 1;
+    const crit = canCrit && (!currentTutorial || hero.crit_next >= 1) && (forcedCrit || roll() < critChance);
     if (crit) {
       dmg = Math.round(dmg * ((hero.id === "jenya" ? 1.75 : 1.55) + hero.crit_dmg_bonus
         + talent("crit_dmg")
@@ -849,6 +958,9 @@ export function simulateBattle(
       const blocked = Math.min(hero.block, reflect);
       hero.block -= blocked;
       hero.hp = Math.max(0, hero.hp - Math.max(0, reflect - blocked));
+    }
+    if (direct && boss.mechanic?.id === "tax_on_hit" && boss.hp > 0 && dmg > 0) {
+      hero.energy_penalty_next += Math.max(1, int(boss.mechanic.val, 1));
     }
     if (direct && hardmode.thorns > 0 && boss.hp > 0 && dmg > 0) {
       const blocked = Math.min(hero.block, hardmode.thorns);
@@ -904,7 +1016,7 @@ export function simulateBattle(
   const tickPoison = (decay = true): number => {
     if (boss.poison <= 0) return 0;
     let dmg = Math.max(1, Math.round(boss.poison
-      * (1 + Number((baseGameConfig().balance || {}).poison_pct || 0) + talent("poison_pct"))));
+      * (1 + Number((baseGameConfig().balance || {}).poison_pct || 0) + talent("poison_pct") + (hardmode.dotFast || 0))));
     if (hardmode.dotShrug > 0) dmg = Math.max(1, Math.ceil(dmg * (1 - hardmode.dotShrug)));
     boss.hp = Math.max(0, boss.hp - dmg);
     state.damage += dmg;
@@ -914,7 +1026,7 @@ export function simulateBattle(
 
   const tickBurn = (tickDown = true): number => {
     if (boss.burn <= 0 || boss.burn_turns <= 0) return 0;
-    let dmg = Math.max(0, Math.round(boss.burn));
+    let dmg = Math.max(0, Math.round(boss.burn * (1 + (hardmode.dotFast || 0))));
     if (hardmode.dotShrug > 0) dmg = Math.max(1, Math.ceil(dmg * (1 - hardmode.dotShrug)));
     const absorbed = Math.min(boss.block, dmg);
     boss.block -= absorbed;
@@ -1068,7 +1180,10 @@ export function simulateBattle(
 
   const tryStunBoss = (): boolean => {
     if (boss.hp <= 0) return false;
-    if (boss.stun_resist > 0 && roll() < boss.stun_resist) return false;
+    if (boss.stun_resist > 0 && roll() < boss.stun_resist) {
+      dealBossDamage(Math.min(45, 6 + Math.round(boss.max_hp * 0.025)), true, false);
+      return false;
+    }
     boss.stun_turns = Math.max(boss.stun_turns, 1);
     return true;
   };
@@ -1086,11 +1201,13 @@ export function simulateBattle(
     const value = Math.max(0, int(amount));
     if (!value) return;
     if (hero.debuff_immune_turns > 0) return;
-    if (hero.id === "artem" && roll() < 0.5) {
-      hero.pohuism += 1;
-      hero.block += 6;
-      dealBossDamage(4, true, false);
-      return;
+    if (hero.id === "artem") {
+      hero.pohuism = Math.min(100, (hero.pohuism || 0) + 20);
+      if (roll() < 0.5) {
+        hero.block += 6;
+        dealBossDamage(4, true, false);
+        return;
+      }
     }
     if (hero.id === "ruslan") boss.penalty += 3;
     if (kind === "poison") hero.poison += value;
@@ -1229,8 +1346,7 @@ export function simulateBattle(
       hero.hero_dmg_buff_turns = Math.max(hero.hero_dmg_buff_turns, int(ult.dmg_buff_turns, 1) + 1);
     } else if (hero.id === "jenya") {
       const slot = Array.isArray(ult.slot) ? ult.slot : [];
-      for (let i = 0; i < 3; i += 1) {
-        const pick = slot.length ? slot[Math.floor(roll() * slot.length)] : null;
+      const applySlotPick = (pick: Record<string, any> | null) => {
         const kind = String(pick?.id || "dmg");
         if (kind === "dmg") dealBossDamage(int(pick?.val, 6), true, false);
         if (kind === "shield") hero.block += Math.max(1, int(pick?.val, 6));
@@ -1238,6 +1354,16 @@ export function simulateBattle(
         if (kind === "burn") applyBurn(int(pick?.val, 4));
         if (kind === "frost") applyFrost(int(pick?.turns, 2));
         if (kind === "stun") stunBossOrPure();
+      };
+      const picks: Array<Record<string, any> | null> = [];
+      for (let i = 0; i < 3; i += 1) {
+        const pick = slot.length ? slot[Math.floor(roll() * slot.length)] : null;
+        picks.push(pick);
+        applySlotPick(pick);
+      }
+      if (picks[0] && picks[1] && picks[2] && String(picks[0].id || "") === String(picks[1].id || "") && String(picks[0].id || "") === String(picks[2].id || "")) {
+        applySlotPick(picks[0]);
+        applySlotPick(picks[0]);
       }
     } else if (hero.id === "ruslan") {
       boss.fine_turns = int(ult.fine_turns, 3);
@@ -1262,7 +1388,26 @@ export function simulateBattle(
   };
 
   const resolveAllyAction = (allyId: string, skillId: string): string | null => {
-    if (Boolean((setup as Record<string, any>).solo_mode)) return "solo_no_allies";
+    if (Boolean((setup as Record<string, any>).solo_mode)) {
+      if ((allyId === "jenya" || allyId === "zhenya") && skillId === "bet" && (hero.id === "jenya" || hero.id === "zhenya")) {
+        if ((state as Record<string, any>).bet_used_turn) return "bet_used_this_turn";
+        (state as Record<string, any>).bet_used_turn = true;
+        if (hero.block >= 6) hero.block -= 6;
+        else if (hero.hp > 5) hero.hp -= 4;
+        if (roll() < 0.55) {
+          hero.energy += 1;
+          drawCards(state, 1, roll);
+          hero.hero_dmg_buff_pct = Math.max(hero.hero_dmg_buff_pct, 0.5);
+          hero.hero_dmg_buff_turns = Math.max(hero.hero_dmg_buff_turns, 1);
+          hero.crit_next = 1;
+        } else {
+          hero.hp = Math.max(1, hero.hp - 3);
+          hero.rage = Math.min(100, hero.rage + 12);
+        }
+        return null;
+      }
+      return "solo_no_allies";
+    }
     const ally = ALLY_CACHE.get(allyId);
     if (!ally) return "ally_not_supported";
     const skills = Array.isArray(ally.skills) ? ally.skills as Array<Record<string, any>> : [];
@@ -1287,6 +1432,7 @@ export function simulateBattle(
     if (isUlt && !allyState.ultReady) return "ally_ult_not_ready";
     const rawSympathy = Number((setup as Record<string, any>).ally_sympathy_mult?.[allyId]);
     const sympathyMult = Number.isFinite(rawSympathy) && rawSympathy > 0 ? Math.max(0.75, Math.min(1.25, rawSympathy)) : 1;
+    const sympathyTier = Math.max(1, Math.min(5, int((setup as Record<string, any>).ally_sympathy_tier?.[allyId], sympathyMult >= 1.24 ? 5 : 3)));
     const skillScale = (1 + (skillLevel(skillIndex) - 1) * 0.2) * sympathyMult;
     const ultScale = 1 + (ultLevel - 1) * 0.25;
     // The client resets ally uses each encounter and requires three normal
@@ -1429,6 +1575,10 @@ export function simulateBattle(
     if (Number(obj.vuln) > 0) boss.vuln_turns = Math.max(boss.vuln_turns, int(obj.vuln));
     if (Number(obj.dmg) > 0) dealBossDamage(Math.max(0, scaled(obj.dmg)), true, false);
     if (Number(obj.stun) > 0 && roll() < Number(obj.stun)) stunBossOrPure();
+    if (skillIndex === 2 && sympathyTier >= 5) {
+      dealBossDamage(6, true, false);
+      gainHeroBlock(4);
+    }
     return null;
   };
 
@@ -1439,6 +1589,10 @@ export function simulateBattle(
   };
 
   const bossTurn = () => {
+    if (boss.penalty > 0 && boss.hp > 0) {
+      dealBossDamage(boss.penalty, true, false);
+      if (boss.hp <= 0) return;
+    }
     if (hero.skip_enemy_turn > 0) {
       hero.skip_enemy_turn = 0;
       if (boss.stun_turns > 0) boss.stun_turns = 0;
@@ -1656,6 +1810,16 @@ export function simulateBattle(
         ally.unavailable_turns -= 1;
       }
     }
+    if (difficulty >= 4 && state.turns === 2) {
+      const envRoll = roll();
+      const firstReady = Object.values(state.allies).find((a) => !a.incapacitated && a.unavailable_turns <= 0);
+      if (envRoll < 0.5 && firstReady) {
+        firstReady.unavailable_turns = 1;
+      } else if (boss.hp > 0) {
+        boss.atk_bonus = Math.min(10, boss.atk_bonus + 1);
+        boss.block += 6;
+      }
+    }
     if (hero.crit_buff_turns > 0) hero.crit_buff_turns -= 1;
     if (hero.hero_dmg_buff_turns > 0) hero.hero_dmg_buff_turns -= 1;
     if (hero.hero_dmg_buff_turns <= 0) hero.hero_dmg_buff_pct = 0;
@@ -1725,6 +1889,7 @@ export function simulateBattle(
       hero.energy += Math.max(0, itemNumber(state.items, "energy_every_3") + talent("every3_energy"));
     }
     hero.combo = 0;
+    (state as Record<string, any>).bet_used_turn = false;
     if (hero.block_retain_next > 0) hero.block_retain_next = 0;
     else hero.block = Math.max(0, itemNumber(state.items, "block_per_turn"));
     if (hero.evade_turns > 0) hero.evade_turns -= 1;
@@ -1787,6 +1952,14 @@ export function simulateBattle(
     if (hero.energy < cost) return unsupported("not_enough_energy");
     hero.energy -= cost;
     if (discount) state.cost2_used = true;
+    if (hero.id === "artem") {
+      hero.pohuism = Math.min(100, (hero.pohuism || 0) + 12);
+      if (hero.pohuism >= 100) {
+        hero.pohuism = 0;
+        dealBossDamage(22, true, false);
+        gainHeroBlock(12);
+      }
+    }
     hero.card_tax = 0;
     state.hand.splice(at, 1);
     if (!def.exhaust) state.discard_pile.push(card);
@@ -1882,7 +2055,7 @@ export function simulateBattle(
       hero.crit_buff_pct = Math.max(hero.crit_buff_pct, Number(st.crit_pct || 0.2));
     }
     if (Number(st.energy_if_debuff) > 0 && bossIsDebuffed()) hero.energy += int(st.energy_if_debuff);
-    if (Number(st.stun) > 0 && boss.hp > 0 && roll() < Number(st.stun)) boss.stun_turns = Math.max(boss.stun_turns, 1);
+    if (Number(st.stun) > 0 && boss.hp > 0 && roll() < Number(st.stun)) tryStunBoss();
     if (Number(st.atk_strip) > 0) boss.atk_bonus = Math.max(0, boss.atk_bonus - int(st.atk_strip));
     if (st.atk_strip_total) boss.atk_bonus = 0;
     if (Number(st.penalty) > 0) boss.penalty += int(st.penalty);
@@ -1920,6 +2093,7 @@ export function simulateBattle(
     if (card === "fact" && Number(st.hp_pct) > 0 && boss.hp <= boss.max_hp * Number(st.hp_pct)) {
       hero.crit_next = Math.max(hero.crit_next, Number(st.crit_next || 0.6));
     }
+    if (hero.hp <= 0 && boss.hp > 0) rotateTeamHero(true);
     if (rollError) return unsupported("rng_rolls_missing");
   }
 
@@ -1944,6 +2118,9 @@ export function simulateBattle(
       damage: state.damage,
       blocked: state.blocked,
       last_played: state.last_played,
+      ...(setup.act_id ? { act_id: String(setup.act_id) } : {}),
+      ...(setup.secret_boss_id ? { secret_boss_id: String(setup.secret_boss_id) } : {}),
+      ...(boss.id === "super_ex" ? { super_stage: Math.max(1, Number((state as Record<string, any>).super_stage || 1)) } : {}),
     },
   };
 }

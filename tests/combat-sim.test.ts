@@ -716,7 +716,7 @@ describe("server combat simulator", () => {
       { action: { type: "end" }, rolls: [] },
     ]);
     expect(result.supported).toBe(false);
-    expect(result.hero_hp).toBe(87);
+    expect(result.hero_hp).toBe(86);
   });
 
   it("regenerates the spy creep at the end of its turn", () => {

@@ -90,6 +90,7 @@ async function triggerUlt() {
   activeAttackLabel = "УЛЬТА";
   const b = state.boss;
   const h = state.hero;
+  if (typeof playHeroPose === "function") playHeroPose("ult", 700);
 
   if (hid === "tanya" && ult.hits > 1) {
     const chance = T("ult_debuff_chance") || ult.effect_chance || 0.33;
@@ -191,7 +192,11 @@ async function triggerUlt() {
       }
     }
     const jackpot = !!(rolls[0] && rolls[1] && rolls[2] && rolls[0].id === rolls[1].id && rolls[0].id === rolls[2].id);
-    if (jackpot) applied.push("ДЖЕКПОТ ×3");
+    if (jackpot) {
+      jenyaApplyDrum(rolls[0]);
+      jenyaApplyDrum(rolls[0]);
+      applied.push("ДЖЕКПОТ ×3");
+    }
     extraLog = ` · Барабаны: ${applied.join(", ")}`;
     jenyaStage = { outcomes, jackpot, dealt: Math.max(0, (state.totalDamage || 0) - totalBefore) };
   } else if (hid === "ruslan") {

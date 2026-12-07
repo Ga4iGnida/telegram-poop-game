@@ -509,6 +509,18 @@
         "legacy_path": "interludes.act3_rita",
         "kind": "scene",
         "act": "act:2"
+      },
+      "scene:interludes.act4_boys": {
+        "id": "scene:interludes.act4_boys",
+        "legacy_path": "interludes.act4_boys",
+        "kind": "scene",
+        "act": "act:2"
+      },
+      "scene:interludes.act5_super_ex": {
+        "id": "scene:interludes.act5_super_ex",
+        "legacy_path": "interludes.act5_super_ex",
+        "kind": "scene",
+        "act": "act:2"
       }
     },
     "bosses": {
@@ -688,6 +700,53 @@
         "legacy_id": "pyatiletnyaya",
         "boss": "boss:pyatiletnyaya"
       }
+    },
+    "acts_v1": {
+      "act_v1:1": {
+        "id": 1,
+        "runtime_id": "act_1",
+        "name": "Акт I — Таня",
+        "hero_id": "tanya"
+      },
+      "act_v1:2": {
+        "id": 2,
+        "runtime_id": "act_2",
+        "name": "Акт II — Лиза",
+        "hero_id": "liza"
+      },
+      "act_v1:3": {
+        "id": 3,
+        "runtime_id": "act_3",
+        "name": "Акт III — Рита",
+        "hero_id": "rita"
+      },
+      "act_v1:4": {
+        "id": 4,
+        "runtime_id": "act_4",
+        "name": "Акт IV — Парни",
+        "hero_id": "jenya"
+      },
+      "act_v1:5": {
+        "id": 5,
+        "runtime_id": "act_5",
+        "name": "Акт V — Супер-Бывшая",
+        "hero_id": "tanya"
+      }
+    },
+    "chats": {
+      "act2": "tg_chats.act2",
+      "act3": "tg_chats.act3",
+      "act4_sonya": "tg_chats.act4_sonya",
+      "afterword": "tg_chats.afterword",
+      "act4": "tg_chats.act4",
+      "act5": "tg_chats.act5"
+    },
+    "comics": {
+      "act2": "comic_frames.act2",
+      "act3": "comic_frames.act3",
+      "act4": "comic_frames.act4",
+      "act5": "comic_frames.act5",
+      "afterword": "comic_frames.afterword"
     }
   },
   "hero": {
@@ -8643,9 +8702,9 @@
     {
       "id": "vlad1",
       "stage": 5,
-      "name": "Первый Бывший",
+      "name": "Макс",
       "rating": 8,
-      "subtitle": "8/10 · Первый Бывший: расстояние и холод",
+      "subtitle": "8/10 · Макс: расстояние и холод",
       "max_hp": 310,
       "score_reward": 750,
       "avatar": "/game/assets/chars/vlad1.webp",
@@ -8663,14 +8722,14 @@
         "shield": 26,
         "rage_drain": 10,
         "auto_evade": true,
-        "desc": "Первый Бывший растворяется в километрах: +26 Щита, каждые 2 хода уходит в Уклон и сжигает по 10% Ярости при попадании!",
+        "desc": "Макс растворяется в километрах: +26 Щита, каждые 2 хода уходит в Уклон и сжигает по 10% Ярости при попадании!",
         "extra_move": {
           "id": "p2_full_ghost",
           "name": "Полный игнор",
           "type": "evade",
           "block": 30,
           "dmg": 32,
-          "msg": "Первый Бывший уходит в глубокий оффлайн и бьёт из тени!"
+          "msg": "Макс уходит в глубокий оффлайн и бьёт из тени!"
         }
       },
       "creeps": [
@@ -8756,24 +8815,24 @@
           "type": "evade",
           "block": 28,
           "dmg": 23,
-          "msg": "Первый Бывший сливается в оффлайн — по нему тяжелее попасть"
+          "msg": "Макс сливается в оффлайн — по нему тяжелее попасть"
         },
         {
           "id": "cheat",
           "name": "Удар изменой",
           "type": "pierce",
           "dmg": 29,
-          "msg": "Первый Бывший наносит подлый удар сквозь половину блока!"
+          "msg": "Макс наносит подлый удар сквозь половину блока!"
         },
         {
           "id": "ghost",
           "name": "Сбросить звонок",
           "type": "attack_discard",
           "dmg": 23,
-          "msg": "Первый Бывший звонит по видео, сбрасывает и удаляет историю"
+          "msg": "Макс звонит по видео, сбрасывает и удаляет историю"
         }
       ],
-      "bio": "Первый Бывший. Умеет исчезать в расстоянии и холоде, а потом называть это заботой. Держит дистанцию вместо разговора.",
+      "bio": "Макс. Умеет исчезать в расстоянии и холоде, а потом называть это заботой. Держит дистанцию вместо разговора.",
       "stun_resist": 0.35
     },
     {
@@ -11083,7 +11142,7 @@
       },
       "5": {
         "name": "Понтовая свита",
-        "subtitle": "Элита · Первый Бывший выставил зеркало",
+        "subtitle": "Элита · Макс выставил зеркало",
         "hp_pct": 0.5,
         "summons": [
           {
@@ -11585,7 +11644,7 @@
     "patch_note_text": ""
   },
   "hardmode": {
-    "max_tier": 10,
+    "max_tier": 5,
     "stat_step": 0.3,
     "score_step": 0.3,
     "ap": {
@@ -11606,288 +11665,246 @@
       },
       {
         "tier": 1,
-        "label": "+1",
+        "label": "+1 «Похмелье»",
         "stat_pct": 120,
         "hp_mult": 1.2,
         "dmg_mult": 1.12,
         "score_mult": 1.3,
         "mods": [
-          "atk_growth"
-        ]
+          "hm_atk_growth",
+          "hm_start_shield"
+        ],
+        "ap": 2,
+        "mechanic": ""
       },
       {
         "tier": 2,
-        "label": "+2",
+        "label": "+2 «Хронический недосып»",
         "stat_pct": 140,
         "hp_mult": 1.4,
         "dmg_mult": 1.24,
         "score_mult": 1.6,
         "mods": [
-          "atk_growth",
-          "hm_start_shield"
-        ]
+          "hm_atk_growth",
+          "hm_start_shield",
+          "hm_punish_hand"
+        ],
+        "ap": 2,
+        "mechanic": ""
       },
       {
         "tier": 3,
-        "label": "+3",
+        "label": "+3 «Тёртый калач»",
         "stat_pct": 160,
         "hp_mult": 1.6,
         "dmg_mult": 1.36,
         "score_mult": 1.9,
         "mods": [
-          "atk_growth",
+          "hm_atk_growth",
           "hm_start_shield",
-          "hm_thorns"
-        ]
+          "hm_punish_hand",
+          "hm_thorns",
+          "hm_crit_resist",
+          "hm_stun_resist",
+          "hm_dot_fast"
+        ],
+        "ap": 2,
+        "mechanic": ""
       },
       {
         "tier": 4,
-        "label": "+4",
+        "label": "+4 «Режим Дым'ОК»",
         "stat_pct": 180,
         "hp_mult": 1.8,
         "dmg_mult": 1.48,
         "score_mult": 2.2,
         "mods": [
-          "atk_growth",
+          "hm_atk_growth",
           "hm_start_shield",
+          "hm_punish_hand",
           "hm_thorns",
-          "hm_regen"
-        ]
+          "hm_crit_resist",
+          "hm_stun_resist",
+          "hm_dot_fast",
+          "hm_regen",
+          "hm_ally_freeze"
+        ],
+        "ap": 2,
+        "mechanic": ""
       },
       {
         "tier": 5,
-        "label": "+5",
+        "label": "+5 «Пиздец без тормозов»",
         "stat_pct": 200,
         "hp_mult": 2,
         "dmg_mult": 1.6,
         "score_mult": 2.5,
         "mods": [
-          "atk_growth",
+          "hm_atk_growth",
           "hm_start_shield",
+          "hm_punish_hand",
           "hm_thorns",
-          "hm_regen",
-          "hm_crit_resist"
-        ]
-      },
-      {
-        "tier": 6,
-        "label": "+6",
-        "stat_pct": 220,
-        "hp_mult": 2.2,
-        "dmg_mult": 1.72,
-        "score_mult": 2.8,
-        "mods": [
-          "atk_growth",
-          "hm_start_shield",
-          "hm_thorns",
-          "hm_regen",
           "hm_crit_resist",
+          "hm_stun_resist",
+          "hm_dot_fast",
+          "hm_regen",
+          "hm_ally_freeze",
+          "hm_enrage",
           "hm_summon"
-        ]
-      },
-      {
-        "tier": 7,
-        "label": "+7",
-        "stat_pct": 240,
-        "hp_mult": 2.4,
-        "dmg_mult": 1.84,
-        "score_mult": 3.1,
-        "mods": [
-          "atk_growth",
-          "hm_start_shield",
-          "hm_thorns",
-          "hm_regen",
-          "hm_crit_resist",
-          "hm_summon",
-          "hm_punish_hand"
-        ]
-      },
-      {
-        "tier": 8,
-        "label": "+8",
-        "stat_pct": 260,
-        "hp_mult": 2.6,
-        "dmg_mult": 1.96,
-        "score_mult": 3.4,
-        "mods": [
-          "atk_growth",
-          "hm_start_shield",
-          "hm_thorns",
-          "hm_regen",
-          "hm_crit_resist",
-          "hm_summon",
-          "hm_punish_hand",
-          "hm_dot_shrug"
-        ]
-      },
-      {
-        "tier": 9,
-        "label": "+9",
-        "stat_pct": 280,
-        "hp_mult": 2.8,
-        "dmg_mult": 2.08,
-        "score_mult": 3.7,
-        "mods": [
-          "atk_growth",
-          "hm_start_shield",
-          "hm_thorns",
-          "hm_regen",
-          "hm_crit_resist",
-          "hm_summon",
-          "hm_punish_hand",
-          "hm_dot_shrug",
-          "hm_energy_drain"
-        ]
-      },
-      {
-        "tier": 10,
-        "label": "+10",
-        "stat_pct": 300,
-        "hp_mult": 3,
-        "dmg_mult": 2.2,
-        "score_mult": 4,
-        "mods": [
-          "atk_growth",
-          "hm_start_shield",
-          "hm_thorns",
-          "hm_regen",
-          "hm_crit_resist",
-          "hm_summon",
-          "hm_punish_hand",
-          "hm_dot_shrug",
-          "hm_energy_drain",
-          "hm_enrage"
-        ]
+        ],
+        "ap": 2,
+        "mechanic": ""
       }
     ],
     "modifiers": [
       {
-        "id": "atk_growth",
+        "id": "hm_atk_growth",
         "tier": 1,
-        "val": 1,
-        "label": "Наглость +1 АТК/ход",
-        "desc": "В конце каждого хода враг получает +1 АТК (не больше +10 за бой).",
+        "name": "+1 АТК боссов/ход",
+        "label": "+1 АТК боссов/ход",
+        "desc": "Боссы и элиты получают +1 АТК каждый ход.",
+        "badge": "+АТК/х",
+        "kind": "passive",
         "hook": {
-          "kind": "enemy_turn_atk",
-          "cap": 10
-        },
-        "status": "active"
+          "target": "boss",
+          "stat": "atk_growth",
+          "val": 1
+        }
       },
       {
         "id": "hm_start_shield",
-        "tier": 2,
-        "val": 0.12,
-        "label": "Щит с порога",
-        "desc": "Враг начинает бой со щитом в 12% своего макс. HP.",
+        "tier": 1,
+        "name": "Стартовый налог (+1 «Похмелье»)",
+        "label": "Стартовый налог (+1)",
+        "desc": "Враги начинают бой со Щитом (12% от max HP).",
+        "badge": "+Щит старт",
+        "kind": "hook",
         "hook": {
-          "kind": "start_shield_pct",
+          "trigger": "on_battle_start",
           "val": 0.12
-        },
-        "status": "active"
+        }
+      },
+      {
+        "id": "hm_punish_hand",
+        "tier": 2,
+        "name": "Выгорание (+2 «Недосып»)",
+        "label": "Выгорание (-4 HP при 6 картах)",
+        "desc": "При полной руке на конце хода ГГ получает 4 урона.",
+        "badge": "-4 HP рука",
+        "kind": "hook",
+        "hook": {
+          "trigger": "on_turn_end",
+          "val": 4
+        }
       },
       {
         "id": "hm_thorns",
         "tier": 3,
-        "val": 3,
-        "label": "Отдача 3",
-        "desc": "Каждая прямая атака Тани по врагу ранит её на 3 урона.",
+        "name": "Шипы (+3 «Тёртый калач»)",
+        "label": "Шипы 3 (+3)",
+        "desc": "Прямая атака по врагу возвращает 3 урона.",
+        "badge": "Шипы 3",
+        "kind": "passive",
         "hook": {
-          "kind": "thorns",
+          "target": "boss",
+          "stat": "thorns",
           "val": 3
-        },
-        "status": "active"
+        }
+      },
+      {
+        "id": "hm_crit_resist",
+        "tier": 3,
+        "name": "Сопротивление криту (+3)",
+        "label": "Анти-крит 10% (+3)",
+        "desc": "Снижает шанс критического удара по боссу на 10%.",
+        "badge": "Анти-крит",
+        "kind": "passive",
+        "hook": {
+          "target": "boss",
+          "stat": "crit_resist",
+          "val": 0.1
+        }
+      },
+      {
+        "id": "hm_stun_resist",
+        "tier": 3,
+        "name": "Стойкость к стану (+3)",
+        "label": "+25% Анти-стан (+3)",
+        "desc": "Враги получают +25% сопротивления оглушению.",
+        "badge": "Анти-стан",
+        "kind": "passive",
+        "hook": {
+          "target": "boss",
+          "stat": "stun_resist",
+          "val": 0.25
+        }
+      },
+      {
+        "id": "hm_dot_fast",
+        "tier": 3,
+        "name": "Ускоренные DoT (+3)",
+        "label": "+35% DoT (+3)",
+        "desc": "Яд и Ожог на враге бьют на +35% сильнее.",
+        "badge": "+35% DoT",
+        "kind": "passive",
+        "hook": {
+          "target": "boss",
+          "stat": "dot_fast",
+          "val": 0.35
+        }
+      },
+      {
+        "id": "hm_ally_freeze",
+        "tier": 4,
+        "name": "Режим Дым'ОК (+4)",
+        "label": "Заморозка Кента / хтон (+4)",
+        "desc": "Со 2-го хода срабатывает хтонический модификатор или заморозка Кента на 1 ход.",
+        "badge": "Дым'ОК",
+        "kind": "hook",
+        "hook": {
+          "trigger": "on_turn_2",
+          "val": 1
+        }
       },
       {
         "id": "hm_regen",
         "tier": 4,
-        "val": 4,
-        "label": "Толстая шкура +4 щита",
-        "desc": "В конце своего хода враг восстанавливает 4 щита.",
+        "name": "Реген Щита (+4)",
+        "label": "+4 Щита/ход (+4)",
+        "desc": "Босс получает +4 Щита в конце хода.",
+        "badge": "+4 Щита/х",
+        "kind": "passive",
         "hook": {
-          "kind": "turn_block",
+          "target": "boss",
+          "stat": "shield_per_turn",
           "val": 4
-        },
-        "status": "active"
-      },
-      {
-        "id": "hm_crit_resist",
-        "tier": 5,
-        "val": 0.1,
-        "label": "Цинизм −10% крита",
-        "desc": "Шанс Крита Тани снижен на 10%.",
-        "hook": {
-          "kind": "player_crit_down",
-          "val": 0.1
-        },
-        "status": "active"
-      },
-      {
-        "id": "hm_summon",
-        "tier": 6,
-        "val": {
-          "atk": 3,
-          "hp": 10
-        },
-        "label": "Своя банда",
-        "desc": "В начале боя враг призывает Шестёрку с района (3 АТК / 10 HP, таунт).",
-        "hook": {
-          "kind": "start_summon",
-          "atk": 3,
-          "hp": 10
-        },
-        "status": "active"
-      },
-      {
-        "id": "hm_punish_hand",
-        "tier": 7,
-        "val": 4,
-        "label": "Прессинг 4",
-        "desc": "Если в конце хода в руке Тани 6+ карт — она получает 4 урона.",
-        "hook": {
-          "kind": "full_hand_punish",
-          "val": 4,
-          "min_cards": 6
-        },
-        "status": "active"
-      },
-      {
-        "id": "hm_dot_shrug",
-        "tier": 8,
-        "val": 0.25,
-        "label": "Аура: ДоТы −25%",
-        "desc": "Тики ДоТов по врагу слабее на 25% (с округлением вверх), Мороз держится на 1 ход меньше.",
-        "hook": {
-          "kind": "dot_shrug",
-          "val": 0.25
-        },
-        "status": "active"
-      },
-      {
-        "id": "hm_energy_drain",
-        "tier": 9,
-        "val": 1,
-        "label": "Духота −1 ОД",
-        "desc": "В конце хода врага: если у Тани 3+ ОД — она теряет 1 ОД.",
-        "hook": {
-          "kind": "energy_drain",
-          "val": 1,
-          "min_energy": 3
-        },
-        "status": "active"
+        }
       },
       {
         "id": "hm_enrage",
-        "tier": 10,
-        "val": 0.3,
-        "label": "Загнанный зверь",
-        "desc": "Пока у врага меньше 20% HP: его урон +30% и +1 АТК каждый ход.",
+        "tier": 5,
+        "name": "Берсерк +5 (<20% HP)",
+        "label": "Берсерк <20% HP (+5)",
+        "desc": "Ниже 20% HP босс усиливается каждый ход (+1 АТК и агрессивные паттерны обеих фаз).",
+        "badge": "Ярость <20%",
+        "kind": "hook",
         "hook": {
-          "kind": "enrage",
-          "val": 0.3,
-          "atk": 1,
-          "hp_pct": 0.2
-        },
-        "status": "active"
+          "trigger": "on_low_hp",
+          "val": 0.3
+        }
+      },
+      {
+        "id": "hm_summon",
+        "tier": 5,
+        "name": "Шестёрка и Пиздец (+5)",
+        "label": "Шестёрка, паттерны +5 и трофей",
+        "desc": "Стартовый саммон, переработанные паттерны обеих фаз (+20% урона фазы 2, +10 щита) и 18+ трофей.",
+        "badge": "Трофей +5",
+        "kind": "hook",
+        "hook": {
+          "trigger": "on_phase2",
+          "val": 1.2
+        }
       }
     ]
   },
@@ -11898,7 +11915,7 @@
       "title": "Бывший из общего чата",
       "boss": {
         "id": "vlad_event",
-        "name": "Созвон-Босс",
+        "name": "Влад (Бывший Муж Риты)",
         "rating": 20,
         "rating_label": "20/10 наглости",
         "art": "/game/assets/chars/vlad_event.webp?v=3",
@@ -11935,7 +11952,7 @@
                 "id": "p1_thorn_stamp",
                 "val": 3,
                 "label": "Шипы штампа 3",
-                "desc": "Пока у Созвон-Босса есть Щит, каждая прямая атака ранит Таню на 3 урона."
+                "desc": "Пока у Влада есть Щит, каждая прямая атака ранит Таню на 3 урона."
               }
             ],
             "moves": [
@@ -12042,7 +12059,7 @@
                 "id": "p3_ally_jam",
                 "val": 2,
                 "label": "Ревность к подругам",
-                "desc": "При вызове Лизы или Риты Созвон-Босс получает +2 АТК и +10 Щита!"
+                "desc": "При вызове Лизы или Риты Влад (Бывший Муж Риты) получает +2 АТК и +10 Щита!"
               },
               {
                 "id": "p3_card_shackle",
@@ -12220,7 +12237,7 @@
               "text": "Я хоть и сама против брака и детей, но этого любителя обещаний мы укатаем. Щас доем котлетки, допью пиво — и в бой! Погнали разбираться с его компанией!"
             },
             {
-              "speaker": "Созвон-Босс",
+              "speaker": "Влад (Бывший Муж Риты)",
               "role": "Бывший из общего чата · 20/10",
               "avatar": "/game/assets/chars/vlad_event.webp?v=3",
               "text": "Куда собралась? Пока есть общие документы, ты никуда не денешься. Парни, держите подъезд — пусть сначала через вас пройдёт!"
@@ -12232,7 +12249,7 @@
           "title": "Документы и звонки",
           "lines": [
             {
-              "speaker": "Созвон-Босс",
+              "speaker": "Влад (Бывший Муж Риты)",
               "role": "Бывший · Бюрократ",
               "avatar": "/game/assets/chars/vlad_event.webp?v=3",
               "text": "Я заявление подал вообще без спроса, а теперь вы меня выгнать хотите? Пока мы в браке, ничего не изменится! Открывай дверь!"
@@ -12256,7 +12273,7 @@
           "title": "Жил за её счёт и 24/7 в тиктоках",
           "lines": [
             {
-              "speaker": "Созвон-Босс",
+              "speaker": "Влад (Бывший Муж Риты)",
               "role": "Бывший · Любитель обещаний",
               "avatar": "/game/assets/chars/vlad_event_p2.webp?v=2",
               "text": "Ты видела, сколько билет стоит? Лучше мне на кредит скинь! Я вчера чуть не вышел на смену, но устал листать тиктоки."
@@ -12280,7 +12297,7 @@
           "title": "Запрет на общение с подругами",
           "lines": [
             {
-              "speaker": "Созвон-Босс",
+              "speaker": "Влад (Бывший Муж Риты)",
               "role": "Бывший · Контролёр",
               "avatar": "/game/assets/chars/vlad_event_p3.webp?v=2",
               "text": "Никакой Лизы с Красного, никакой Тани-пацанки! Ты опять у неё на точке просиживаешь, чтоб домой не идти?! Удали их из чата!"
@@ -12304,7 +12321,7 @@
           "title": "Старые обиды",
           "lines": [
             {
-              "speaker": "Созвон-Босс",
+              "speaker": "Влад (Бывший Муж Риты)",
               "role": "Бывший · Мастер отговорок",
               "avatar": "/game/assets/chars/vlad_event_p4.webp?v=2",
               "text": "Ты сама себе надумала! Ну подумаешь, пропал на пару дней — так ты ж половину всё равно не помнишь!"
@@ -12328,7 +12345,7 @@
           "title": "Травмпункт и Страпоннесса",
           "lines": [
             {
-              "speaker": "Созвон-Босс",
+              "speaker": "Влад (Бывший Муж Риты)",
               "role": "Бывший · Агония",
               "avatar": "/game/assets/chars/vlad_event_p5.webp?v=3",
               "text": "Ах вы суки! Я щас вам устрою! Никакого развода до конца июня, никуда ты не улетишь!"
@@ -12349,7 +12366,7 @@
         },
         "epilogue": {
           "tag": "ФИНАЛ ИВЕНТА · РАЗВОД ОФОРМЛЕН",
-          "title": "Созвон-Босс повержен! Свобода Риты",
+          "title": "Влад (Бывший Муж Риты) повержен! Свобода Риты",
           "lines": [
             {
               "speaker": "Рита",
@@ -12531,7 +12548,7 @@
           "rating_label": "Дачный начальник",
           "art": "/game/assets/chars/kent_sasha.webp?v=2",
           "max_hp": 210,
-          "desc": "Собутыльник Созвон-Босса: на даче хвастался должностью и деньгами, а на деле искал, кому рассказать про свои проблемы.",
+          "desc": "Собутыльник Влада: на даче хвастался должностью и деньгами, а на деле искал, кому рассказать про свои проблемы.",
           "mech": "Пьяный понт: раздувает огромный Щит начальника и наносит тяжёлые пьяные удары с Уязвимостью.",
           "barks": [
             "Я тут начальник, я и бывшего прикрою!",
@@ -12642,7 +12659,7 @@
         "block": 30,
         "duration_ms": 5000,
         "subtitle": "Рита закрыла вопрос жёстко!",
-        "desc": "180 чистого урона сквозь Щит, +30 Щита и СТАН Созвон-Босса!"
+        "desc": "180 чистого урона сквозь Щит, +30 Щита и СТАН Влада!"
       },
       "solo_config": {
         "hp": 1800,
@@ -12654,14 +12671,14 @@
     },
     {
       "id": "sonya_syphilis",
-      "title": "Бывшая гостя",
+      "title": "Соня (Бывшая)",
       "boss": {
         "id": "sonya_boss",
         "name": "Соня Сплетница",
         "rating": 25,
         "rating_label": "25/10 сплетен",
         "art": "/game/assets/chars/sonya_boss.webp",
-        "bio": "Скандальная гостья с Караульной: забыла записать поставку, разносит слухи и выводит весь штат на эмоции. Управляющий выписал запрет на сплетни, администратор ушёл проверять нервы, а гостю феноменально всё равно. АНТИ-СТАН: после оглушения 1 ход невосприимчива к новому стану!",
+        "bio": "Скандальная гостья с Караульной: забыла записать поставку, разносит слухи и выводит весь штат на эмоции. Управляющий выписал запрет на сплетни, администратор ушёл проверять нервы, а Артёму феноменально всё равно. АНТИ-СТАН: после оглушения 1 ход невосприимчива к новому стану!",
         "antistun": true,
         "phases": [
           {
@@ -12928,7 +12945,7 @@
                 "id": "s5_sonya_vuln",
                 "val": 1.5,
                 "label": "Уязвимость к ульте ×1.5",
-                "desc": "Если гость прожимает ульту в 5-й фазе — следующий входящий урон по Соне ×1.5 и Стан на 1 ход."
+                "desc": "Если Артём прожимает ульту в 5-й фазе — следующий входящий урон по Соне ×1.5 и Стан на 1 ход."
               }
             ],
             "moves": [
@@ -12967,11 +12984,11 @@
       ],
       "story": {
         "intro": {
-          "tag": "ИВЕНТ · БЫВШАЯ ГОСТЯ",
+          "tag": "ИВЕНТ · СОНЯ (БЫВШАЯ)",
           "title": "Пролог: Полтора метра сплетен",
           "lines": [
             {
-              "speaker": "Гость",
+              "speaker": "Женя",
               "role": "Кальянщик · Абсолютный Щит",
               "avatar": "/game/assets/chars/artem_hero.webp",
               "text": "Долго тянул эти отношения, собирался даже с родителями знакомить. А теперь она забыла записать поставку и разносит слухи по всей Караульной. Мне, если честно, феноменально всё равно."
@@ -12980,13 +12997,13 @@
               "speaker": "Управляющий",
               "role": "Караульная · Запрет на сплетни",
               "avatar": "/game/assets/chars/ruslan_hero.webp",
-              "text": "Я выписал запрет на сплетни на полках. Гость, ты или её выносишь, или я выношу вас обоих вместе с кальяном."
+              "text": "Я выписал запрет на сплетни на полках. Тёма, ты или её выносишь, или я выношу вас обоих вместе с кальяном."
             },
             {
               "speaker": "Администратор",
               "role": "Ресепшн · Уже в переговорке",
               "avatar": "/game/assets/chars/jenya_hero.webp",
-              "text": "Я просто с ресепшна вышел, а меня уже отправили нервы проверять. Гость, будь осторожен, у неё режим переговорки!"
+              "text": "Я просто с ресепшна вышел, а меня уже отправили нервы проверять. Тёма, будь осторожен, у неё режим переговорки!"
             },
             {
               "speaker": "Соня",
@@ -13007,7 +13024,7 @@
               "text": "Я на точке стояла и всё видела! Это ты поставку не записал, а виновата я? Сейчас весь штат узнает, какой ты!"
             },
             {
-              "speaker": "Гость",
+              "speaker": "Женя",
               "role": "Спокойствие кальяна",
               "avatar": "/game/assets/chars/artem_hero.webp",
               "text": "Сонь, мне феноменально похуй на твою клевету. Но Банку Соников я всё-таки разобью, а то весь подъезд провоняет."
@@ -13028,7 +13045,7 @@
               "speaker": "Управляющий",
               "role": "Смотрит в отчёты",
               "avatar": "/game/assets/chars/ruslan_hero.webp",
-              "text": "Так, кто это всё в красную строчку записал? Гость, разбирайся со своей бывшей, у меня ревизия."
+              "text": "Так, кто это всё в красную строчку записал? Тёма, разбирайся со своей бывшей, у меня ревизия."
             }
           ]
         },
@@ -13043,7 +13060,7 @@
               "text": "Заворачиваюсь в двухметровое тяжёлое одеяло. Пока я в коконе — мне тепло, уютно и феноменально похуй на твои карты."
             },
             {
-              "speaker": "Гость",
+              "speaker": "Женя",
               "role": "Знает слабое место",
               "avatar": "/game/assets/chars/artem_hero.webp",
               "text": "Одеяло — это хорошо. Срываю щит и списываю щит, как с поставки. Держись, Сонь."
@@ -13064,7 +13081,7 @@
               "speaker": "Администратор",
               "role": "Из переговорки",
               "avatar": "/game/assets/chars/jenya_hero.webp",
-              "text": "Гость, я это уже проходил. Бей суммонов, иначе спор не закончится никогда!"
+              "text": "Тёма, я это уже проходил. Бей суммонов, иначе спор не закончится никогда!"
             }
           ]
         },
@@ -13091,7 +13108,7 @@
           "title": "Соня повержена! Переговорка на паузе",
           "lines": [
             {
-              "speaker": "Гость",
+              "speaker": "Женя",
               "role": "Победитель похуизма",
               "avatar": "/game/assets/chars/artem_hero.webp",
               "text": "Всё, смена закрыта. Соня уехала обратно в переговорку, поставка записана, а у меня абсолютный щит и целый кальян."
@@ -13100,7 +13117,7 @@
               "speaker": "Управляющий",
               "role": "Ревизия пройдена",
               "avatar": "/game/assets/chars/ruslan_hero.webp",
-              "text": "Запрет снимаю. Полки целы, сплетен на полках нет. Гость, с тебя отчёт, с администратора — справка."
+              "text": "Запрет снимаю. Полки целы, сплетен на полках нет. Тёма, с тебя отчёт, с администратора — справка."
             }
           ]
         }
@@ -13271,25 +13288,25 @@
           "art": "/game/assets/chars/ten_bivshey.webp",
           "max_hp": 205,
           "desc": "Разводит споры и слухи: пытается навязать гостю Депрессию и Уязвимость, которые его пассивка обращает в Щит и Похуизм.",
-          "mech": "Депрессия и Уязвимость: гость обращает оба дебаффа себе в Щит и Похуизм.",
+          "mech": "Депрессия и Уязвимость: Артём обращает оба дебаффа себе в Щит и Похуизм.",
           "mechanics": [
             {
               "id": "debuff_depress",
               "val": 0.25,
               "label": "Депрессия",
-              "desc": "Вешает Депрессию (-25% урона) — пассивка гостя обращает её в Щит."
+              "desc": "Вешает Депрессию (-25% урона) — пассивка Артёма обращает её в Щит."
             },
             {
               "id": "debuff_vuln",
               "val": 2,
               "label": "Уязвимость",
-              "desc": "Вешает Уязвимость на 2 хода — пассивка гостя обращает её в Похуизм."
+              "desc": "Вешает Уязвимость на 2 хода — пассивка Артёма обращает её в Похуизм."
             }
           ],
           "barks": [
             "Я просто тень, но я всё вижу и всё запишу!",
             "Депрессия и уязвимость — мой любимый коктейль!",
-            "Гость, тебе феноменально всё равно? Это ненадолго!"
+            "Тёма, тебе феноменально всё равно? Это ненадолго!"
           ],
           "moves": [
             {
@@ -13409,7 +13426,7 @@
   "meta_config": {
     "max_level": 60,
     "max_card_level": 10,
-    "hero_unlock_cost": 1200,
+    "hero_unlock_cost": 0,
     "hero_roster": [
       {
         "id": "tanya",
@@ -13424,7 +13441,7 @@
         "name": "Рита",
         "role": "Вампиризм / Тёмный урон",
         "starter": false,
-        "price": 1200,
+        "price": 0,
         "avatar": "/game/assets/chars/rita.webp"
       },
       {
@@ -13432,7 +13449,7 @@
         "name": "Лиза",
         "role": "Токсик / Яд / Снятие щитов",
         "starter": false,
-        "price": 1200,
+        "price": 0,
         "avatar": "/game/assets/chars/liza.webp"
       },
       {
@@ -13440,7 +13457,7 @@
         "name": "Артём",
         "role": "Похуизм / Стойкость / Контр",
         "starter": false,
-        "price": 1200,
+        "price": 0,
         "avatar": "/game/assets/chars/artem_hero.webp"
       },
       {
@@ -13448,7 +13465,7 @@
         "name": "Женя",
         "role": "Крит / Эмоциональный риск",
         "starter": false,
-        "price": 1200,
+        "price": 0,
         "avatar": "/game/assets/chars/jenya_hero.webp"
       },
       {
@@ -13456,7 +13473,7 @@
         "name": "Руслан",
         "role": "Штрафы / ОД и КД / +1 Лега",
         "starter": false,
-        "price": 1200,
+        "price": 0,
         "avatar": "/game/assets/chars/ruslan_hero.webp"
       }
     ],
@@ -18223,6 +18240,23 @@
         "accent": "#ffd24d",
         "desc": "Минимум одна Редкая в каждом кейсе! Мягкий разгон с 7-го кейса и 100% ЛЕГЕНДАРКА на 10-й!",
         "pity_leg": 8
+      },
+      "vip": {
+        "id": "vip",
+        "name": "VIP-кейс «Звёздный»",
+        "subtitle": "За Звёздные тугрики · высокий шанс на легендарки",
+        "currency": "paid",
+        "price": 50,
+        "cards_count": 3,
+        "leg_soft_pity": 5,
+        "leg_hard_pity": 8,
+        "odds": {
+          "common": 0.25,
+          "rare": 0.4,
+          "epic": 0.25,
+          "legendary": 0.1
+        },
+        "art": "/game/assets/cases/case_vip.webp"
       }
     },
     "daily_shop_prices": {
@@ -18393,7 +18427,7 @@
         "cat": "events",
         "icon": "/game/assets/ach/ach_event_vlad_solo.webp",
         "name": "Свобода Марго (Соло)",
-        "desc": "Одолеть Созвон-Босса в Архиве ивентов.",
+        "desc": "Одолеть Влада в Архиве ивентов.",
         "metric": "vlad_solo_wins",
         "target": 1,
         "reward_tugriki": 500,
@@ -18479,10 +18513,10 @@
         },
         {
           "id": "frame_vlad_top1",
-          "name": "Корона Архива Созвон-Босса",
+          "name": "Корона Архива Влада",
           "price": 0,
           "event_top": 1,
-          "event_label": "Топ-1 Ивента Созвон-Босса",
+          "event_label": "Топ-1 Ивента Влада",
           "icon": "/game/assets/cosmetics/top_crown.png",
           "desc": "Награда за Топ-1 в ивенте «Бывший Муж Риты».",
           "css_class": "frame-gold"
@@ -18563,19 +18597,19 @@
           "name": "Освободитель Марго · Топ-1",
           "price": 0,
           "event_top": 1,
-          "event_label": "Топ-1 Ивента Созвон-Босса",
+          "event_label": "Топ-1 Ивента Влада",
           "icon": "/game/assets/cosmetics/top_crown.png",
-          "desc": "Награда за 1 место в ивенте Созвон-Босса.",
+          "desc": "Награда за 1 место в ивенте Влада.",
           "css_class": "title-top1"
         },
         {
           "id": "title_vlad_top3",
-          "name": "Ветеран Созвон-Босса · Топ-3",
+          "name": "Ветеран Влада · Топ-3",
           "price": 0,
           "event_top": 3,
-          "event_label": "Топ-3 Ивента Созвон-Босса",
+          "event_label": "Топ-3 Ивента Влада",
           "icon": "/game/assets/cosmetics/top_vhs.png",
-          "desc": "Награда за Топ-3 в ивенте Созвон-Босса.",
+          "desc": "Награда за Топ-3 в ивенте Влада.",
           "css_class": "title-top3"
         }
       ],
@@ -18869,7 +18903,60 @@
             "taunt"
           ]
         }
-      ]
+      ],
+      "moves": [
+        {
+          "id": "secret_bratislav_hit",
+          "name": "Тяжёлый жим на кухне",
+          "type": "attack",
+          "dmg": 16
+        },
+        {
+          "id": "secret_bratislav_def",
+          "name": "«Мы чисто помыться»",
+          "type": "defend",
+          "dmg": 11,
+          "block": 18
+        },
+        {
+          "id": "secret_bratislav_heavy",
+          "name": "Навал качка",
+          "type": "attack",
+          "dmg": 21
+        }
+      ],
+      "phase2": {
+        "threshold": 0.45,
+        "title": "Выход из душа",
+        "shield": 24,
+        "atk_up": 3,
+        "art": "/game/assets/chars/boss_revisor.webp"
+      },
+      "avatar": "/game/assets/chars/boss_revisor.webp",
+      "intro": {
+        "tag": "ПОСТГЕЙМ · ТАНИ",
+        "title": "Друг пошёл в душ",
+        "lines": [
+          {
+            "speaker": "Таня",
+            "role": "Бийская закалка",
+            "avatar": "/game/assets/chars/tanya.webp",
+            "text": "Наврал что негде жить, притащил друга — ну сейчас обоим устрою банный день с табуреткой."
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСТГЕЙМ ЗАКРЫТ",
+        "title": "Выселен",
+        "lines": [
+          {
+            "speaker": "Таня",
+            "role": "Бийская закалка",
+            "avatar": "/game/assets/chars/tanya.webp",
+            "text": "И друга своего забери с порога!"
+          }
+        ]
+      }
     },
     {
       "id": "secret_kirill",
@@ -18892,7 +18979,60 @@
             "taunt"
           ]
         }
-      ]
+      ],
+      "moves": [
+        {
+          "id": "secret_kirill_hit",
+          "name": "Сказки про ЗАГС",
+          "type": "attack",
+          "dmg": 15
+        },
+        {
+          "id": "secret_kirill_def",
+          "name": "«Мы торопимся» (Щит Сани)",
+          "type": "defend",
+          "dmg": 11,
+          "block": 18
+        },
+        {
+          "id": "secret_kirill_heavy",
+          "name": "Холодный игнор",
+          "type": "attack",
+          "dmg": 20
+        }
+      ],
+      "phase2": {
+        "threshold": 0.45,
+        "title": "Уволился и уехал",
+        "shield": 24,
+        "atk_up": 3,
+        "art": "/game/assets/chars/boss_kidala.webp"
+      },
+      "avatar": "/game/assets/chars/boss_kidala.webp",
+      "intro": {
+        "tag": "ПОСТГЕЙМ · ЛИЗА",
+        "title": "Коллега с кальянной",
+        "lines": [
+          {
+            "speaker": "Лиза",
+            "role": "Красный 45",
+            "avatar": "/game/assets/chars/liza.webp",
+            "text": "Сначала любовь и ЗАГС, потом «мы торопимся» и игнор, пока Саня за всех страдает. Хватит!"
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСТГЕЙМ ЗАКРЫТ",
+        "title": "Лист расчёта",
+        "lines": [
+          {
+            "speaker": "Лиза",
+            "role": "Красный 45",
+            "avatar": "/game/assets/chars/liza.webp",
+            "text": "Уволен окончательно и без выходного пособия."
+          }
+        ]
+      }
     },
     {
       "id": "secret_dva_skripacha",
@@ -18913,7 +19053,60 @@
           "hp": 30,
           "tags": []
         }
-      ]
+      ],
+      "moves": [
+        {
+          "id": "secret_dva_skripacha_hit",
+          "name": "Аккорд в два смычка",
+          "type": "attack",
+          "dmg": 14
+        },
+        {
+          "id": "secret_dva_skripacha_def",
+          "name": "Завуалированный жест",
+          "type": "defend",
+          "dmg": 10,
+          "block": 18
+        },
+        {
+          "id": "secret_dva_skripacha_heavy",
+          "name": "Двойная соната",
+          "type": "attack",
+          "dmg": 18
+        }
+      ],
+      "phase2": {
+        "threshold": 0.45,
+        "title": "Финальное крещендо",
+        "shield": 24,
+        "atk_up": 3,
+        "art": "/game/assets/chars/rita_straponessa.webp"
+      },
+      "avatar": "/game/assets/chars/rita_straponessa.webp",
+      "intro": {
+        "tag": "ПОСТГЕЙМ · ЗАШИФРОВАНО",
+        "title": "Закрытый концерт",
+        "lines": [
+          {
+            "speaker": "Рита",
+            "role": "Аристократка",
+            "avatar": "/game/assets/chars/rita.webp",
+            "text": "Никаких имён, никаких прямых переписок. Только две скрипки, намёки и те, кто в теме — поймут."
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСТГЕЙМ ЗАКРЫТ",
+        "title": "Аплодисменты",
+        "lines": [
+          {
+            "speaker": "Рита",
+            "role": "Аристократка",
+            "avatar": "/game/assets/chars/rita.webp",
+            "text": "Концерт окончен. Занавес закрыт без лишних слов."
+          }
+        ]
+      }
     },
     {
       "id": "secret_maksim_molokova",
@@ -18925,6 +19118,59 @@
       "mechanic": {
         "id": "tax_on_hit",
         "val": 1
+      },
+      "moves": [
+        {
+          "id": "secret_maksim_molokova_hit",
+          "name": "Бумажка помощника судьи",
+          "type": "attack",
+          "dmg": 13
+        },
+        {
+          "id": "secret_maksim_molokova_def",
+          "name": "Занудство с Молокова 66",
+          "type": "defend",
+          "dmg": 9,
+          "block": 18
+        },
+        {
+          "id": "secret_maksim_molokova_heavy",
+          "name": "Иск за духоту",
+          "type": "attack",
+          "dmg": 17
+        }
+      ],
+      "phase2": {
+        "threshold": 0.45,
+        "title": "Судебный запрос на маму",
+        "shield": 24,
+        "atk_up": 3,
+        "art": "/game/assets/chars/boss_svekrov.webp"
+      },
+      "avatar": "/game/assets/chars/boss_svekrov.webp",
+      "intro": {
+        "tag": "ПОСТГЕЙМ · ЖЕНЯ",
+        "title": "Постоянник с Молокова 66",
+        "lines": [
+          {
+            "speaker": "Женя",
+            "role": "Пакра",
+            "avatar": "/game/assets/chars/jenya_hero.webp",
+            "text": "Сорок лет, живёт с мамой, а душнит каждый день как будто сам Верховный Суд. Кирилл бы точно умер со скуки."
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСТГЕЙМ ЗАКРЫТ",
+        "title": "Отказано в иске",
+        "lines": [
+          {
+            "speaker": "Женя",
+            "role": "Пакра",
+            "avatar": "/game/assets/chars/jenya_hero.webp",
+            "text": "Иди маме жалобу пиши!"
+          }
+        ]
       }
     },
     {
@@ -18937,6 +19183,59 @@
       "mechanic": {
         "id": "enrage_on_hit",
         "val": 1
+      },
+      "moves": [
+        {
+          "id": "secret_vova_povar_hit",
+          "name": "Ульта под Доту",
+          "type": "attack",
+          "dmg": 17
+        },
+        {
+          "id": "secret_vova_povar_def",
+          "name": "«Алиса, вруби басы в 3 ночи!»",
+          "type": "defend",
+          "dmg": 12,
+          "block": 18
+        },
+        {
+          "id": "secret_vova_povar_heavy",
+          "name": "Трезвый не уйду",
+          "type": "attack",
+          "dmg": 22
+        }
+      ],
+      "phase2": {
+        "threshold": 0.45,
+        "title": "Алиса, на полную!",
+        "shield": 24,
+        "atk_up": 3,
+        "art": "/game/assets/chars/kent_jora.webp"
+      },
+      "avatar": "/game/assets/chars/kent_jora.webp",
+      "intro": {
+        "tag": "ПОСТГЕЙМ · АРТЁМ",
+        "title": "Рейд в 3 часа ночи",
+        "lines": [
+          {
+            "speaker": "Артём",
+            "role": "Кальянщик",
+            "avatar": "/game/assets/chars/artem_hero.webp",
+            "text": "Вова опять орёт на Алису и сливает катку в Доте, пока Руся пытается уснуть. Пора вырубать колонку."
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСТГЕЙМ ЗАКРЫТ",
+        "title": "Алиса выключена",
+        "lines": [
+          {
+            "speaker": "Артём",
+            "role": "Кальянщик",
+            "avatar": "/game/assets/chars/artem_hero.webp",
+            "text": "Фух, наконец тишина. Идём спать."
+          }
+        ]
       }
     },
     {
@@ -18949,6 +19248,59 @@
       "mechanic": {
         "id": "rage_drain_hit",
         "val": 8
+      },
+      "moves": [
+        {
+          "id": "secret_podruzhka_ariny_hit",
+          "name": "Ночёвка с подставой",
+          "type": "attack",
+          "dmg": 15
+        },
+        {
+          "id": "secret_podruzhka_ariny_def",
+          "name": "Снятие щита ревностью",
+          "type": "defend",
+          "dmg": 11,
+          "block": 18
+        },
+        {
+          "id": "secret_podruzhka_ariny_heavy",
+          "name": "Вмешательство ревнивца",
+          "type": "attack",
+          "dmg": 20
+        }
+      ],
+      "phase2": {
+        "threshold": 0.45,
+        "title": "Звонок ревнивого парня",
+        "shield": 24,
+        "atk_up": 3,
+        "art": "/game/assets/chars/kassa_tayson.webp"
+      },
+      "avatar": "/game/assets/chars/kassa_tayson.webp",
+      "intro": {
+        "tag": "ПОСТГЕЙМ · РУСЛАН",
+        "title": "Нежданная ночёвка",
+        "lines": [
+          {
+            "speaker": "Руслан",
+            "role": "Дон Жирлионе",
+            "avatar": "/game/assets/chars/ruslan_hero.webp",
+            "text": "Только разошёлся с Ариной — приехала подружка, а за ней нарисовался её ревнивый псих. Оформляю двойной протокол."
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСТГЕЙМ ЗАКРЫТ",
+        "title": "Вход закрыт",
+        "lines": [
+          {
+            "speaker": "Руслан",
+            "role": "Дон Жирлионе",
+            "avatar": "/game/assets/chars/ruslan_hero.webp",
+            "text": "Все двери на ключ, штрафы выписаны."
+          }
+        ]
       }
     }
   ],
@@ -19055,20 +19407,20 @@
       "id": "liza_ex_1",
       "act": 2,
       "hero_id": "liza",
-      "name": "Бывший Лизы #1",
-      "subtitle": "Акт II · Глава 1/6",
+      "name": "Кирилл (из Ленска)",
+      "subtitle": "Акт II · Глава 1/6 · Идеальный бывший на расстоянии",
       "hp": 205,
       "atk": 12,
       "moves": [
         {
           "id": "liza_ex_1_hit",
-          "name": "Удар по нервам",
+          "name": "Цветы и билет до Ленска",
           "type": "attack",
           "dmg": 14
         },
         {
           "id": "liza_ex_1_def",
-          "name": "Глухая оборона",
+          "name": "Выяснение за километры",
           "type": "defend",
           "dmg": 7,
           "block": 14
@@ -19076,29 +19428,62 @@
       ],
       "phase2": {
         "threshold": 0.45,
-        "title": "Срыв",
+        "title": "Метель километров",
         "shield": 18,
-        "atk_up": 2
+        "atk_up": 2,
+        "art": "/game/assets/chars/liza_ex_1_p2.webp",
+        "desc": "Лёд расстояния раскалывает идеальный образ — разорванные билеты и спор о том, кто первый остыл."
+      },
+      "avatar": "/game/assets/chars/liza_ex_1.webp",
+      "intro": {
+        "tag": "АКТ II · ГЛАВА 1",
+        "title": "Билет до Ленска",
+        "lines": [
+          {
+            "speaker": "Лиза",
+            "role": "Красный 45 · Аудитор",
+            "avatar": "/game/assets/chars/liza.webp",
+            "text": "Пылинки сдувал, всё оплачивал, но как только самолёт улетал — снова километры и сопли по переписке."
+          },
+          {
+            "speaker": "Таня",
+            "role": "Немировича 147",
+            "avatar": "/game/assets/chars/tanya.webp",
+            "text": "У меня для таких километровых один аргумент. Держи термос и погнали закрывать смену."
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСЛЕ БОЯ · АКТ II",
+        "title": "Билет сдан",
+        "lines": [
+          {
+            "speaker": "Лиза",
+            "role": "Красный 45",
+            "avatar": "/game/assets/chars/liza.webp",
+            "text": "С Ленском покончено. Но впереди те, кто уже не притворялся идеальным."
+          }
+        ]
       }
     },
     {
       "id": "liza_ex_2",
       "act": 2,
       "hero_id": "liza",
-      "name": "Бывший Лизы #2",
-      "subtitle": "Акт II · Глава 2/6",
+      "name": "Илья (военный)",
+      "subtitle": "Акт II · Глава 2/6 · Чемоданное настроение и измена с подругой",
       "hp": 250,
       "atk": 14,
       "moves": [
         {
           "id": "liza_ex_2_hit",
-          "name": "Удар по нервам",
+          "name": "Вещмешок у порога",
           "type": "attack",
           "dmg": 16
         },
         {
           "id": "liza_ex_2_def",
-          "name": "Глухая оборона",
+          "name": "Нож от «близкой подруги»",
           "type": "defend",
           "dmg": 8,
           "block": 16
@@ -19106,29 +19491,56 @@
       ],
       "phase2": {
         "threshold": 0.45,
-        "title": "Срыв",
+        "title": "Сломанные ключи",
         "shield": 21,
-        "atk_up": 3
+        "atk_up": 3,
+        "art": "/game/assets/chars/liza_ex_2_p2.webp",
+        "desc": "Двуликий предатель сбрасывает камуфляж: за спиной тень той самой подруги."
+      },
+      "avatar": "/game/assets/chars/liza_ex_2.webp",
+      "intro": {
+        "tag": "АКТ II · ГЛАВА 2",
+        "title": "Неделя в одной квартире",
+        "lines": [
+          {
+            "speaker": "Лиза",
+            "role": "Красный 45",
+            "avatar": "/game/assets/chars/liza.webp",
+            "text": "Четыре месяца боялся сближения. Съехались — и через неделю изменил с подругой. Простить можно, жить с этим — нахуй."
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСЛЕ БОЯ · АКТ II",
+        "title": "Вещи собраны",
+        "lines": [
+          {
+            "speaker": "Рита",
+            "role": "Немировича 156",
+            "avatar": "/game/assets/chars/rita.webp",
+            "text": "Хорошо разложила, аристократично. Оставляем ему только чемодан и чувство вины."
+          }
+        ]
       }
     },
     {
       "id": "liza_ex_3",
       "act": 2,
       "hero_id": "liza",
-      "name": "Бывший Лизы #3",
-      "subtitle": "Акт II · Глава 3/6",
+      "name": "Влад (чат-рулетка)",
+      "subtitle": "Акт II · Глава 3/6 · Эмоциональные качели: горячо-холодно",
       "hp": 295,
       "atk": 16,
       "moves": [
         {
           "id": "liza_ex_3_hit",
-          "name": "Удар по нервам",
+          "name": "Ночной пинг «Ты спишь?»",
           "type": "attack",
           "dmg": 18
         },
         {
           "id": "liza_ex_3_def",
-          "name": "Глухая оборона",
+          "name": "Молчанка без объяснений",
           "type": "defend",
           "dmg": 9,
           "block": 18
@@ -19136,29 +19548,62 @@
       ],
       "phase2": {
         "threshold": 0.45,
-        "title": "Срыв",
+        "title": "Глитч веб-камеры",
         "shield": 24,
-        "atk_up": 3
+        "atk_up": 3,
+        "art": "/game/assets/chars/liza_ex_3_p2.webp",
+        "desc": "Маятник горячо-холодно срывается с петель: экран мигает, а манипуляции бьют чаще."
+      },
+      "avatar": "/game/assets/chars/liza_ex_3.webp",
+      "intro": {
+        "tag": "АКТ II · ГЛАВА 3",
+        "title": "Привет, не спишь?",
+        "lines": [
+          {
+            "speaker": "Лиза",
+            "role": "Красный 45",
+            "avatar": "/game/assets/chars/liza.webp",
+            "text": "Я этого Влада уже трижды пройти не могу — пропадает на месяцы, а потом пингует в два ночи!"
+          },
+          {
+            "speaker": "Руслан",
+            "role": "Дон Жирлионе",
+            "avatar": "/game/assets/chars/ruslan_hero.webp",
+            "text": "Зафиксируем прогул с коэффициентом 1.5x, давай просто снесём ему веб-камеру."
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСЛЕ БОЯ · АКТ II",
+        "title": "В блок навсегда",
+        "lines": [
+          {
+            "speaker": "Лиза",
+            "role": "Красный 45",
+            "avatar": "/game/assets/chars/liza.webp",
+            "text": "Вот теперь качели остановились. Не пингуй сюда больше, еблан."
+          }
+        ]
       }
     },
     {
       "id": "liza_ex_4",
       "act": 2,
       "hero_id": "liza",
-      "name": "Бывший Лизы #4",
-      "subtitle": "Акт II · Глава 4/6",
+      "name": "Никита (отпуск с СВО)",
+      "subtitle": "Акт II · Глава 4/6 · Подарки, родня и точка надлома",
       "hp": 340,
       "atk": 18,
       "moves": [
         {
           "id": "liza_ex_4_hit",
-          "name": "Удар по нервам",
+          "name": "Чемодан подарков",
           "type": "attack",
           "dmg": 20
         },
         {
           "id": "liza_ex_4_def",
-          "name": "Глухая оборона",
+          "name": "Груз вины в Новосибирске",
           "type": "defend",
           "dmg": 10,
           "block": 20
@@ -19166,29 +19611,56 @@
       ],
       "phase2": {
         "threshold": 0.45,
-        "title": "Срыв",
+        "title": "Пепел билетов",
         "shield": 27,
-        "atk_up": 4
+        "atk_up": 4,
+        "art": "/game/assets/chars/liza_ex_4_p2.webp",
+        "desc": "Отпуск кончается скандалом и пеплом: больше никаких иллюзий."
+      },
+      "avatar": "/game/assets/chars/liza_ex_4.webp",
+      "intro": {
+        "tag": "АКТ II · ГЛАВА 4",
+        "title": "Возвращение в Новосибирск",
+        "lines": [
+          {
+            "speaker": "Лиза",
+            "role": "Красный 45",
+            "avatar": "/game/assets/chars/liza.webp",
+            "text": "Самый тяжёлый узел. Красивые ухаживания, семья, а потом всё пошло по пизде. Закрываем честно."
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСЛЕ БОЯ · АКТ II",
+        "title": "Честная точка",
+        "lines": [
+          {
+            "speaker": "Лиза",
+            "role": "Красный 45",
+            "avatar": "/game/assets/chars/liza.webp",
+            "text": "Без вранья самому себе — вот так и должен закрываться гештальт."
+          }
+        ]
       }
     },
     {
       "id": "liza_ex_5",
       "act": 2,
       "hero_id": "liza",
-      "name": "Бывший Лизы #5",
-      "subtitle": "Акт II · Глава 5/6",
+      "name": "Типок с Красного, 45",
+      "subtitle": "Акт II · Глава 5/6 · Кальяны без мундштуков и длинный чек ККТ",
       "hp": 385,
       "atk": 20,
       "moves": [
         {
           "id": "liza_ex_5_hit",
-          "name": "Удар по нервам",
+          "name": "Кальян без мундштуков",
           "type": "attack",
           "dmg": 22
         },
         {
           "id": "liza_ex_5_def",
-          "name": "Глухая оборона",
+          "name": "Длинный чек ККТ при закрытии",
           "type": "defend",
           "dmg": 11,
           "block": 22
@@ -19196,29 +19668,56 @@
       ],
       "phase2": {
         "threshold": 0.45,
-        "title": "Срыв",
+        "title": "Синхрон 156 и светлой",
         "shield": 30,
-        "atk_up": 4
+        "atk_up": 4,
+        "art": "/game/assets/chars/liza_ex_5_p2.webp",
+        "desc": "Касса зависла, сменщик пропал, а бывший требует отчёт до копейки."
+      },
+      "avatar": "/game/assets/chars/liza_ex_5.webp",
+      "intro": {
+        "tag": "АКТ II · ГЛАВА 5",
+        "title": "Восьмая смена без фискальника",
+        "lines": [
+          {
+            "speaker": "Лиза",
+            "role": "Красный 45",
+            "avatar": "/game/assets/chars/liza.webp",
+            "text": "Мундштуков в системе нет, наличка не сходится, а этот чел ещё права качает на точке."
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСЛЕ БОЯ · АКТ II",
+        "title": "Касса сошлась",
+        "lines": [
+          {
+            "speaker": "Женя",
+            "role": "Пакра",
+            "avatar": "/game/assets/chars/jenya_hero.webp",
+            "text": "ККТ выдал длинный чек, а ты выдала ему длинного леща. Созывай гремлинов на финал Акта II!"
+          }
+        ]
       }
     },
     {
       "id": "liza_ex_6",
       "act": 2,
       "hero_id": "liza",
-      "name": "Бывший Лизы #6",
-      "subtitle": "Акт II · Глава 6/6",
+      "name": "Хор Бывших Лизы (Финал Акта II)",
+      "subtitle": "Акт II · Глава 6/6 · Общий голос всех переписок",
       "hp": 430,
       "atk": 22,
       "moves": [
         {
           "id": "liza_ex_6_hit",
-          "name": "Удар по нервам",
+          "name": "Синхронный газлайт",
           "type": "attack",
           "dmg": 24
         },
         {
           "id": "liza_ex_6_def",
-          "name": "Глухая оборона",
+          "name": "Круговая оборона чата",
           "type": "defend",
           "dmg": 12,
           "block": 24
@@ -19226,9 +19725,36 @@
       ],
       "phase2": {
         "threshold": 0.45,
-        "title": "Срыв",
+        "title": "Срыв всех архивов",
         "shield": 33,
-        "atk_up": 5
+        "atk_up": 5,
+        "art": "/game/assets/chars/liza_ex_6_p2.webp",
+        "desc": "Все старые переписки сливаются в один вихрь токсичности и звонков."
+      },
+      "avatar": "/game/assets/chars/liza_ex_6.webp",
+      "intro": {
+        "tag": "ФИНАЛ АКТА II",
+        "title": "Хор из архива «Удалённые»",
+        "lines": [
+          {
+            "speaker": "Лиза",
+            "role": "Красный 45",
+            "avatar": "/game/assets/chars/liza.webp",
+            "text": "Весь архив всплыл в один вечер. Девочки, поддержите — разнесём этот хор к хуям!"
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "АКТ II ЗАКРЫТ!",
+        "title": "Рита входит в строй",
+        "lines": [
+          {
+            "speaker": "Рита",
+            "role": "Аристократка с битой",
+            "avatar": "/game/assets/chars/rita.webp",
+            "text": "Реестр Лизы закрыт. Теперь моя очередь — доставайте биту и открывайте Акт III."
+          }
+        ]
       }
     }
   ],
@@ -19237,8 +19763,8 @@
       "id": "rita_ex_husband",
       "act": 3,
       "hero_id": "rita",
-      "name": "Бывший Муж Риты (Влад)",
-      "subtitle": "Акт III · Глава 1/4 · Развод и созвоны",
+      "name": "Влад (Бывший муж)",
+      "subtitle": "Акт III · Глава 1/4 · Побои, альфонс и ЗАГС без спроса",
       "hp": 340,
       "atk": 16,
       "moves": [
@@ -19250,7 +19776,7 @@
         },
         {
           "id": "rita_ex_gaslight",
-          "name": "Претензия по делу",
+          "name": "Заявление в ЗАГС без спроса",
           "type": "attack_tax",
           "dmg": 14,
           "tax": 1
@@ -19258,29 +19784,56 @@
       ],
       "phase2": {
         "threshold": 0.5,
-        "title": "Истерика в общем чате",
+        "title": "Цепи изоляции",
         "shield": 24,
-        "atk_up": 4
+        "atk_up": 4,
+        "art": "/game/assets/chars/rita_ex_husband_p2.webp",
+        "desc": "Битая посуда, пустой кошелёк альфонса и тотальный запрет на общение с друзьями."
+      },
+      "avatar": "/game/assets/chars/rita_ex_husband.webp",
+      "intro": {
+        "tag": "АКТ III · ГЛАВА 1",
+        "title": "Хватит сидеть в его клетке",
+        "lines": [
+          {
+            "speaker": "Рита",
+            "role": "Немировича 156",
+            "avatar": "/game/assets/chars/rita.webp",
+            "text": "Не работал, жил за мой счёт, пиздил и даже в ЗАГС подал втихую. Пора закрыть эту хуйню раз и навсегда."
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСЛЕ БОЯ · АКТ III",
+        "title": "Развод подписан",
+        "lines": [
+          {
+            "speaker": "Рита",
+            "role": "Немировича 156",
+            "avatar": "/game/assets/chars/rita.webp",
+            "text": "Штамп снят, бита цела. Дальше по списку — манипуляторы."
+          }
+        ]
       }
     },
     {
       "id": "rita_boss_2",
       "act": 3,
       "hero_id": "rita",
-      "name": "Бывший Риты #2",
-      "subtitle": "Акт III · Глава 2/4",
+      "name": "Лёша (6/10)",
+      "subtitle": "Акт III · Глава 2/4 · Суицидальный шантаж «Срочно приезжай»",
       "hp": 410,
       "atk": 18,
       "moves": [
         {
           "id": "rita_b2_hit",
-          "name": "Жёсткий прессинг",
+          "name": "«Я сейчас убьюсь!»",
           "type": "attack",
           "dmg": 20
         },
         {
           "id": "rita_b2_debuff",
-          "name": "Токсичный выпад",
+          "name": "Липкая жалость в личку",
           "type": "poison",
           "dmg": 12,
           "poison": 5
@@ -19288,29 +19841,56 @@
       ],
       "phase2": {
         "threshold": 0.45,
-        "title": "Обострение",
+        "title": "Кукловод на ниточках",
         "shield": 28,
-        "atk_up": 3
+        "atk_up": 3,
+        "art": "/game/assets/chars/rita_boss_2_p2.webp",
+        "desc": "Фальшивые слёзы сменяются злобой и шантажом в 3 часа ночи."
+      },
+      "avatar": "/game/assets/chars/rita_boss_2.webp",
+      "intro": {
+        "tag": "АКТ III · ГЛАВА 2",
+        "title": "Приедь и спаси",
+        "lines": [
+          {
+            "speaker": "Рита",
+            "role": "Немировича 156",
+            "avatar": "/game/assets/chars/rita.webp",
+            "text": "Строчит, что с крыши спрыгнет, если не приеду дать. Сейчас я ему сама устрою полёт с битой."
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСЛЕ БОЯ · АКТ III",
+        "title": "Шантаж не прошёл",
+        "lines": [
+          {
+            "speaker": "Лиза",
+            "role": "Красный 45",
+            "avatar": "/game/assets/chars/liza.webp",
+            "text": "Скрины с его «умираю» сохранили в архив — чисто поржать на 8-й смене."
+          }
+        ]
       }
     },
     {
       "id": "rita_boss_3",
       "act": 3,
       "hero_id": "rita",
-      "name": "Бывший Риты #3",
-      "subtitle": "Акт III · Глава 3/4",
+      "name": "Жора (3/10)",
+      "subtitle": "Акт III · Глава 3/4 · Липкие руки на следующий день после свадьбы",
       "hp": 455,
       "atk": 20,
       "moves": [
         {
           "id": "rita_b3_hit",
-          "name": "Жёсткий прессинг",
+          "name": "«Пока Влад вышел...»",
           "type": "attack",
           "dmg": 22
         },
         {
           "id": "rita_b3_debuff",
-          "name": "Токсичный выпад",
+          "name": "Сальные объятия за столом",
           "type": "poison",
           "dmg": 13,
           "poison": 6
@@ -19318,29 +19898,56 @@
       ],
       "phase2": {
         "threshold": 0.45,
-        "title": "Обострение",
+        "title": "Многорукая мерзость",
         "shield": 32,
-        "atk_up": 3
+        "atk_up": 3,
+        "art": "/game/assets/chars/rita_boss_3_p2.webp",
+        "desc": "Омерзительный тип теряет остатки приличия и тянет десятки липких рук."
+      },
+      "avatar": "/game/assets/chars/rita_boss_3.webp",
+      "intro": {
+        "tag": "АКТ III · ГЛАВА 3",
+        "title": "На следующий день после свадьбы",
+        "lines": [
+          {
+            "speaker": "Рита",
+            "role": "Немировича 156",
+            "avatar": "/game/assets/chars/rita.webp",
+            "text": "Муж вышел из комнаты — а этот потный хуй 3/10 уже лезет целоваться. Без пощады."
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСЛЕ БОЯ · АКТ III",
+        "title": "Руки отбиты",
+        "lines": [
+          {
+            "speaker": "Рита",
+            "role": "Немировича 156",
+            "avatar": "/game/assets/chars/rita.webp",
+            "text": "Теперь руки в гипсе, помыть карбонару от этой грязи — и на финал Акта III."
+          }
+        ]
       }
     },
     {
       "id": "rita_boss_4",
       "act": 3,
       "hero_id": "rita",
-      "name": "Бывший Риты #4",
-      "subtitle": "Акт III · Глава 4/4",
+      "name": "Саша («Ебать Начальник»)",
+      "subtitle": "Акт III · Глава 4/4 · Пьяный начальник на даче и враньё про невесту",
       "hp": 500,
       "atk": 22,
       "moves": [
         {
           "id": "rita_b4_hit",
-          "name": "Жёсткий прессинг",
+          "name": "Понты фальшивым баблом",
           "type": "attack",
           "dmg": 24
         },
         {
           "id": "rita_b4_debuff",
-          "name": "Токсичный выпад",
+          "name": "Перевёрнутая правда о невесте",
           "type": "poison",
           "dmg": 14,
           "poison": 7
@@ -19348,9 +19955,36 @@
       ],
       "phase2": {
         "threshold": 0.45,
-        "title": "Обострение",
+        "title": "Кривые зеркала дачи",
         "shield": 36,
-        "atk_up": 3
+        "atk_up": 3,
+        "art": "/game/assets/chars/rita_boss_4_p2.webp",
+        "desc": "Вдрызг пьяный «начальник» бросает бутылки и путается в собственных изменах."
+      },
+      "avatar": "/game/assets/chars/rita_boss_4.webp",
+      "intro": {
+        "tag": "ФИНАЛ АКТА III",
+        "title": "Дача, водка и пластиковый бейдж",
+        "lines": [
+          {
+            "speaker": "Рита",
+            "role": "Немировича 156",
+            "avatar": "/game/assets/chars/rita.webp",
+            "text": "Орал, что он «ебать начальник», пока я не узнала, кто кому на самом деле изменил. Финальный свинг!"
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "АКТ III ЗАКРЫТ!",
+        "title": "Слово берут парни",
+        "lines": [
+          {
+            "speaker": "Женя",
+            "role": "Пакра",
+            "avatar": "/game/assets/chars/jenya_hero.webp",
+            "text": "Девочки вывезли, теперь Акт IV — мы идём в соло. Считайте фишки!"
+          }
+        ]
       }
     }
   ],
@@ -19375,51 +20009,331 @@
     {
       "id": "act4_jenya_sonya",
       "hero_id": "jenya",
-      "name": "Соня",
+      "name": "Соня («Чек без скидки»)",
       "solo": true,
       "hp": 420,
       "atk": 16,
-      "shared_ex_with": "artem"
+      "shared_ex_with": "artem",
+      "moves": [
+        {
+          "id": "act4_jenya_sonya_hit",
+          "name": "Иксрос в кредит",
+          "type": "attack",
+          "dmg": 16
+        },
+        {
+          "id": "act4_jenya_sonya_debuff",
+          "name": "Чек «Чек без скидки»",
+          "type": "attack_debuff",
+          "dmg": 12,
+          "weak": 1,
+          "block": 10
+        },
+        {
+          "id": "act4_jenya_sonya_heavy",
+          "name": "Скандал у кассы",
+          "type": "attack",
+          "dmg": 22
+        }
+      ],
+      "phase2": {
+        "threshold": 0.45,
+        "title": "Сплетня на весь чат",
+        "shield": 22,
+        "atk_up": 3,
+        "art": "/game/assets/chars/act4_sonya_p2.webp",
+        "desc": "Прошлые косяки всплывают разом, а касса трещит по швам."
+      },
+      "subtitle": "Акт IV · Женя (Соло) · Ночной загул и общий конфликт с Артёмом",
+      "avatar": "/game/assets/chars/act4_sonya.webp",
+      "intro": {
+        "tag": "АКТ IV · СОЛО ЖЕНИ",
+        "title": "Соня и слот-машина",
+        "lines": [
+          {
+            "speaker": "Женя",
+            "role": "Пакра · Лудоман",
+            "avatar": "/game/assets/chars/jenya_hero.webp",
+            "text": "Пробила товары без скидки и думает, я ставку не перебью? Резист к огню 75%, крутим барабан!"
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСЛЕ БОЯ · АКТ IV",
+        "title": "Ставка зашла",
+        "lines": [
+          {
+            "speaker": "Женя",
+            "role": "Пакра",
+            "avatar": "/game/assets/chars/jenya_hero.webp",
+            "text": "Первый раунд за мной. А дальше — по списку идёт Арина."
+          }
+        ]
+      }
     },
     {
       "id": "act4_jenya_arina",
       "hero_id": "jenya",
-      "name": "Арина",
+      "name": "Арина («Третий возврат за месяц»)",
       "solo": true,
       "hp": 440,
       "atk": 17,
       "mechanic": {
         "id": "gossip_vuln",
         "val": 3
+      },
+      "moves": [
+        {
+          "id": "act4_jenya_arina_hit",
+          "name": "Двойное дно",
+          "type": "attack",
+          "dmg": 17
+        },
+        {
+          "id": "act4_jenya_arina_debuff",
+          "name": "Поддельный скриншот",
+          "type": "attack_debuff",
+          "dmg": 13,
+          "weak": 1,
+          "block": 10
+        },
+        {
+          "id": "act4_jenya_arina_heavy",
+          "name": "Третий возврат за месяц",
+          "type": "attack",
+          "dmg": 23
+        }
+      ],
+      "phase2": {
+        "threshold": 0.45,
+        "title": "Маска сброшена",
+        "shield": 22,
+        "atk_up": 3,
+        "art": "/game/assets/chars/act4_arina_p2.webp",
+        "desc": "Все три возврата оборачиваются открытой агрессией."
+      },
+      "subtitle": "Акт IV · Женя (Соло) · Лживые скрины и сплетни на 3-й карте",
+      "avatar": "/game/assets/chars/act4_arina.webp",
+      "intro": {
+        "tag": "АКТ IV · СОЛО ЖЕНИ",
+        "title": "ЖеняГПТ против лицемерия",
+        "lines": [
+          {
+            "speaker": "Женя",
+            "role": "Пакра",
+            "avatar": "/game/assets/chars/jenya_hero.webp",
+            "text": "Как сказала бы Таня — созывай своих гремлинов. Это тебе не Strike Force Heroes."
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСЛЕ БОЯ · АКТ IV",
+        "title": "Линия Жени закрыта",
+        "lines": [
+          {
+            "speaker": "Артём",
+            "role": "Кальянщик · Похуист",
+            "avatar": "/game/assets/chars/artem_hero.webp",
+            "text": "Заебись открутил. Дай мне пять минут кальян перезабить — и я выхожу."
+          }
+        ]
       }
     },
     {
       "id": "act4_artem_sonya",
       "hero_id": "artem",
-      "name": "Соня",
+      "name": "Соня (Линия Артёма)",
       "solo": true,
       "hp": 420,
       "atk": 16,
-      "shared_ex_with": "jenya"
+      "shared_ex_with": "jenya",
+      "moves": [
+        {
+          "id": "act4_artem_sonya_hit",
+          "name": "Двойной стандарт Покровки",
+          "type": "attack",
+          "dmg": 16
+        },
+        {
+          "id": "act4_artem_sonya_debuff",
+          "name": "Созвон по смене",
+          "type": "attack_debuff",
+          "dmg": 12,
+          "weak": 1,
+          "block": 10
+        },
+        {
+          "id": "act4_artem_sonya_heavy",
+          "name": "Скандал про Женю",
+          "type": "attack",
+          "dmg": 22
+        }
+      ],
+      "phase2": {
+        "threshold": 0.45,
+        "title": "Дымный угар",
+        "shield": 22,
+        "atk_up": 3,
+        "art": "/game/assets/chars/act4_sonya_p2.webp",
+        "desc": "Общие воспоминания Жени и Артёма сталкиваются прямо в зале."
+      },
+      "subtitle": "Акт IV · Артём (Соло) · Общая бывшая с Женей и смена на Покровке",
+      "avatar": "/game/assets/chars/act4_sonya.webp",
+      "intro": {
+        "tag": "АКТ IV · СОЛО АРТЁМА",
+        "title": "В смысле та же самая?!",
+        "lines": [
+          {
+            "speaker": "Артём",
+            "role": "Караульная · Покровка",
+            "avatar": "/game/assets/chars/artem_hero.webp",
+            "text": "Подожди, Женёк... это ж реально та самая Соня? Хуй с ней, у меня шкала похуизма наготове."
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСЛЕ БОЯ · АКТ IV",
+        "title": "Похуй абсолютно",
+        "lines": [
+          {
+            "speaker": "Артём",
+            "role": "Кальянщик",
+            "avatar": "/game/assets/chars/artem_hero.webp",
+            "text": "Даже не вспотел. Угли не остыли."
+          }
+        ]
+      }
     },
     {
       "id": "act4_artem_ex2",
       "hero_id": "artem",
-      "name": "Бывшая Артёма #2",
+      "name": "Бывшая Артёма #2 (с Караульной)",
       "solo": true,
       "hp": 450,
-      "atk": 17
+      "atk": 17,
+      "moves": [
+        {
+          "id": "act4_artem_ex2_hit",
+          "name": "Отмена доставки на 147",
+          "type": "attack",
+          "dmg": 17
+        },
+        {
+          "id": "act4_artem_ex2_debuff",
+          "name": "Гневный отзыв на Покровку",
+          "type": "attack_debuff",
+          "dmg": 13,
+          "weak": 1,
+          "block": 10
+        },
+        {
+          "id": "act4_artem_ex2_heavy",
+          "name": "Швырок чашей кальяна",
+          "type": "attack",
+          "dmg": 23
+        }
+      ],
+      "phase2": {
+        "threshold": 0.45,
+        "title": "Разнос склада",
+        "shield": 22,
+        "atk_up": 3,
+        "art": "/game/assets/chars/boss_kidala.webp",
+        "desc": "Разнесённая накладная и попытка свалить вину за смену."
+      },
+      "subtitle": "Акт IV · Артём (Соло) · Забытая накладная и конфликт на доставке",
+      "avatar": "/game/assets/chars/kvd_secretary.webp",
+      "intro": {
+        "tag": "АКТ IV · СОЛО АРТЁМА",
+        "title": "Поставка на 147 не ждёт",
+        "lines": [
+          {
+            "speaker": "Артём",
+            "role": "Дядя Артём",
+            "avatar": "/game/assets/chars/artem_hero.webp",
+            "text": "Мне ещё табачный снюс с 156 на 147 везти, не задерживай, шавуха стынет."
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСЛЕ БОЯ · АКТ IV",
+        "title": "Накладная закрыта",
+        "lines": [
+          {
+            "speaker": "Руслан",
+            "role": "Молокова 66 · Дон",
+            "avatar": "/game/assets/chars/ruslan_hero.webp",
+            "text": "Тёмыч чисто вывез. Дальше мои пять лет и ТикТоки."
+          }
+        ]
+      }
     },
     {
       "id": "act4_ruslan_alena",
       "hero_id": "ruslan",
-      "name": "Алёна (5 лет)",
+      "name": "Алёна (5 лет в ТикТоках)",
       "solo": true,
       "hp": 460,
       "atk": 15,
       "mechanic": {
         "id": "tax_on_hit",
         "val": 1
+      },
+      "moves": [
+        {
+          "id": "act4_ruslan_alena_hit",
+          "name": "Лента ТикТока (Игнор)",
+          "type": "attack",
+          "dmg": 15
+        },
+        {
+          "id": "act4_ruslan_alena_debuff",
+          "name": "Уйди, я в компе",
+          "type": "attack_debuff",
+          "dmg": 11,
+          "weak": 1,
+          "block": 10
+        },
+        {
+          "id": "act4_ruslan_alena_heavy",
+          "name": "Пятилетний застой",
+          "type": "attack",
+          "dmg": 20
+        }
+      ],
+      "phase2": {
+        "threshold": 0.45,
+        "title": "Глухой оффлайн",
+        "shield": 22,
+        "atk_up": 3,
+        "art": "/game/assets/chars/boss_alena.webp",
+        "desc": "Нуль реакции, максимум замедления и штрафы за каждый клик."
+      },
+      "subtitle": "Акт IV · Руслан (Соло) · Игнор реальности и вечный налог на ОД",
+      "avatar": "/game/assets/chars/boss_alena.webp",
+      "intro": {
+        "tag": "АКТ IV · СОЛО РУСЛАНА",
+        "title": "Пять лет в никуда",
+        "lines": [
+          {
+            "speaker": "Руслан",
+            "role": "Дон Жирлионе",
+            "avatar": "/game/assets/chars/ruslan_hero.webp",
+            "text": "Как ИП открыл — меня сняли, а она даже от тиктоков не оторвалась. Выписываю штраф за бездействие."
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСЛЕ БОЯ · АКТ IV",
+        "title": "Акт закрыт по реестру",
+        "lines": [
+          {
+            "speaker": "Руслан",
+            "role": "Дон Жирлионе",
+            "avatar": "/game/assets/chars/ruslan_hero.webp",
+            "text": "Пять лет списаны в архив. Осталась Альтушка — и собираем трио."
+          }
+        ]
       }
     },
     {
@@ -19439,12 +20353,68 @@
             "taunt"
           ]
         }
-      ]
+      ],
+      "moves": [
+        {
+          "id": "act4_ruslan_altushka_sonya_hit",
+          "name": "«Мы просто дружим!»",
+          "type": "attack",
+          "dmg": 18
+        },
+        {
+          "id": "act4_ruslan_altushka_sonya_debuff",
+          "name": "Скрытный заход за спину",
+          "type": "attack_debuff",
+          "dmg": 14,
+          "weak": 1,
+          "block": 10
+        },
+        {
+          "id": "act4_ruslan_altushka_sonya_heavy",
+          "name": "Двойной стандарт",
+          "type": "attack",
+          "dmg": 24
+        }
+      ],
+      "phase2": {
+        "threshold": 0.45,
+        "title": "Срыв альт-маски",
+        "shield": 22,
+        "atk_up": 3,
+        "art": "/game/assets/chars/act4_alt_sonya_p2.webp",
+        "desc": "Подводит друга-таунта и бьёт исподтишка с издёвкой."
+      },
+      "subtitle": "Акт IV · Руслан (Соло) · Двойные стандарты и «друг-сосед»",
+      "avatar": "/game/assets/chars/act4_alt_sonya.webp",
+      "intro": {
+        "tag": "АКТ IV · СОЛО РУСЛАНА",
+        "title": "Жила с «другом»",
+        "lines": [
+          {
+            "speaker": "Руслан",
+            "role": "Дон Жирлионе",
+            "avatar": "/game/assets/chars/ruslan_hero.webp",
+            "text": "Вечные отмазы и друг в соседней комнате? Окей, у меня тоже есть саммоны с Молокова и штрафы по статье."
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "ПОСЛЕ БОЯ · АКТ IV",
+        "title": "Все три парня готовы",
+        "lines": [
+          {
+            "speaker": "Таня",
+            "role": "Чат · Удалённо",
+            "avatar": "/game/assets/chars/tanya.webp",
+            "text": "Мальчики свои линии закрыли! Сходитесь на общего босса Акта IV, мы с девчонками в чате на баффе."
+          }
+        ]
+      }
     },
     {
       "id": "act4_common_entity",
       "hero_id": "trio",
-      "name": "Общий босс Акта IV",
+      "name": "Хтонический Босс Акта IV («Тени Дым'ОК»)",
       "solo": false,
       "team_roster": [
         "jenya",
@@ -19457,12 +20427,68 @@
         "rita"
       ],
       "hp": 720,
-      "atk": 20
+      "atk": 20,
+      "moves": [
+        {
+          "id": "act4_common_entity_hit",
+          "name": "Общий наезд за долги",
+          "type": "attack",
+          "dmg": 20
+        },
+        {
+          "id": "act4_common_entity_debuff",
+          "name": "Туман кальянной 3:00",
+          "type": "attack_debuff",
+          "dmg": 15,
+          "weak": 1,
+          "block": 10
+        },
+        {
+          "id": "act4_common_entity_heavy",
+          "name": "Провал синхрона 156/147",
+          "type": "attack",
+          "dmg": 27
+        }
+      ],
+      "phase2": {
+        "threshold": 0.45,
+        "title": "Объединение теней",
+        "shield": 22,
+        "atk_up": 3,
+        "art": "/game/assets/chars/act4_common_entity_p2.webp",
+        "desc": "На 45% HP эстафета переключает бойца трио и усиливает атаки теней!"
+      },
+      "subtitle": "Акт IV · Финал парней · Эстафета Женя → Артём → Руслан",
+      "avatar": "/game/assets/chars/act4_common_entity.webp",
+      "intro": {
+        "tag": "ФИНАЛ АКТА IV",
+        "title": "Эстафета мужской линии",
+        "lines": [
+          {
+            "speaker": "Женя",
+            "role": "Пакра",
+            "avatar": "/game/assets/chars/jenya_hero.webp",
+            "text": "Я впереди! Артём и Руся — на подхвате. Девчонки, кидайте баффы в общий чат!"
+          }
+        ]
+      },
+      "aftermath": {
+        "tag": "АКТ IV ЗАКРЫТ!",
+        "title": "Путь на Акт V открыт",
+        "lines": [
+          {
+            "speaker": "Руслан",
+            "role": "Дон Жирлионе",
+            "avatar": "/game/assets/chars/ruslan_hero.webp",
+            "text": "Но это ещё не всё. Все прошлые бывшие стянулись к Немировича... Впереди Акт V."
+          }
+        ]
+      }
     }
   ],
   "act5_super_ex": {
     "id": "super_ex",
-    "name": "Супер-Бывшая",
+    "name": "Супер-Бывшая (Дом Бывших)",
     "hp": 1200,
     "atk": 22,
     "team_roster": [
@@ -19476,25 +20502,98 @@
     "stages": [
       {
         "id": "B_humanoid",
-        "name": "Форма Б — Гуманоидная"
+        "name": "Форма Б — Гуманоидная",
+        "art": "/game/assets/chars/super_ex_1.webp"
       },
       {
         "id": "A_flesh",
-        "name": "Форма А — Из плоти"
+        "name": "Форма А — Из плоти",
+        "art": "/game/assets/chars/super_ex_2.webp"
       },
       {
         "id": "G_hybrid",
-        "name": "Форма Г — Гибридная"
+        "name": "Форма Г — Гибридная",
+        "art": "/game/assets/chars/super_ex_3.webp"
       },
       {
         "id": "V_unimaginable",
-        "name": "Форма В — Нечто невообразимое"
+        "name": "Форма В — Нечто невообразимое",
+        "art": "/game/assets/chars/super_ex_4.webp"
       }
     ],
     "epilogue": {
       "epilogue_lounge_restore": true,
       "epilogue_party": true,
       "epilogue_tg_chat": true
+    },
+    "moves": [
+      {
+        "id": "super_ex_lash",
+        "name": "Хтонический удар",
+        "type": "attack",
+        "dmg": 22
+      },
+      {
+        "id": "super_ex_warp",
+        "name": "Искажение Дым'ОК",
+        "type": "attack_debuff",
+        "dmg": 19,
+        "vuln": 1,
+        "block": 24
+      },
+      {
+        "id": "super_ex_abyss",
+        "name": "Пожирание памяти",
+        "type": "attack",
+        "dmg": 29,
+        "hits": 2
+      }
+    ],
+    "phase2": {
+      "threshold": 0.5,
+      "title": "Форма из плоти и Дым'ОК",
+      "shield": 45,
+      "atk_up": 5,
+      "art": "/game/assets/chars/super_ex_2.webp",
+      "desc": "Панелька пылает, кассету зажёвывает, а шестёрка сменяет друг друга на каждой стадии!"
+    },
+    "subtitle": "Акт V · Финал всей шестёрки · 4 стадии: Форма Б → А → Г → В",
+    "avatar": "/game/assets/chars/super_ex_1.webp",
+    "intro": {
+      "tag": "АКТ V · ФИНАЛ",
+      "title": "Всё сошлось в одной девятиэтажке",
+      "lines": [
+        {
+          "speaker": "Таня",
+          "role": "Немировича 147",
+          "avatar": "/game/assets/chars/tanya.webp",
+          "text": "Смотрите наверх. Девятиэтажка горит, цепи звенят — это всё, что мы не закрыли."
+        },
+        {
+          "speaker": "Лиза",
+          "role": "Красный 45",
+          "avatar": "/game/assets/chars/liza.webp",
+          "text": "Таня, начинай. На 75%, 50% и 25% HP мы сменяем друг друга — дойдём все шестеро!"
+        }
+      ]
+    },
+    "aftermath": {
+      "tag": "ФИНАЛ · ПОБЕДА",
+      "title": "Тишина на рассвете",
+      "lines": [
+        {
+          "speaker": "Таня",
+          "role": "Бийск / Нск",
+          "avatar": "/game/assets/chars/tanya.webp",
+          "text": "Пыль осела. И знаете чё?.. Пошли просто выпьем в Дым'ОК."
+        },
+        {
+          "speaker": "Артём",
+          "role": "Кальянщик",
+          "avatar": "/game/assets/chars/artem_hero.webp",
+          "text": "Я уже угли грею. Без бывших. И без накладных."
+        }
+      ]
     }
   }
 }

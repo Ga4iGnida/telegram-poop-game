@@ -61,9 +61,9 @@ describe("config.json integrity", () => {
       expect(Array.isArray(it.tags) && it.tags.length > 0, `${it.id} missing tags`).toBe(true);
     }
     const tiers = ((cfg.hardmode && cfg.hardmode.tiers) || []) as any[];
-    expect(tiers.length).toBe(11);
-    expect(tiers[10].hp_mult).toBe(3);
-    expect(tiers[10].dmg_mult).toBe(2.2);
+    expect(tiers.length).toBe(6);
+    expect(tiers[5].hp_mult).toBe(2);
+    expect(tiers[5].dmg_mult).toBe(1.6);
   });
 
   it("has all 12 stages with two creeps, a boss, and story chapters", () => {

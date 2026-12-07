@@ -28,6 +28,8 @@ describe("GDD v1.0 Phase 4: Acts I-III content", () => {
     }
     expect(story.interludes?.act2_liza?.lines?.length).toBeGreaterThan(0);
     expect(story.interludes?.act3_rita?.lines?.length).toBeGreaterThan(0);
+    expect(story.interludes?.act4_boys?.lines?.length).toBeGreaterThan(0);
+    expect(story.interludes?.act5_super_ex?.lines?.length).toBeGreaterThan(0);
   });
 });
 
@@ -65,6 +67,7 @@ describe("GDD v1.0 Phase 5: Act IV solo & Act V team-swap", () => {
       deck: [], hand: [], draw_pile: [], discard_pile: [], card_levels: {}, items: [],
     } as any, [{ action: { type: "end" }, rolls: [0.5, 0.5, 0.5, 0.5] }]);
     expect(res.snapshot?.hero.id).toBe("liza");
-    expect(res.snapshot?.hero.hp).toBe(60);
+    expect(res.snapshot?.hero.max_hp).toBe(76);
+    expect(res.snapshot?.hero.hp).toBe(57);
   });
 });

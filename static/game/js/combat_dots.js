@@ -67,8 +67,9 @@ function dotPoisonTick(target = state.boss, { decay = true } = {}) {
   if (!target || !(target.poison > 0)) return 0;
   const mult = target === state.boss ? (1 + T("poison_pct")) : 1;
   let dmg = poisonTickDamage(target.poison, mult);
-  // хардмод: ДоТы по врагу −25%, округление вверх (мод ступени 8)
-  if (target === state.boss && getBossMechVal(target, "hm_dot_shrug")) dmg = Math.max(1, Math.ceil(dmg * 0.75));
+  // хардмод: ДоТы по врагу +35% (hm_dot_fast) или -25% (legacy hm_dot_shrug)
+  if (target === state.boss && getBossMechVal(target, "hm_dot_fast")) dmg = Math.max(1, Math.round(dmg * 1.35));
+  else if (target === state.boss && getBossMechVal(target, "hm_dot_shrug")) dmg = Math.max(1, Math.ceil(dmg * 0.75));
   if (target === state.boss) applyBossDamageAndSync(target, dmg, { cardName: "Яд" });
   else target.hp = Math.max(0, target.hp - dmg);
   if (decay) target.poison = poisonDecay(target.poison);
@@ -79,8 +80,9 @@ function dotPoisonTick(target = state.boss, { decay = true } = {}) {
 function dotBurnTick(target = state.boss, { tickDown = true } = {}) {
   if (!target || !(target.burn > 0) || !(target.burnTurns > 0)) return 0;
   let dmg = Math.round(target.burn);
-  // хардмод: ДоТы по врагу −25%, округление вверх (мод ступени 8)
-  if (target === state.boss && getBossMechVal(target, "hm_dot_shrug")) dmg = Math.max(1, Math.ceil(dmg * 0.75));
+  // хардмод: ДоТы по врагу +35% (hm_dot_fast) или -25% (legacy hm_dot_shrug)
+  if (target === state.boss && getBossMechVal(target, "hm_dot_fast")) dmg = Math.max(1, Math.round(dmg * 1.35));
+  else if (target === state.boss && getBossMechVal(target, "hm_dot_shrug")) dmg = Math.max(1, Math.ceil(dmg * 0.75));
   const absorbed = Math.min(target.block || 0, dmg);
   target.block = Math.max(0, (target.block || 0) - absorbed);
   const toHp = dmg - absorbed;

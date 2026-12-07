@@ -298,10 +298,10 @@ describe("server-authoritative battle API", () => {
     expect(result.stats.best_score).toBeGreaterThan(0);
   });
 
-  it("opens trusted sessions for every hardmode tier 1-10", async () => {
+  it("opens trusted sessions for every hardmode tier 1-5", async () => {
     const tok = await signGameToken({ uid: 77, un: "hard", fn: "Hard" }, env.BOT_TOKEN);
-    env.__db.prepare("INSERT OR REPLACE INTO player_meta (user_id, stats) VALUES (77, '{\"hardmode_best_tier\":9}')").run();
-    for (let tier = 1; tier <= 10; tier += 1) {
+    env.__db.prepare("INSERT OR REPLACE INTO player_meta (user_id, stats) VALUES (77, '{\"hardmode_best_tier\":5}')").run();
+    for (let tier = 1; tier <= 5; tier += 1) {
       const res = await post(env, "/api/game/run/start", {
         token: tok, run_id: `hm-${tier}`, battle_id: `hm-battle-${tier}`,
         mode: "story", stage: 1, difficulty: tier, hero_id: "tanya", setup: hardmodeSetup(tier),
@@ -314,7 +314,7 @@ describe("server-authoritative battle API", () => {
         env, "SELECT setup_json FROM game_battles WHERE battle_id = ?", `hm-battle-${tier}`,
       )[0];
       const setupRow = JSON.parse(stored!.setup_json);
-      if (tier >= 2) expect(setupRow.boss.block, `tier ${tier}`).toBeGreaterThan(0);
+      if (tier >= 1) expect(setupRow.boss.block, `tier ${tier}`).toBeGreaterThan(0);
     }
   });
 

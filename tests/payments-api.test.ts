@@ -74,20 +74,18 @@ describe("Telegram Stars payments", () => {
     let heroes = queryTestDb<{ unlocked_heroes: string }>(env, "SELECT unlocked_heroes FROM player_meta WHERE user_id = 503")[0];
     expect(heroes?.unlocked_heroes).not.toContain("ruslan");
 
-    // Earned currency can still buy the same entitlement. Refund must only
-    // consume unspent purchased Stars currency, never the earned-funded hero.
+    // Earned currency can buy a standard case; refund must only consume unspent
+    // purchased Stars currency, never the earned-funded reward.
     env.__db.prepare("UPDATE player_meta SET tugriki = tugriki + 1200 WHERE user_id = 503").run();
-    const heroEarned = await post(env, "/api/game/meta/hero/unlock", { token: tok, hero_id: "ruslan" });
-    expect((await heroEarned.json() as any).ok).toBe(true);
-    heroes = queryTestDb<{ unlocked_heroes: string }>(env, "SELECT unlocked_heroes FROM player_meta WHERE user_id = 503")[0];
-    expect(heroes?.unlocked_heroes).toContain("ruslan");
-    expect(balance(env, 503)).toBe(1500);
+    const bought = await post(env, "/api/game/shop/case/open", { token: tok, banner_id: "event_banner", count: 1, purchase_id: "earned-case-1" });
+    expect((await bought.json() as any).ok).toBe(true);
+    const afterBought = balance(env, 503);
+    expect(afterBought).toBeLessThan(2700);
 
     const refund = signed({ order_id: invoice.order_id, telegram_payment_charge_id: "charge-signed" });
     const refundRes = await call(env, "/api/game/payments/refund", { method: "POST", headers: refund.headers, body: refund.raw });
     expect(refundRes.status).toBe(200);
-    expect(balance(env, 503)).toBe(0);
-    expect(queryTestDb<{ unlocked_heroes: string }>(env, "SELECT unlocked_heroes FROM player_meta WHERE user_id = 503")[0]?.unlocked_heroes).toContain("ruslan");
+    expect(balance(env, 503)).toBe(afterBought - 1500);
   });
 
   it("creates an invoice and delivers exactly once", async () => {

@@ -82,6 +82,12 @@ function buildRunSavePayload() {
     totalDamage: state.totalDamage || 0,
     runId: state.runId || null,
     deck: state.deck || [],
+    runRewardCards: state.runRewardCards || [],
+    allyCharge: state.allyCharge || {},
+    actId: state.actId || null,
+    secretBossId: state.secretBossId || null,
+    soloMode: Boolean(state.soloMode),
+    teamRoster: state.teamRoster || null,
     cardLevels: state.cardLevels || {},
     hero: state.hero,
     allies: state.allies,
@@ -996,6 +1002,14 @@ function renderDeckBuilder() {
   const list = $("deckbuilder-list");
   if (!list) return;
   list.innerHTML = "";
+  const dbUnlocked = Boolean(META && META.profile && META.profile.stats && META.profile.stats.act5_cleared);
+  if (!dbUnlocked) {
+    const lockBanner = document.createElement("div");
+    lockBanner.className = "db-empty";
+    lockBanner.innerHTML = "<strong>Декбилдер закрыт до победы над Супер-Бывшей (Акт V).</strong><div class='muted' style='margin-top:4px;'>На первом прохождении используется фиксированная стартовая колода героя (8 базовых + 2 уникальные + 1 легендарка = 11 карт).</div>";
+    list.appendChild(lockBanner);
+    return;
+  }
 
   const searchEl = $("db-search");
   if (searchEl) {
@@ -1317,5 +1331,25 @@ function applyHardmodeToConfig(tier) {
 
 function startStoryRunAtTier(tier, act = 1) {
   applyHardmodeToConfig(tier);
-  if (typeof startNewRun === "function") startNewRun(false, "story", act === 2 ? 8 : 0);
+  const actNum = Number(act) || 1;
+  if (actNum >= 2 && typeof window.startSpecialBossBattle === "function" && CONFIG) {
+    const pool = actNum === 2 ? (CONFIG.act2_liza_bosses || [])
+      : actNum === 3 ? (CONFIG.act3_rita_bosses || [])
+      : actNum === 4 ? (CONFIG.act4_bosses || [])
+      : (CONFIG.act5_super_ex ? [CONFIG.act5_super_ex] : []);
+    let cleared = [];
+    try { cleared = JSON.parse(localStorage.getItem("dymok_special_cleared") || "[]"); } catch (_) {}
+    const clearedSet = new Set(Array.isArray(cleared) ? cleared : []);
+    const nextTarget = pool.find((b) => !clearedSet.has(b.id)) || pool[0];
+    if (nextTarget) {
+      window.startSpecialBossBattle(nextTarget, {
+        actId: `act${actNum}`,
+        soloMode: Boolean(nextTarget.solo),
+        teamRoster: nextTarget.team_roster || null,
+        difficulty: Number(tier || 0),
+      });
+      return;
+    }
+  }
+  if (typeof startNewRun === "function") startNewRun(false, "story", 0);
 }

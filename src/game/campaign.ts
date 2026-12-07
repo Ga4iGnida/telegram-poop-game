@@ -7,9 +7,20 @@ export type CampaignAct = {
   stages: number[];
 };
 
+export type CampaignActV1 = {
+  id: number | string;
+  order?: number;
+  name: string;
+  hero_id?: string;
+  stages?: number | number[];
+};
+
 type CampaignConfig = {
   campaign?: {
     acts?: CampaignAct[];
+  };
+  campaign_v1?: {
+    acts?: CampaignActV1[];
   };
 };
 
@@ -17,6 +28,11 @@ const BASE = baseConfig as CampaignConfig;
 
 export function campaignActs(config: CampaignConfig = BASE): CampaignAct[] {
   const acts = config?.campaign?.acts;
+  return Array.isArray(acts) ? acts : [];
+}
+
+export function campaignActsV1(config: CampaignConfig = BASE): CampaignActV1[] {
+  const acts = config?.campaign_v1?.acts;
   return Array.isArray(acts) ? acts : [];
 }
 

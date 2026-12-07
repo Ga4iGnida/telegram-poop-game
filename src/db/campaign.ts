@@ -1,7 +1,7 @@
 import type { Env } from "../env";
 import type { AnyObj, PlayerMeta } from "../types";
 import { baseGameConfig } from "../game/config";
-import { campaignActs, lastStageOfAct, type CampaignAct } from "../game/campaign";
+import { campaignActs, campaignActsV1, lastStageOfAct, type CampaignAct } from "../game/campaign";
 import { all, first, jparse, run } from "./client";
 
 export type CampaignChapterProgress = {
@@ -24,8 +24,19 @@ export type CampaignActProgress = {
   chapters: CampaignChapterProgress[];
 };
 
+export type CampaignActV1Progress = {
+  act_id: string;
+  act: number;
+  order: number;
+  name: string;
+  hero_id: string;
+  unlocked: boolean;
+  cleared: boolean;
+};
+
 export type CampaignProgress = {
   acts: CampaignActProgress[];
+  acts_v1?: CampaignActV1Progress[];
   legacy: boolean;
 };
 
@@ -261,7 +272,30 @@ export async function getCampaignProgress(
       previousCleared = actCleared;
     });
 
-  return { acts: out, legacy };
+  const actsV1: CampaignActV1Progress[] = [];
+  let prevV1Cleared = false;
+  campaignActsV1().forEach((actV1, idx) => {
+    const num = idx + 1;
+    const actId = `act_${num}`;
+    const cleared = num === 1
+      ? (storyCleared || Boolean(stats.act1_cleared) || Boolean(rows.get("act_1|")?.cleared))
+      : (Boolean(stats[`act${num}_cleared`]) || Boolean(rows.get(`${actId}|`)?.cleared));
+    const unlocked = num === 1 || cleared || prevV1Cleared || Boolean(rows.get(`${actId}|`)?.unlocked);
+    const rawV1 = actV1 as Record<string, any>;
+    const v1Hero = String(rawV1.hero_id || rawV1.hero || (Array.isArray(rawV1.heroes) ? rawV1.heroes[0] : "") || "");
+    actsV1.push({
+      act_id: actId,
+      act: num,
+      order: Number(actV1.order ?? num),
+      name: String(actV1.name || `Акт ${num}`),
+      hero_id: v1Hero,
+      unlocked,
+      cleared,
+    });
+    prevV1Cleared = cleared;
+  });
+
+  return { acts: out, acts_v1: actsV1, legacy };
 }
 
 export async function recordCampaignProgress(

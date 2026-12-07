@@ -53,25 +53,24 @@ describe("meta profile", () => {
 });
 
 describe("heroes and cosmetics", () => {
-  it("enforces hero unlock cost and prevents double unlocks", async () => {
+  it("enforces story-only hero unlock and prevents double unlocks", async () => {
     const env = createTestEnv();
-    await addTugriki(env, 503, 1000);
+    await addTugriki(env, 503, 1200);
     let res = await unlockHero(env, 503, "rita");
     expect(res.ok).toBe(false);
-    expect(res.error).toContain("1200");
+    expect(res.error).toContain("актов");
 
-    await addTugriki(env, 503, 200);
-    res = await unlockHero(env, 503, "rita");
+    res = await unlockHero(env, 503, "rita", { free: true });
     expect(res.ok).toBe(true);
-    expect(res.profile.tugriki).toBe(0);
+    expect(res.profile.tugriki).toBe(1200);
     expect(res.profile.unlocked_heroes).toContain("rita");
 
-    res = await unlockHero(env, 503, "rita");
+    res = await unlockHero(env, 503, "rita", { free: true });
     expect(res.ok).toBe(false);
 
     res = await unlockHero(env, 503, "artem", { free: true });
     expect(res.ok).toBe(true);
-    expect((await unlockHero(env, 503, "nobody")).ok).toBe(false);
+    expect((await unlockHero(env, 503, "nobody", { free: true })).ok).toBe(false);
 
     const achs = await getPlayerAchievements(env, 503);
     const heroesAch = achs.find((a) => a.id === "ach_heroes_all")!;

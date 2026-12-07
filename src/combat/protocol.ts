@@ -280,6 +280,35 @@ function parseSetup(raw: unknown): CombatSetup | null {
       allyLevels[key] = n;
     }
   }
+  const allyCharge: Record<string, number> = {};
+  if (s.ally_charge != null && typeof s.ally_charge === "object" && !Array.isArray(s.ally_charge)) {
+    for (const [id, ch] of Object.entries(s.ally_charge as Record<string, unknown>).slice(0, 6)) {
+      const key = cleanId(id);
+      if (key) allyCharge[key] = Math.max(0, Math.min(3, int(ch, 0)));
+    }
+  }
+  const allySympathyMult: Record<string, number> = {};
+  if (s.ally_sympathy_mult != null && typeof s.ally_sympathy_mult === "object" && !Array.isArray(s.ally_sympathy_mult)) {
+    for (const [id, mult] of Object.entries(s.ally_sympathy_mult as Record<string, unknown>).slice(0, 6)) {
+      const key = cleanId(id);
+      const v = Number(mult);
+      if (key && Number.isFinite(v)) allySympathyMult[key] = Math.max(0.75, Math.min(1.5, v));
+    }
+  }
+  const allySympathyTier: Record<string, number> = {};
+  if (s.ally_sympathy_tier != null && typeof s.ally_sympathy_tier === "object" && !Array.isArray(s.ally_sympathy_tier)) {
+    for (const [id, t] of Object.entries(s.ally_sympathy_tier as Record<string, unknown>).slice(0, 6)) {
+      const key = cleanId(id);
+      const v = int(t, 3);
+      if (key) allySympathyTier[key] = Math.max(1, Math.min(5, v));
+    }
+  }
+  const teamRoster = Array.isArray(s.team_roster)
+    ? s.team_roster.map((id) => cleanId(id, 32)).filter(Boolean).slice(0, 6)
+    : undefined;
+  const runRewardCards = Array.isArray(s.run_reward_cards)
+    ? s.run_reward_cards.map((id) => cleanId(id, 48)).filter(Boolean).slice(0, 20)
+    : undefined;
   const moves = Array.isArray(boss.moves) ? boss.moves.slice(0, 12) : [];
   return {
     seed: 0,
@@ -330,6 +359,15 @@ function parseSetup(raw: unknown): CombatSetup | null {
     start_summons: startSummons,
     last_played: cleanId(s.last_played) || null,
     ally_levels: allyLevels,
+    ally_charge: allyCharge,
+    ally_sympathy_mult: allySympathyMult,
+    ally_sympathy_tier: allySympathyTier,
+    solo_mode: Boolean(s.solo_mode),
+    team_roster: teamRoster,
+    act_id: s.act_id ? cleanId(s.act_id, 32) : undefined,
+    run_reward_cards: runRewardCards,
+    hardmode_tier: s.hardmode_tier != null ? Math.max(0, Math.min(5, int(s.hardmode_tier, 0))) : undefined,
+    secret_boss_id: s.secret_boss_id ? cleanId(s.secret_boss_id, 48) : undefined,
     tutorial: Boolean(s.tutorial),
   };
 }

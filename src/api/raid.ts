@@ -168,7 +168,8 @@ export async function handleRaidHit(req: Request, env: Env): Promise<Response> {
   const parsed = await readJson<Record<string, any>>(req, 16384);
   if (!parsed.ok) return parsed.response;
   const data = parsed.data;
-  if (!(await resolveEventId(env, data.event_id))) return apiError(400, "bad_event");
+  const eventId = await resolveEventId(env, data.event_id);
+  if (!eventId) return apiError(400, "bad_event");
   const user = await gameUser(env, extractToken(req, new URL(req.url), data.token));
   if (!user) return apiError(403, "unauthorized");
   const maint = await maintenanceState(env);
@@ -188,7 +189,7 @@ export async function handleRaidHit(req: Request, env: Env): Promise<Response> {
     card_name: String(data.card_name || "").slice(0, 32),
     ts: Date.now() / 1000,
   };
-  const stub = raidFeedStub(env);
+  const stub = raidFeedStub(env, eventId);
   if (stub) {
     try {
       const res = await stub.fetch("https://raid-feed/hit", {
@@ -230,7 +231,7 @@ export async function handleRaidFeed(req: Request, env: Env): Promise<Response> 
   let feed = HIT_FEED;
   let latestSeq = HIT_SEQ;
   let fromDo = false;
-  const stub = raidFeedStub(env);
+  const stub = raidFeedStub(env, eventId);
   if (stub) {
     try {
       const res = await stub.fetch(`https://raid-feed/hits?since=${encodeURIComponent(String(since))}`);

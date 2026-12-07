@@ -415,17 +415,19 @@ export async function getPityStates(env: Env, userId: number): Promise<Record<st
     pulls_since_leg: number | null;
     guaranteed_featured: number | null;
   };
+  const existingRows = await all<PityRow & { banner_id: string }>(
+    env,
+    "SELECT banner_id, pulls_since_rare, pulls_since_epic, pulls_since_leg, guaranteed_featured FROM player_gacha_pity WHERE user_id = ?",
+    uid,
+  );
+  const byBanner = new Map(existingRows.map((r) => [String(r.banner_id), r]));
+  const missingIds: string[] = [];
   const out: Record<string, AnyObj> = {};
   for (const bid of Object.keys(CASE_BANNERS)) {
     const banner = CASE_BANNERS[bid];
-    let row = await first<PityRow>(
-      env,
-      "SELECT pulls_since_rare, pulls_since_epic, pulls_since_leg, guaranteed_featured FROM player_gacha_pity WHERE user_id = ? AND banner_id = ?",
-      uid,
-      bid,
-    );
+    let row: PityRow | undefined = byBanner.get(bid);
     if (!row) {
-      await run(env, "INSERT OR IGNORE INTO player_gacha_pity (user_id, banner_id) VALUES (?, ?)", uid, bid);
+      missingIds.push(bid);
       row = { pulls_since_rare: 0, pulls_since_epic: 0, pulls_since_leg: 0, guaranteed_featured: 0 };
     }
     out[bid] = {
@@ -436,6 +438,11 @@ export async function getPityStates(env: Env, userId: number): Promise<Record<st
       leg_hard_pity: Math.trunc(Number(banner.leg_hard_pity)),
       guaranteed_featured: Boolean(row.guaranteed_featured),
     };
+  }
+  if (missingIds.length) {
+    const placeholders = missingIds.map(() => "(?, ?)").join(", ");
+    const args = missingIds.flatMap((bid) => [uid, bid]);
+    await run(env, `INSERT OR IGNORE INTO player_gacha_pity (user_id, banner_id) VALUES ${placeholders}`, ...args);
   }
   return out;
 }
@@ -613,11 +620,16 @@ export async function openCaseBanner(
       : 0;
     const paidPulls = pulls - Math.min(pulls, freeBefore);
     const totalCost = price * paidPulls;
-    // Random case rewards may only consume earned currency, never Stars-purchased balance.
+    const isPaidBanner = String(banner.currency || "") === "paid";
     const earned = Number(prof.tugriki) - Number(prof.tugriki_paid ?? 0);
-    if (earned < totalCost) {
+    const paidBal = Number(prof.tugriki_paid ?? 0);
+    if (isPaidBanner ? paidBal < totalCost : earned < totalCost) {
       await resetCaseClaim(env, uid, purchaseId, activeLease.args[2] as string, activeLease.args[3] as number);
-      return { ok: false, error: `Не хватает ${totalCost} заработанных Тугриков`, purchase_id: purchaseId };
+      return {
+        ok: false,
+        error: isPaidBanner ? `Не хватает ${totalCost} Звёздных Тугриков` : `Не хватает ${totalCost} заработанных Тугриков`,
+        purchase_id: purchaseId,
+      };
     }
 
     const [pityMap, owned] = await Promise.all([
@@ -709,17 +721,34 @@ export async function openCaseBanner(
       ));
     }
     if (totalCost > 0) {
-      stmts.push(stmt(
-        env,
-        `UPDATE player_meta
-            SET tugriki = CASE WHEN (tugriki - COALESCE(tugriki_paid, 0)) >= ? THEN tugriki - ? ELSE -1 END,
-                updated_at = CURRENT_TIMESTAMP
-          WHERE user_id = ? AND ${activeLease.sql}`,
-        totalCost,
-        totalCost,
-        uid,
-        ...activeLease.args,
-      ));
+      stmts.push(isPaidBanner
+        ? stmt(
+            env,
+            `UPDATE player_meta
+                SET tugriki = CASE WHEN COALESCE(tugriki_paid, 0) >= ? AND tugriki >= ? THEN tugriki - ? ELSE -1 END,
+                    tugriki_paid = CASE WHEN COALESCE(tugriki_paid, 0) >= ? AND tugriki >= ? THEN tugriki_paid - ? ELSE -1 END,
+                    updated_at = CURRENT_TIMESTAMP
+              WHERE user_id = ? AND ${activeLease.sql}`,
+            totalCost,
+            totalCost,
+            totalCost,
+            totalCost,
+            totalCost,
+            totalCost,
+            uid,
+            ...activeLease.args,
+          )
+        : stmt(
+            env,
+            `UPDATE player_meta
+                SET tugriki = CASE WHEN (tugriki - COALESCE(tugriki_paid, 0)) >= ? THEN tugriki - ? ELSE -1 END,
+                    updated_at = CURRENT_TIMESTAMP
+              WHERE user_id = ? AND ${activeLease.sql}`,
+            totalCost,
+            totalCost,
+            uid,
+            ...activeLease.args,
+          ));
     }
     stmts.push(stmt(
       env,

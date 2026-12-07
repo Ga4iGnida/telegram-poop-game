@@ -178,8 +178,8 @@ function syncHardmodeAp(stats: AnyObj): number {
   const rawCleared = Array.isArray(stats.hardmode_cleared) ? stats.hardmode_cleared : [];
   const paidTiers = new Set<number>();
   for (const raw of rawCleared) {
-    const t = clampTier(raw);
-    if (t >= 0 && t < AP_PAID_TIERS) paidTiers.add(t);
+    const t = int(raw, -1);
+    if (t >= 0 && t < AP_PAID_TIERS && t <= MAX_HARDMODE_TIER) paidTiers.add(t);
   }
   const earned = Math.min(AP_CAP, paidTiers.size * AP_PER_TIER);
   const current = Math.max(0, int(stats.hardmode_ap));
@@ -198,6 +198,7 @@ function hardmodeApGain(stats: AnyObj, tier: unknown): number {
   cleared.add(t);
   stats.hardmode_cleared = [...cleared].sort((a, b) => a - b);
   if (t > best) stats.hardmode_best_tier = t;
+  if (t === 5) stats.hardmode5_trophy = true;
   return syncHardmodeAp(stats);
 }
 
@@ -568,8 +569,8 @@ export async function unlockHero(
   const free = Boolean(opts?.free);
   const prof = await getOrCreateMetaProfile(env, uid);
   if (prof.unlocked_heroes.includes(hid)) return { ok: false, error: "Герой уже открыт" };
-  if (!free && prof.tugriki < HERO_UNLOCK_COST) {
-    return { ok: false, error: `Нужно ${HERO_UNLOCK_COST} Тугриков` };
+  if (!free) {
+    return { ok: false, error: "Герои открываются за прохождение актов кампании" };
   }
   const needle = JSON.stringify(hid);
   const changes = free
@@ -598,6 +599,31 @@ export async function unlockHero(
   const profile = await getOrCreateMetaProfile(env, uid);
   await syncAchievementMetrics(env, uid, {}, { heroes_unlocked: profile.unlocked_heroes.length });
   return { ok: true, profile };
+}
+
+export async function markActCleared(env: Env, userId: number, actId: number): Promise<void> {
+  const uid = int(userId);
+  const a = int(actId);
+  if (a < 1 || a > 5) return;
+  const prof = await getOrCreateMetaProfile(env, uid);
+  const stats = { ...(prof.stats || {}), [`act${a}_cleared`]: true };
+  if (a === 1) {
+    await run(env, "UPDATE player_meta SET story_cleared_tanya = 1, stats = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", JSON.stringify(stats), uid);
+  } else {
+    await run(env, "UPDATE player_meta SET stats = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", JSON.stringify(stats), uid);
+  }
+}
+
+export async function unlockHeroesForAct(env: Env, userId: number, actId: number): Promise<void> {
+  const actMap: Record<number, string[]> = {
+    1: ["liza"],
+    2: ["rita"],
+    3: ["jenya", "artem", "ruslan"],
+  };
+  const targets = actMap[int(actId)] || [];
+  for (const hid of targets) {
+    await unlockHero(env, userId, hid, { free: true });
+  }
 }
 
 export async function handleCosmeticAction(

@@ -87,6 +87,19 @@ async function finishBattle(env: TestEnv, tok: string, runId: string, battleId: 
         }
       }
       if (action.body?.error === "not_enough_energy" || action.body?.error === "card_not_in_hand" || action.body?.error === "card_on_cooldown") {
+        if (preferredCard) {
+          for (const fallback of ["pohui", "chair_pgvgv", "fact"]) {
+            const alt = await post(env, "/api/game/battle/action", {
+              token: tok, run_id: runId, battle_id: battleId,
+              action_id: `${battleId}-alt-${fallback}-${i}`, expected_state_version: version, action: { type: "play", card: fallback },
+            }, tok);
+            if (alt.status === 200 && alt.body.ok) {
+              version = Number(alt.body.state_version ?? version);
+              if (alt.body.status === "finished") return alt;
+              break;
+            }
+          }
+        }
         const end = await post(env, "/api/game/battle/action", {
           token: tok, run_id: runId, battle_id: battleId,
           action_id: `${battleId}-end${i}`, expected_state_version: version, action: { type: "end" },

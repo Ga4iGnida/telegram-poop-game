@@ -421,12 +421,12 @@ function renderHeroesShopTab(body, mc) {
       <div class="hero-shop-info">
         <div class="hero-shop-top">
           <strong>${escHtml(h.name)}</strong>
-          ${isAct ? `<span class="meta-chip meta-chip-lv">АКТИВЕН</span>` : isUnl ? `<span class="meta-chip">ОТКРЫТ</span>` : `<span class="meta-chip meta-chip-tug">${h.price} Тугр.</span>`}
+          ${isAct ? `<span class="meta-chip meta-chip-lv">АКТИВЕН</span>` : isUnl ? `<span class="meta-chip">ОТКРЫТ</span>` : `<span class="meta-chip">ПО СЮЖЕТУ</span>`}
         </div>
         <div class="hero-shop-role">${escHtml(h.role)}</div>
         ${passiveDesc ? `<div class="muted hero-shop-desc"><b>Пассивка:</b> ${escHtml(passiveDesc)}</div>` : ""}
         ${ultName ? `<div class="muted hero-shop-desc"><b>Ульта:</b> ${escHtml(ultName)} · <b>Карты:</b> ${escHtml(uNames)}</div>` : ""}
-        ${!isUnl ? `<button class="btn-play btn-buy-hero" data-hid="${h.id}" data-price="${h.price}">ОТКРЫТЬ ГЕРОЯ · ${h.price} ТУГР.</button>` : ""}
+        ${!isUnl ? `<div class="muted hero-shop-desc">Откроется за прохождение ${h.id === "liza" ? "Акта I" : h.id === "rita" ? "Акта II" : "Акта III"}</div>` : ""}
       </div>
     </div>`;
   });

@@ -92,6 +92,7 @@ function getHeroCritChance(extraCrit = 0, isPreview = false) {
   chance += extraCrit;
   // Мировой рейд: кап 60% (кап рулетки A2), соло-архив не ограничиваем.
   const critCap = (state && state.mode === "raid" && state.raid && !state.raid.isSolo) ? 0.60 : 1.0;
+  if ((h.critNextBonus || 0) >= 1) return critCap;
   return Math.max(0.02, Math.min(critCap, chance));
 }
 
@@ -475,7 +476,7 @@ function renderSummons() {
     const isTargeted = enemy && state.targetSummonId === s.id && !taunt;
     return `<div class="summon-chip${enemy ? " is-enemy" : ""}${taunt ? " is-taunt" : ""}${isTargeted ? " is-targeted" : ""}"${enemy ? ` data-target-summon="${escHtml(s.id)}"` : ""}>${portHtml}${taunt ? `<span class="summon-shield" title="Таунт">${ico("shield", "px-ico-sm")}</span>` : ""}<span class="summon-name">${escHtml(s.name)}</span><span class="summon-stats">${Math.round(Number(s.atk) || 0)}/${Math.max(0, Math.round(Number(s.hp) || 0))}</span><span class="summon-tags">${tags.join(" · ")}</span></div>`;
   };
-  bar.innerHTML = player.map((s) => chip(s, false)).join("") + enemies.map((s) => chip(s, true)).join("");
+  bar.innerHTML = `<div class="summon-half summon-half-hero">${player.map((s) => chip(s, false)).join("")}</div><div class="summon-half summon-half-boss">${enemies.map((s) => chip(s, true)).join("")}</div>`;
   bar.querySelectorAll("[data-target-summon]").forEach((el) => {
     el.addEventListener("click", () => {
       const sid = el.getAttribute("data-target-summon") || "";
@@ -614,11 +615,38 @@ function addBossAtk(b, amount) {
 }
 
 function maybeTriggerPhase2(b) {
-  if (!b || b.isCreep || b.phase2 || b.hp <= 0) return;
+  if (!b || b.isCreep || b.hp <= 0) return;
+  if (b.id === "super_ex") {
+    const curStage = Math.max(1, Number(b.superStage) || 1);
+    const pct = b.hp / Math.max(1, b.max_hp || b.maxHp || 1);
+    const nextStage = pct <= 0.25 ? 4 : pct <= 0.5 ? 3 : pct <= 0.75 ? 2 : 1;
+    if (nextStage > curStage) {
+      b.superStage = nextStage;
+      const shields = [0, 0, 12, 20, 28];
+      const atks = [0, 0, 2, 3, 4];
+      grantBossShield(b, shields[nextStage] || 16);
+      addBossAtk(b, atks[nextStage] || 2);
+      if (Array.isArray(state.teamRoster) && state.teamRoster.length > 1) {
+        const idx = state.teamRoster.indexOf(state.heroId);
+        const injured = Array.isArray(state.injuredHeroes) ? state.injuredHeroes : [];
+        const nextHero = state.teamRoster.find((hid, i) => i > idx && !injured.includes(hid))
+          || state.teamRoster.find((hid) => hid !== state.heroId && !injured.includes(hid));
+        if (nextHero && typeof swapLocalHero === "function") swapLocalHero(nextHero, 0.85);
+      }
+      const sLetters = ["Б (Гуманоид)", "А (Из плоти)", "Г (Гибрид)", "В (Нечто невообразимое)"];
+      if (typeof playHeroPose === "function") playHeroPose("phase2", 650);
+      logMsg(`СУПЕР-БЫВШАЯ — СТАДИЯ ${nextStage}/4: Форма ${sLetters[nextStage - 1] || nextStage}!`);
+    }
+  }
+  if (b.phase2) return;
   const p2 = b.phase2Cfg;
   if (!p2 || b.hp > b.max_hp * (p2.threshold || 0.5)) return;
 
   b.phase2 = true;
+  if (b.id === "act4_common_entity" && Array.isArray(state.teamRoster) && state.teamRoster.length > 1) {
+    const nextHero = state.teamRoster.find((hid) => hid !== state.heroId);
+    if (nextHero && typeof swapLocalHero === "function") swapLocalHero(nextHero, 0.85);
+  }
   if (p2.art) b.avatar = p2.art;
   if (p2.shield > 0) grantBossShield(b, p2.shield);
   if (p2.atk_up > 0) addBossAtk(b, p2.atk_up);
@@ -636,7 +664,61 @@ function maybeTriggerPhase2(b) {
   flashScreenOverlay("anime-speedlines", 620);
   flashScreenOverlay("anime-impact-flash", 240);
   shakeBoss();
-  logMsg(`ФАЗА 2 — ${b.name} «${p2.title}»: ${p2.desc}`);
+  logMsg(`ФАЗА 2 — ${b.name} «${p2.title}»: ${p2.desc || ""}`);
+}
+
+window.playHeroPose = function playHeroPose(pose = "idle", durationMs = 450) {
+  if (!state) return;
+  state._heroPose = pose;
+  const el = $("hero-avatar");
+  const hid = state.heroId || "tanya";
+  if (el) {
+    el.src = `/game/assets/sprites/${hid}_${pose}.webp`;
+    el.onerror = () => {
+      const cfgH = (CONFIG && CONFIG.heroes && CONFIG.heroes[hid]) || CONFIG.hero;
+      if (cfgH && cfgH.avatar) el.src = cfgH.avatar;
+    };
+  }
+  if (state._heroPoseTimer) clearTimeout(state._heroPoseTimer);
+  if (pose !== "idle" && pose !== "victory" && pose !== "defeat" && durationMs > 0) {
+    state._heroPoseTimer = setTimeout(() => {
+      if (!state) return;
+      state._heroPose = "idle";
+      const curEl = $("hero-avatar");
+      const curHid = state.heroId || "tanya";
+      if (curEl) curEl.src = `/game/assets/sprites/${curHid}_idle.webp`;
+    }, VIS(durationMs));
+  }
+};
+
+function swapLocalHero(nextHero, hpRatio = 0.75) {
+  const prevHero = state.heroId;
+  const nextCfg = (CONFIG && CONFIG.heroes && CONFIG.heroes[nextHero]) || {};
+  state.heroId = nextHero;
+  state.hero.maxHp = Math.max(60, Number(nextCfg.max_hp || nextCfg.base_hp) || state.hero.maxHp);
+  state.hero.hp = Math.max(1, Math.round(state.hero.maxHp * hpRatio));
+  state.hero.energyPerTurn = Math.max(3, Number(nextCfg.energy_per_turn || nextCfg.energy) || 3);
+  state.hero.maxEnergy = state.hero.energyPerTurn;
+  state.hero.energy = Math.max(state.hero.energy || 0, state.hero.energyPerTurn);
+  state.hero.rage = 0;
+  const oldUniq = ((CONFIG.heroes && CONFIG.heroes[prevHero] && CONFIG.heroes[prevHero].unique_cards) || []).map((u) => u && u.id).filter(Boolean);
+  const newUniq = ((nextCfg.unique_cards) || []).map((u) => u && u.id).filter(Boolean);
+  if (oldUniq.length && newUniq.length) {
+    const mapId = (cid) => {
+      const idx = oldUniq.indexOf(cid);
+      if (idx < 0) return cid;
+      const rep = newUniq[idx] || newUniq[0] || cid;
+      if (rep !== cid && state.cardLevels) {
+        state.cardLevels[rep] = Math.max(Number(state.cardLevels[rep]) || 1, Number(state.cardLevels[cid]) || 1);
+      }
+      return rep;
+    };
+    state.hand = (state.hand || []).map(mapId);
+    state.drawPile = (state.drawPile || []).map(mapId);
+    state.discardPile = (state.discardPile || []).map(mapId);
+  }
+  logMsg(`Смена бойца! В бой вступает ${nextCfg.name || nextHero} (${state.hero.hp}/${state.hero.maxHp} HP).`);
+  spawnFloat("hero-float-layer", `СМЕНА: ${nextCfg.name || nextHero}`, "heal");
 }
 
 let activeAttackLabel = "";
@@ -673,7 +755,7 @@ function tryArtemCounter(applyDebuffFn) {
   }
   const pohuiChance = T("pohui_guarantee") > 0 ? 1 : 0.5;
   if (hid === "artem" && combatRandom() < pohuiChance) {
-    state.hero.pohuism = (state.hero.pohuism || 0) + 1;
+    state.hero.pohuism = Math.min(100, (state.hero.pohuism || 0) + 20);
     addHeroBlock(6);
     dealDamageToBoss(4, { pierce: true, direct: false, applyDepression: false, canCrit: false });
     const pBurn = T("pohui_burn");
@@ -934,7 +1016,7 @@ function dealDamageToHero(rawDmg, { pierceHalf = false, pierce = false } = {}) {
   if (hmEnrage && (b.max_hp || 0) > 0 && b.hp < (b.max_hp || 0) * 0.2) {
     dmg = Math.round(dmg * (1 + Number(hmEnrage))); // хардмод: враг <20% HP бьёт +30% (мод ступени 10)
   }
-  if (h.vulnerableTurns > 0) dmg = Math.round(dmg * 1.25);
+  if (h.vulnerableTurns > 0) dmg = Math.round(dmg * 1.35);
   dmg = Math.max(0, dmg);
 
   // «АБСОЛЮТНЫЙ ПОХУИЗМ»: следующий ход врага бьёт команду на −50%.
@@ -1016,6 +1098,7 @@ function dealDamageToHero(rawDmg, { pierceHalf = false, pierce = false } = {}) {
       grantBossShield(b, Math.max(2, Math.round(hpLost * Number(siphonPct))));
     }
     spawnFloat("hero-float-layer", `-${hpLost}`, hpLost >= 20 ? "crit" : "dmg");
+    if (typeof playHeroPose === "function") playHeroPose("hit", 420);
     shakeApp();
     playAnimeFX("enemy_slash", "hero-float-layer", { heavy: hpLost >= 16 });
     window.GameSFX.bossHit();
@@ -1154,9 +1237,23 @@ async function playHandCard(idx) {
 
   const b = state.boss;
   const h = state.hero;
+  if (typeof playHeroPose === "function") {
+    const pose = st.dmg ? (card.type === "toxic" || card.type === "control" ? "atk_ranged" : "atk_melee") : "prepare";
+    playHeroPose(pose, 480);
+  }
   const prevRage = h.rage || 0;
   h.rage = Math.min(100, prevRage + 3);
   h.combo = (h.combo || 0) + 1;
+  if ((state.heroId || "tanya") === "artem") {
+    h.pohuism = Math.min(100, (h.pohuism || 0) + 12);
+    if (h.pohuism >= 100) {
+      h.pohuism = 0;
+      const pDmg = dealDamageToBoss(22, { pierce: true, direct: false, applyDepression: false, canCrit: false });
+      addHeroBlock(12);
+      spawnFloat("hero-float-layer", `ПОХУЙ 100%: ${pDmg} УР. +12 ЩИТ!`, "crit");
+      logMsg(`Артём (Похуизм 100%): ${pDmg} чистого урона и +12 Щита!`);
+    }
+  }
   let msg = "";
   activeAttackLabel = card.name;
   const activePair = getSynergyPair(state.lastPlayedCardId, cardId);
@@ -1918,9 +2015,10 @@ function openAllyModal(allyId, previewOnly = false) {
   if (!ally) return;
   const kit = getAllyEffectiveKit(allyId);
   const ultReq = (ally.ult && ally.ult.required_uses) || 3;
+  const chargeNow = Math.max(0, Math.min(3, Number(al.charge) || 0));
   const usesTxt = previewOnly
     ? `Ур.${kit.lv} · Скиллы и условия`
-    : (al.ultReady ? "УЛЬТА ГОТОВА!" : `Ур.${kit.lv} · Заряд: ${al.uses || 0}/${ultReq}`);
+    : (al.unavailableTurns > 0 ? `Заморозка: ${al.unavailableTurns} х.` : al.ultReady ? "УЛЬТА ГОТОВА!" : `Ур.${kit.lv} · Заряд: ${chargeNow}/3 · Ульта: ${al.uses || 0}/${ultReq}`);
   $("modal-ally-title").textContent = `${ally.name} · ${usesTxt}`;
   $("modal-ally-quote").textContent = ally.quote;
 
@@ -1970,10 +2068,11 @@ function openAllyModal(allyId, previewOnly = false) {
     const slv = kit.skillLv(idx);
     const btn = document.createElement("button");
     btn.className = `ally-skill-choice ${!isUnlocked ? "is-locked" : ""}`;
-    btn.disabled = previewOnly || !isUnlocked || al.cd > 0;
+    const canActNow = !al.incapacitated && !(al.unavailableTurns > 0) && (al.cd <= 0 || chargeNow >= 3);
+    btn.disabled = previewOnly || !isUnlocked || !canActNow;
     const suffix = !isUnlocked
       ? ` [ЗАКРЫТО · Ур. ${reqLv} напарника]`
-      : ` [Ур.${slv}]${!previewOnly && al.cd > 0 ? ` (КД: ${al.cd} х.)` : ""}`;
+      : ` [Ур.${slv}]${!previewOnly && !canActNow ? ` (Заряд: ${chargeNow}/3 · КД: ${al.cd} х.)` : ""}`;
     btn.innerHTML = `
       <img class="ally-skill-art" src="${sk.art}" onerror="this.src='/game/assets/card_back.jpg'" alt="${escHtml(sk.name)}" />
       <div class="ally-skill-text">
@@ -1981,7 +2080,7 @@ function openAllyModal(allyId, previewOnly = false) {
         <span>${escHtml(sk.desc)}</span>
       </div>
     `;
-    const canClick = !previewOnly && isUnlocked && al.cd <= 0;
+    const canClick = !previewOnly && isUnlocked && canActNow;
     if (canClick) {
       btn.onclick = () => executeAllySkill(allyId, sk.id);
     }
@@ -2017,6 +2116,9 @@ async function executeAllySkill(allyId, skillId) {
   const setAllyUltCooldown = () => {
     const cdRed = (state.mode === "raid" && state.raid && state.raid.bonuses) ? (state.raid.bonuses.ally_cd_reduce || 0) : 0;
     al.cd = Math.max(1, (ally.cooldown || 6) - cdRed - getAllyEffectiveKit(allyId).cdRed);
+    al.charge = 0;
+    if (!state.allyCharge) state.allyCharge = {};
+    state.allyCharge[allyId] = 0;
   };
   const b = state.boss;
   const h = state.hero;
@@ -2165,6 +2267,9 @@ async function executeAllySkill(allyId, skillId) {
     const cdRed = (state.mode === "raid" && state.raid && state.raid.bonuses) ? (state.raid.bonuses.ally_cd_reduce || 0) : 0;
     const kitLv = getAllyEffectiveKit(allyId);
     al.cd = Math.max(1, ally.cooldown - cdRed - kitLv.cdRed);
+  al.charge = 0;
+  if (!state.allyCharge) state.allyCharge = {};
+  state.allyCharge[allyId] = 0;
     if (state.mode === "raid" && state.raid && allyId === "rita") {
       state.raid.ritaUses = (state.raid.ritaUses || 0) + 1;
     }
@@ -2750,7 +2855,7 @@ async function endTurn() {
           grantBossShield(b, 14);
           spawnFloat("boss-float-layer", "+3 АТК +14 ЩИТ!", "crit");
         }
-        const hmGrow = getBossMechVal(b, "atk_growth");
+        const hmGrow = getBossMechVal(b, "hm_atk_growth") || getBossMechVal(b, "atk_growth");
         if (hmGrow) { addBossAtk(b, Number(hmGrow)); b.atkBonus = Math.min(10, b.atkBonus || 0); } // хардмод: рост АТК (мод ступени 1)
         applyHardmodeEnemyTurnEnd(b); // хардмод: щит/дренаж ОД/ярость (моды ступеней 4, 9, 10)
       }
@@ -2857,8 +2962,15 @@ async function endTurn() {
     if (b.reflectTurns > 0 && b.reflectTurns < 99) b.reflectTurns--;
 
     if (state.allies) {
-      Object.values(state.allies).forEach((al) => {
+      Object.entries(state.allies).forEach(([id, al]) => {
         if (al.cd > 0) al.cd--;
+        if (!al.incapacitated && !(al.unavailableTurns > 0)) {
+          al.charge = Math.min(3, (al.charge || 0) + 1);
+          if (!state.allyCharge) state.allyCharge = {};
+          state.allyCharge[id] = al.charge;
+        } else if (al.unavailableTurns > 0) {
+          al.unavailableTurns -= 1;
+        }
       });
     }
     if (state.cardCooldowns) {
@@ -2998,6 +3110,17 @@ function checkBattleOutcome(victoryDelayMs = VIS(700)) {
     playReviveReaction();
     logMsg(`«Снова дать Кириллу»: смерть отменена, ГГ встаёт с ${state.hero.hp} HP!`);
   }
+  if (state.hero.hp <= 0 && Array.isArray(state.teamRoster) && state.teamRoster.length) {
+    if (!Array.isArray(state.injuredHeroes)) state.injuredHeroes = [];
+    if (!state.injuredHeroes.includes(state.heroId)) state.injuredHeroes.push(state.heroId);
+    const curIdx = state.teamRoster.indexOf(state.heroId);
+    const nextHero = state.teamRoster.find((hid, i) => i > curIdx && !state.injuredHeroes.includes(hid))
+      || state.teamRoster.find((hid) => hid !== state.heroId && !state.injuredHeroes.includes(hid));
+    if (nextHero) {
+      state.hero.block = 0;
+      swapLocalHero(nextHero, 0.75);
+    }
+  }
   if (state.hero.hp <= 0 && state.boss.hp > 0) {
     state.busy = true;
     closeTutorial(false);
@@ -3066,7 +3189,8 @@ function checkBattleOutcome(victoryDelayMs = VIS(700)) {
     state.actScore = (Number(state.actScore) || 0) + earned;
 
     const progressStage = state.stageIndex + 1;
-    const isFinalBoss = state.mode !== "endless" && !b.isCreep && state.stageIndex >= CONFIG.bosses.length - 1;
+    const isSpecialMode = Boolean(state.actId || state.secretBossId);
+    const isFinalBoss = isSpecialMode || (state.mode !== "endless" && !b.isCreep && state.stageIndex >= CONFIG.bosses.length - 1);
     if (isFinalBoss) {
       // Финальный клир отправляем одним запросом: и победа над боссом, и награда за забег.
       setTimeout(() => finishRun(true), victoryDelayMs);
@@ -3257,7 +3381,8 @@ function openRewardScreen(defeatedEnemy, earned, opts = {}) {
     if (!cards || !Array.isArray(state.deck)) return [];
     const heroObj = (CONFIG.heroes && CONFIG.heroes[state.heroId]) || {};
     const uniqueIds = new Set(((heroObj.unique_cards) || []).map((u) => u && u.id));
-    return Object.values(cards).filter((c) => c && c.id && CARD_REWARD_WEIGHTS[c.rarity] && !uniqueIds.has(c.id));
+    const ownedMap = (typeof META !== "undefined" && META && META.cards) || null;
+    return Object.values(cards).filter((c) => c && c.id && CARD_REWARD_WEIGHTS[c.rarity] && !uniqueIds.has(c.id) && (!ownedMap || c.starter || Number(ownedMap[c.id]) > 0));
   };
   const cardSynergyPool = () => {
     const deck = new Set(state.deck || []);
@@ -3443,6 +3568,8 @@ function pickWeightedItems(pool, count) {
           `;
           btn.onclick = () => {
             state.deck.push(card.id);
+            if (!Array.isArray(state.runRewardCards)) state.runRewardCards = [];
+            state.runRewardCards.push(card.id);
             // Raid upgrades happen mid-battle and do not rebuild the draw pile.
             if (state.mode === "raid" && Array.isArray(state.drawPile)) {
               state.drawPile.push(card.id);
@@ -3643,6 +3770,51 @@ function ensureCombatCapture() {
       }
       return out;
     })(),
+    ally_charge: (() => {
+      const out = {};
+      const source = (state && state.allyCharge) || {};
+      for (const id of Object.keys(source)) out[id] = Math.max(0, Math.min(3, Number(source[id]) || 0));
+      return out;
+    })(),
+    ally_sympathy_mult: (() => {
+      const out = {};
+      const tierMap = { 1: 0.75, 2: 0.85, 3: 1.0, 4: 1.15, 5: 1.25 };
+      const idToTier = { hate: 1, dislike: 2, norm: 3, friends: 4, bratany: 5 };
+      const rels = (typeof META !== "undefined" && META && Array.isArray(META.relations)) ? META.relations : [];
+      const hId = String((state && state.heroId) || "tanya");
+      for (const r of rels) {
+        const fromId = r && (r.from_id || r.from_hero);
+        const toId = r && (r.to_id || r.to_hero);
+        const tierNum = (r && r.tier && typeof r.tier === "object")
+          ? (idToTier[r.tier.id] || Number(r.tier.tier) || 3)
+          : (Number(r && r.tier) || 3);
+        if (fromId === hId && toId) {
+          out[toId] = (r && r.tier && Number(r.tier.mult)) || tierMap[tierNum] || 1.0;
+        }
+      }
+      return out;
+    })(),
+    ally_sympathy_tier: (() => {
+      const out = {};
+      const idToTier = { hate: 1, dislike: 2, norm: 3, friends: 4, bratany: 5 };
+      const rels = (typeof META !== "undefined" && META && Array.isArray(META.relations)) ? META.relations : [];
+      const hId = String((state && state.heroId) || "tanya");
+      for (const r of rels) {
+        const fromId = r && (r.from_id || r.from_hero);
+        const toId = r && (r.to_id || r.to_hero);
+        const tierNum = (r && r.tier && typeof r.tier === "object")
+          ? (idToTier[r.tier.id] || Number(r.tier.tier) || 3)
+          : (Number(r && r.tier) || 3);
+        if (fromId === hId && toId) out[toId] = Math.max(1, Math.min(5, tierNum));
+      }
+      return out;
+    })(),
+    solo_mode: Boolean(state && state.soloMode),
+    team_roster: Array.isArray(state && state.teamRoster) ? state.teamRoster.slice(0, 6) : undefined,
+    act_id: (state && state.actId) ? String(state.actId) : undefined,
+    run_reward_cards: Array.isArray(state && state.runRewardCards) ? state.runRewardCards.slice(0, 20) : [],
+    hardmode_tier: (state && state.difficulty > 0) ? Math.min(5, Number(state.difficulty) || 0) : 0,
+    secret_boss_id: (state && state.secretBossId) ? String(state.secretBossId) : undefined,
     tutorial: Boolean(typeof tutActive !== "undefined" && tutActive)
   };
   const battleId = state.mode === "endless"
@@ -3667,7 +3839,7 @@ function ensureCombatCapture() {
       battle_id: battleId,
       mode: state.mode === "endless" ? "endless" : "story",
       stage: state.mode === "endless" ? 1 : Number(state.stageIndex) + 1,
-      difficulty: Number(window.HARDMODE_TIER || 0),
+      difficulty: Number(state.difficulty ?? window.HARDMODE_TIER ?? 0),
       wave_index: Math.max(0, Number(state.waveIndex) || 0),
       endless_wave: Math.max(1, Number(state.endlessWave) || 1),
       hero_id: String(state.heroId || "tanya"),
@@ -3743,9 +3915,17 @@ function applyTrustedBattleSnapshot(battle) {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : fallback;
   };
+  const prevHeroId = String(state.heroId || "tanya");
+  if (hero.id && String(hero.id) !== prevHeroId) {
+    state.heroId = String(hero.id);
+    const nextCfg = (CONFIG && CONFIG.heroes && CONFIG.heroes[state.heroId]) || {};
+    logMsg(`Смена героя! Активен: ${nextCfg.name || state.heroId}.`);
+    if (typeof spawnFloat === "function") spawnFloat("hero-float-layer", `СМЕНА: ${nextCfg.name || state.heroId}`, "heal");
+  }
   state.hero.hp = Math.max(0, n(hero.hp));
   state.hero.maxHp = Math.max(1, n(hero.max_hp, state.hero.maxHp || 1));
   state.hero.energy = Math.max(0, n(hero.energy));
+  state.hero.energyPerTurn = Math.max(1, n(hero.energy_per_turn, state.hero.energyPerTurn || 3));
   state.hero.maxEnergy = Math.max(1, n(hero.energy_per_turn, state.hero.maxEnergy || 3));
   state.hero.block = Math.max(0, n(hero.block));
   state.hero.rage = Math.max(0, Math.min(100, n(hero.rage)));
@@ -3783,6 +3963,12 @@ function applyTrustedBattleSnapshot(battle) {
   state.boss.tempAtkBonus = n(boss.temp_atk_bonus);
   state.boss.phase2Cfg = boss.phase2 || state.boss.phase2Cfg || null;
   state.boss.phase2 = Boolean(boss.phase2_done);
+  if (state.boss.phase2 && state.boss.phase2Cfg && state.boss.phase2Cfg.art) {
+    state.boss.avatar = state.boss.phase2Cfg.art;
+  }
+  if (snap.super_stage != null || boss.super_stage != null) {
+    state.boss.superStage = Math.max(1, n(snap.super_stage ?? boss.super_stage, state.boss.superStage || 1));
+  }
   state.boss.poison = Math.max(0, n(boss.poison));
   state.boss.burn = Math.max(0, n(boss.burn));
   state.boss.burnTurns = Math.max(0, n(boss.burn_turns));
@@ -4058,7 +4244,9 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
         battle_id: battleId,
         mode: state.mode || "story",
         endless_wave: state.endlessWave || 0,
-        difficulty: (window.HARDMODE_TIER || 0),
+        difficulty: (state.difficulty ?? window.HARDMODE_TIER ?? 0),
+        act_id: state.actId || undefined,
+        secret_boss_id: state.secretBossId || undefined,
         battle_won: battleWon,
         enemy_kind: enemyKind,
         synergies_triggered: state.synergiesTriggered || 0,
@@ -4208,46 +4396,94 @@ async function finishRun(won) {
   const archiveTotal = (archive && archive.total) || (CONFIG.bosses ? CONFIG.bosses.length : 12);
   const archiveClosedCount = Math.max(archive ? archive.closed : 0, Number(state.caseClosedNow) || 0);
   const archiveClosed = archiveTotal > 0 && archiveClosedCount >= archiveTotal;
+  const isSpecialRun = Boolean(state.actId || state.secretBossId);
+  if (typeof playHeroPose === "function") playHeroPose(won ? "victory" : "defeat", 0);
   if (won) {
+    if (isSpecialRun) {
+      try {
+        const key = "dymok_special_cleared";
+        const prev = JSON.parse(localStorage.getItem(key) || "[]");
+        const set = new Set(Array.isArray(prev) ? prev : []);
+        if (state.boss && state.boss.id) set.add(String(state.boss.id));
+        localStorage.setItem(key, JSON.stringify([...set]));
+      } catch (_) {}
+    }
     const scoreMult = (CONFIG.multipliers && CONFIG.multipliers.score != null) ? CONFIG.multipliers.score : 1;
     state.score += Math.round(500 * scoreMult);
     state.actScore = (Number(state.actScore) || 0) + Math.round(500 * scoreMult);
     window.GameSFX.win();
-    $("end-badge").innerHTML = `${ico("trophy", "px-ico-sm")} ПОЛНАЯ ПОБЕДА!`;
-    $("end-title").innerHTML = `ВСЕ БЫВШИЕ ОПУЩЕНЫ В ${ico("poop", "px-ico-md")}!`;
-    $("end-desc").textContent = state.boss && campaignActForStage(state.boss.stage) === 2
-      ? "Бывшая, с которой пять лет, разъехалась, Хор Бывших умолк, а Акт II закрыт. +2 Очка Восхождения!"
-      : "Никита 10/10 повержен, Лиза и Рита празднуют у Немировича, 147, а в Бийске снова спокойно.";
-    if (archiveClosed) $("end-desc").textContent += ` Архив: ${archiveClosedCount}/${archiveTotal} дел закрыто.`;
+    $("end-badge").innerHTML = `${ico("trophy", "px-ico-sm")} ПОБЕДА!`;
+    if (state.secretBossId) {
+      $("end-title").innerHTML = `${escHtml(state.boss.name)} ПОВЕРЖЕН!`;
+      $("end-desc").textContent = "Секретный босс постгейма закрыт и занесён в личное досье.";
+    } else if (state.actId === "act5") {
+      $("end-title").innerHTML = `СУПЕР-БЫВШАЯ РАЗВЕЯНА В ${ico("poop", "px-ico-md")}!`;
+      $("end-desc").textContent = "Все 4 формы повержены всей шестёркой. «Дым'ОК» открыт на рассвет!";
+    } else if (state.actId) {
+      $("end-title").innerHTML = `${escHtml(state.boss.name)} ОПУЩЕН!`;
+      $("end-desc").textContent = `Босс ${state.actId.toUpperCase()} закрыт! Переходи к следующему сопернику или в Хронику.`;
+    } else {
+      $("end-title").innerHTML = `ВСЕ БЫВШИЕ ОПУЩЕНЫ В ${ico("poop", "px-ico-md")}!`;
+      $("end-desc").textContent = state.boss && campaignActForStage(state.boss.stage) === 2
+        ? "Бывшая, с которой пять лет, разъехалась, Хор Бывших умолк, а Акт II закрыт. +2 Очка Восхождения!"
+        : "Никита 10/10 повержен, Лиза и Рита празднуют у Немировича, 147, а в Бийске снова спокойно.";
+      if (archiveClosed) $("end-desc").textContent += ` Архив: ${archiveClosedCount}/${archiveTotal} дел закрыто.`;
+    }
   } else {
     window.GameSFX.lose();
     $("end-badge").textContent = "ЗАБЕГ ОКОНЧЕН";
-    const enemyTag = state.boss.isCreep ? `Шестёрка этапа ${state.stageIndex + 1}` : `${state.boss.rating}/10`;
+    const enemyTag = state.boss.isCreep ? `Шестёрка этапа ${state.stageIndex + 1}` : (isSpecialRun ? (state.actId || "Постгейм").toUpperCase() : `${state.boss.rating}/10`);
     $("end-title").textContent = `${state.boss.name} (${enemyTag}) дожал ${getActiveHeroName()}`;
     $("end-desc").textContent = `${getActiveHeroName()} отдохнёт после смены и вернётся с новой битой от бабушки.`;
   }
 
   if (typeof trackEvent === "function") trackEvent("run_end", { mode: state.mode, won: Boolean(won), stage: Math.max(1, stageReached) });
-  // The winning battle already posted battle_won + enemy_kind for ally XP.
-  // Repeating it here would award the final boss's ally XP twice.
-  const scoreResult = await submitScoreToServer(won, Math.max(1, stageReached), false, "");
+  // The winning battle already posted battle_won + enemy_kind for ally XP on Act I.
+  // For Acts II-V and secret bosses, score submission triggers act unlock & rewards.
+  const scoreResult = await submitScoreToServer(won, Math.max(1, stageReached), Boolean(won && isSpecialRun), isSpecialRun ? "boss" : "");
   if (!TOKEN || (scoreResult && scoreResult.ok)) clearSavedRun();
 
   $("end-stats-grid").innerHTML = `
     <div class="stat-cell"><strong>${state.score}</strong><div class="muted">Очков за забег</div></div>
-    <div class="stat-cell"><strong>${state.mode === "endless" ? `Волна ${stageReached}` : `${stageReached} / ${CONFIG.bosses.length}`}</strong><div class="muted">${state.mode === "endless" ? "Волна" : "Этап бывших"}</div></div>
+    <div class="stat-cell"><strong>${state.mode === "endless" ? `Волна ${stageReached}` : (isSpecialRun ? escHtml(state.boss.name) : `${stageReached} / ${CONFIG.bosses.length}`)}</strong><div class="muted">${state.mode === "endless" ? "Волна" : (isSpecialRun ? "Цель" : "Этап бывших")}</div></div>
     <div class="stat-cell"><strong>${state.totalTurns}</strong><div class="muted">Всего ходов</div></div>
     <div class="stat-cell"><strong>${Math.round(Number(state.totalDamage) || 0).toLocaleString("ru-RU")}</strong><div class="muted">Нанесено урона</div></div>
   `;
 
   showScreen("end");
+  if (isSpecialRun && typeof $("btn-play-again") === "object" && $("btn-play-again")) {
+    const pool = state.actId === "act2" ? (CONFIG.act2_liza_bosses || [])
+      : state.actId === "act3" ? (CONFIG.act3_rita_bosses || [])
+      : state.actId === "act4" ? (CONFIG.act4_bosses || [])
+      : [];
+    const curIdx = pool.findIndex((x) => x.id === state.boss.id);
+    const nextSpecial = won && curIdx >= 0 && curIdx + 1 < pool.length ? pool[curIdx + 1] : null;
+    const retryTarget = nextSpecial || pool[curIdx] || (state.actId === "act5" ? CONFIG.act5_super_ex : (CONFIG.secret_bosses || []).find((x) => x.id === state.boss.id));
+    const againBtn = $("btn-play-again");
+    const againSpan = againBtn.querySelector("span:last-child");
+    if (againSpan) againSpan.textContent = nextSpecial ? `ДАЛЕЕ: ${nextSpecial.name}` : "СЫГРАТЬ ЕЩЁ РАЗ";
+    if (retryTarget) {
+      const retryOpts = { actId: state.actId, secretBossId: state.secretBossId, soloMode: Boolean(retryTarget.solo), teamRoster: retryTarget.team_roster || null, difficulty: Number(state.difficulty || 0) };
+      againBtn.onclick = () => {
+        if (typeof sfx === "function") sfx("click");
+        window.startSpecialBossBattle(retryTarget, retryOpts);
+      };
+    }
+  }
   if (state.legacyRun || (scoreResult && scoreResult.verification === "legacy")) {
     $("end-desc").textContent += " Legacy-забег: verified-рейтинг и награды недоступны.";
   }
   markEndResult(won);
   if (won && CONFIG.story) {
+    if (isSpecialRun) {
+      const aftermath = state.boss && state.boss.aftermath;
+      if (aftermath && Array.isArray(aftermath.lines) && aftermath.lines.length) {
+        openStoryScene(aftermath, "К ИТОГАМ!");
+      }
+      return;
+    }
     const tier = Number(window.HARDMODE_TIER) || 0;
-    const ending = (tier >= 8 && CONFIG.story.epilogue_hardcore)
+    const ending = (tier >= 5 && CONFIG.story.epilogue_hardcore)
       || (tier >= 1 && CONFIG.story.epilogue_hard)
       || CONFIG.story.epilogue;
     const showArchive = archiveClosed
@@ -4370,11 +4606,8 @@ function renderBattle() {
   $("rating-badge").classList.toggle("creep-badge", !!b.isCreep);
   const raidBar = $("raid-battle-bar");
   const bossTopMeta = document.querySelector(".boss-top-meta");
-  if (raidBar && bossTopMeta && $("btn-minimize-battle")
-    && raidBar.parentElement !== bossTopMeta) {
-    // Keep the raid bonus control in the same row as "Свернуть" instead of
-    // giving it a separate full-width row that pushes the hand off-screen.
-    bossTopMeta.insertBefore(raidBar, $("btn-minimize-battle"));
+  if (raidBar && bossTopMeta && raidBar.parentElement !== bossTopMeta) {
+    bossTopMeta.appendChild(raidBar);
   }
   if (raidBar) {
     const isRaid = state.mode === "raid";
@@ -4388,7 +4621,13 @@ function renderBattle() {
   $("boss-name").textContent = b.name;
   $("boss-subtitle").textContent = b.subtitle;
   const bossAvatarEl = $("boss-avatar");
-  bossAvatarEl.src = (b.phase2 && b.phase2Cfg && b.phase2Cfg.art) ? b.phase2Cfg.art : b.avatar;
+  if (b.id === "super_ex" && CONFIG && CONFIG.act5_super_ex && Array.isArray(CONFIG.act5_super_ex.stages)) {
+    const sStage = Math.max(1, Math.min(4, Number(b.superStage) || 1));
+    const stObj = CONFIG.act5_super_ex.stages[sStage - 1];
+    bossAvatarEl.src = (stObj && stObj.art) || (b.phase2 && b.phase2Cfg && b.phase2Cfg.art) || b.avatar;
+  } else {
+    bossAvatarEl.src = (b.phase2 && b.phase2Cfg && b.phase2Cfg.art) ? b.phase2Cfg.art : b.avatar;
+  }
   bossAvatarEl.classList.toggle("boss-phase2-rage", !!b.phase2);
   bossAvatarEl.onerror = () => { bossAvatarEl.src = "/game/assets/card_back.jpg"; };
   if (b.hp > 0) $("boss-poop-stamp").classList.add("hidden");
@@ -4406,6 +4645,11 @@ function renderBattle() {
 
   const bSt = [];
   const bossChip = (html, tip, cls = "") => `<span class="status-chip ${cls}" title="${escHtml(tip)}" data-battle-tip-title="${escHtml(tip.split(":")[0])}" data-battle-tip="${escHtml(tip)}">${html}</span>`;
+  if (b.id === "super_ex") {
+    const sStage = Math.max(1, Math.min(4, Number(b.superStage) || 1));
+    const sLetters = ["Б", "А", "Г", "В"];
+    bSt.push(bossChip(`${ico("rage", "px-ico-sm")} СТАДИЯ ${sStage}/4 (${sLetters[sStage - 1]})`, "Супер-Бывшая меняет форму и сменяет активного героя шестёрки на 75%, 50% и 25% HP.", "boss-phase-chip"));
+  }
   if (b.phase2 && b.phase2Cfg) {
     bSt.push(bossChip(`${ico("rage", "px-ico-sm")} ФАЗА 2: ${escHtml(b.phase2Cfg.title || "")}`, "Фаза 2: у босса новые механики и усиление. Следи за его намерением.", "boss-phase-chip"));
   }
@@ -4431,6 +4675,30 @@ function renderBattle() {
   if (b.atkBonus !== 0) bSt.push(bossChip(`${ico("sword", "px-ico-sm")} АТК ${b.atkBonus > 0 ? "+" : ""}${b.atkBonus}`, "Бонус к атаке босса: увеличивает урон его ударов."));
   if (b.stunned) bSt.push(bossChip(`${ico("rage", "px-ico-sm")} ОГЛУШЁН`, "Оглушён: босс пропустит следующий ход."));
   $("boss-statuses").innerHTML = bSt.join("");
+  if (state) {
+    const bossEntries = [];
+    if (b.phase2 && b.phase2Cfg) bossEntries.push({ title: `ФАЗА 2: ${b.phase2Cfg.title || ""}`, desc: b.phase2Cfg.desc || "Босс вошёл во вторую фазу.", isHm: false });
+    if (b.poison > 0) bossEntries.push({ title: `Яд: ${b.poison}`, desc: "Теряет HP каждый ход.", isHm: false });
+    if (b.burn > 0) bossEntries.push({ title: `Ожог: ${b.burn} (${b.burnTurns || 0} х.)`, desc: "Выжигает Щит и HP.", isHm: false });
+    if (b.frostTurns > 0) bossEntries.push({ title: `Мороз (${b.frostTurns} х.)`, desc: "Лечение босса снижено.", isHm: false });
+    if (b.weakTurns > 0) bossEntries.push({ title: `Слабость (${b.weakTurns})`, desc: "Урон босса -35%.", isHm: false });
+    if (b.vulnTurns > 0) bossEntries.push({ title: `Уязвимость (${b.vulnTurns})`, desc: "Получает +35% урона.", isHm: false });
+    if (b.evadeTurns > 0) bossEntries.push({ title: `Уклонение (${b.evadeTurns})`, desc: "Частично избегает атак.", isHm: false });
+    if (b.reflectTurns > 0) bossEntries.push({ title: "Шипы", desc: "Возвращает урон при прямой атаке.", isHm: false });
+    if (b.atkBonus !== 0) bossEntries.push({ title: `АТК ${b.atkBonus > 0 ? "+" : ""}${b.atkBonus}`, desc: "Модификатор атаки босса.", isHm: false });
+    if (b.stunned) bossEntries.push({ title: "Оглушён", desc: "Пропускает следующий ход.", isHm: false });
+    if (Array.isArray(b.mechanics) && b.mechanics.length) {
+      b.mechanics.forEach((mc) => {
+        const mid = String(mc.id || "");
+        const isHm = mid.startsWith("hm_") || mid === "hardmode_tier" || mid === "atk_growth";
+        bossEntries.push({ title: mc.label || mid, desc: mc.desc || `Механика: ${mc.label || mid}`, isHm });
+      });
+    } else if (b.mechanic && b.mechanic.label) {
+      bossEntries.push({ title: b.mechanic.label, desc: b.mechanic.desc || b.mechanic.label, isHm: false });
+    }
+    state._bossEffectsList = bossEntries;
+    if ($("btn-boss-effects")) $("btn-boss-effects").textContent = `Эффекты (${bossEntries.length})`;
+  }
 
   const intentEl = $("boss-intent");
   if (b.stunned) {
@@ -4446,7 +4714,7 @@ function renderBattle() {
     const bossMaxHp = b.max_hp || b.maxHp || 0;
     const hmEnrage = getBossMechVal(b, "hm_enrage");
     if (hmEnrage && bossMaxHp > 0 && b.hp < bossMaxHp * 0.2) calcDmg = Math.round(calcDmg * (1 + Number(hmEnrage)));
-    if (h.vulnerableTurns > 0) calcDmg = Math.round(calcDmg * 1.25);
+    if (h.vulnerableTurns > 0) calcDmg = Math.round(calcDmg * 1.35);
     if ((state.teamDamageReductionNext || 0) > 0) calcDmg = Math.round(calcDmg * (1 - state.teamDamageReductionNext));
     calcDmg = Math.max(0, calcDmg);
     const hits = (mKind === "multi" || mKind === "multi_attack") ? (m.hits || 2) : 1;
@@ -4577,16 +4845,27 @@ function renderBattle() {
   if (h.burn > 0) hSt.push({ html: `${ico("rage", "px-ico-sm")} Ожог -${h.burn} (${h.burnTurns || 0} х.)`, tip: "Ожог (Духота): каждый ход теряешь HP, пока действует эффект." });
   if (h.frostTurns > 0) hSt.push({ html: `${ico("shield", "px-ico-sm")} Мороз -50% хил (${h.frostTurns} х.)`, tip: "Мороз: лечение снижено на 50%, пока действует эффект." });
   if (h.depressionTurns > 0) hSt.push({ html: `${ico("poop", "px-ico-sm")} Депрессия -25% (${h.depressionTurns})`, tip: "Депрессия: твой урон снижен на 25%, пока действует эффект." });
-  if (h.vulnerableTurns > 0) hSt.push({ html: `${ico("poop", "px-ico-sm")} Слухи (${h.vulnerableTurns})`, tip: "Слухи: по тебе наносят +25% урона, пока действует эффект." });
+  if (h.vulnerableTurns > 0) hSt.push({ html: `${ico("poop", "px-ico-sm")} Слухи (${h.vulnerableTurns})`, tip: "Слухи: по тебе наносят +35% урона, пока действует эффект." });
   if (h.healCut) hSt.push({ html: `${ico("poison", "px-ico-sm")} Чипсы (-50% хил)`, tip: "Чипсы: всё лечение снижено на 50%." });
   if (h.cardTax > 0) hSt.push({ html: `${ico("energy", "px-ico-sm")} Налог +1 ОД`, tip: "Налог: следующая карта стоит на 1 ОД больше." });
   const comboHtml = h.combo >= 2 ? `<span class="status-chip combo-chip" title="+5% урона за карту (кап +20%)" data-battle-tip-title="Комбо" data-battle-tip="Комбо: каждая следующая карта подряд даёт +5% урона, максимум +20%.">КОМБО ×${h.combo}</span>` : "";
   $("hero-statuses").innerHTML = comboHtml + hSt.map((s) => `<span class="status-chip" title="${escHtml(s.tip)}" data-battle-tip-title="${escHtml(s.html.replace(/<[^>]*>/g, "").trim())}" data-battle-tip="${escHtml(s.tip)}">${s.html}</span>`).join("");
+  if (state) {
+    state._heroEffectsList = hSt.map((s) => ({ title: s.html.replace(/<[^>]*>/g, "").trim(), desc: s.tip, isHm: false }));
+    if ($("btn-hero-effects")) $("btn-hero-effects").textContent = `Баффы (${hSt.length})`;
+  }
   syncTeamGuardIndicator();
 
   const activeHid = state.heroId || "tanya";
   const heroObj = (CONFIG && CONFIG.heroes && CONFIG.heroes[activeHid]) || CONFIG.hero;
-  if ($("hero-avatar") && heroObj.avatar) $("hero-avatar").src = heroObj.avatar;
+  if ($("hero-arena-name")) $("hero-arena-name").textContent = heroObj.name || "Таня";
+  const heroAvEl = $("hero-avatar");
+  if (heroAvEl) {
+    const pose = state._heroPose || "idle";
+    const spriteSrc = `/game/assets/sprites/${activeHid}_${pose}.webp`;
+    heroAvEl.src = spriteSrc;
+    heroAvEl.onerror = () => { if (heroObj && heroObj.avatar) heroAvEl.src = heroObj.avatar; };
+  }
   const heroNameEl = $("battle-hero-name");
   if (heroNameEl) {
     heroNameEl.textContent = heroObj.name || "Таня";
@@ -4615,8 +4894,58 @@ function renderBattle() {
 
   const slotBtnIds = ["btn-ally-liza", "btn-ally-rita"];
   const slotTxtIds = ["liza-cd-txt", "rita-cd-txt"];
+  const alliesCol = $("allies-col");
+  let soloPanel = $("solo-class-panel");
+  if (state.soloMode) {
+    slotBtnIds.forEach((sid) => { if ($(sid)) $(sid).classList.add("hidden"); });
+    if (!soloPanel && alliesCol && typeof document.createElement === "function") {
+      soloPanel = document.createElement("div");
+      soloPanel.id = "solo-class-panel";
+      soloPanel.className = "ally-btn";
+      soloPanel.style.flexDirection = "column";
+      soloPanel.style.alignItems = "stretch";
+      alliesCol.insertBefore(soloPanel, $("btn-ult") || null);
+    }
+    if (soloPanel) {
+      soloPanel.classList.remove("hidden");
+      const hId = state.heroId || "zhenya";
+      if (hId === "jenya" || hId === "zhenya") {
+        soloPanel.innerHTML = `<button id="btn-zhenya-bet" class="btn-small" type="button" ${state.betUsedTurn ? "disabled" : ""}>🎲 СТАВКА (${state.betUsedTurn ? "использована" : "риск"})</button>`;
+        const bBtn = $("btn-zhenya-bet");
+        if (bBtn) bBtn.onclick = async () => {
+          if (state.busy || state.betUsedTurn) return;
+          ensureCombatCapture();
+          if (!(await beginServerAction({ type: "ally", ally: "jenya", skill: "bet" }))) return;
+          recordCombatAction({ type: "ally", ally: "jenya", skill: "bet" });
+          state.betUsedTurn = true;
+          if (state.hero.block >= 6) state.hero.block -= 6;
+          else if (state.hero.hp > 5) state.hero.hp -= 4;
+          if (combatRandom() < 0.55) {
+            state.hero.energy += 1;
+            drawCards(1);
+            state.hero.heroDmgBuffPct = Math.max(state.hero.heroDmgBuffPct || 0, 0.5);
+            state.hero.heroDmgBuffTurns = Math.max(state.hero.heroDmgBuffTurns || 0, 1);
+            state.hero.critNextBonus = 1;
+            logMsg("🎲 Ставка сыграла! +1 ОД, +1 карта, +50% урона и 100% Крит!");
+          } else {
+            state.hero.hp = Math.max(1, state.hero.hp - 3);
+            state.hero.rage = Math.min(100, (state.hero.rage || 0) + 12);
+            logMsg("🎲 Ставка не зашла: -3 HP, +12% Ярости.");
+          }
+          renderBattle();
+        };
+      } else if (hId === "artem") {
+        soloPanel.innerHTML = `<div style="font-size:10px;text-align:center;">🚬 ПОХУИЗМ: <strong>${Math.min(100, Number(state.hero.pohuism) || 0)}%</strong></div>`;
+      } else {
+        soloPanel.innerHTML = `<div style="font-size:10px;text-align:center;">📋 ШТРАФЫ: <strong>${Number(state.boss && state.boss.penalty) || 0}</strong></div>`;
+      }
+    }
+  } else {
+    slotBtnIds.forEach((sid) => { if ($(sid)) $(sid).classList.remove("hidden"); });
+    if (soloPanel) soloPanel.classList.add("hidden");
+  }
   const allyIds = state.activeAllies || Object.keys(state.allies || { liza: 1, rita: 1 });
-  allyIds.slice(0, 2).forEach((id, slotIdx) => {
+  if (!state.soloMode) allyIds.slice(0, 2).forEach((id, slotIdx) => {
     const al = state.allies[id];
     const allyCfg = CONFIG.allies[id];
     if (!al || !allyCfg) return;
@@ -4635,13 +4964,19 @@ function renderBattle() {
     }
     if (btn.dataset) btn.dataset.ally = id;
     btn.onclick = () => openAllyModal(id);
-    const ultUsable = !!(al.ultReady && kit.ultUnlocked);
-    btn.disabled = state.busy || (cd > 0 && !ultUsable);
+    const ultUsable = !!(al.ultReady && kit.ultUnlocked && !al.incapacitated && !(al.unavailableTurns > 0));
+    const charge = Math.max(0, Math.min(3, Number(al.charge) || 0));
+    const readyNow = !al.incapacitated && !(al.unavailableTurns > 0) && (cd <= 0 || charge >= 3);
+    btn.disabled = state.busy || (!readyNow && !ultUsable);
     btn.classList.toggle("ally-ult-ready", ultUsable);
-    if (ultUsable) {
-      txt.textContent = cd > 0 ? "УЛЬТА!" : "УЛЬТА + КД!";
+    if (al.incapacitated) {
+      txt.textContent = "Выбыла";
+    } else if (al.unavailableTurns > 0) {
+      txt.textContent = `Заморозка ${al.unavailableTurns}х`;
+    } else if (ultUsable) {
+      txt.textContent = "УЛЬТА!";
     } else {
-      txt.textContent = cd > 0 ? `КД:${cd} (${uses}/${req})` : `Готова ${uses}/${req}`;
+      txt.textContent = readyNow ? `Готова ${charge}/3` : `Заряд ${charge}/3`;
     }
   });
 
@@ -4936,6 +5271,43 @@ if ($("btn-minimize-battle")) $("btn-minimize-battle").onclick = () => {
   updateContinueButton();
   showScreen("menu");
 };
+function openBattleEffectsModal(who) {
+  const modal = $("modal-battle-effects");
+  const titleEl = $("effects-modal-title");
+  const bodyEl = $("effects-modal-body");
+  if (!modal || !bodyEl) return;
+  const list = (who === "hero" ? (state && state._heroEffectsList) : (state && state._bossEffectsList)) || [];
+  if (titleEl) titleEl.textContent = who === "hero" ? "БАФФЫ И ДЕБАФФЫ ГЕРОЯ" : "ЭФФЕКТЫ И МОДИФИКАТОРЫ БОССА";
+  const regular = list.filter((e) => !e.isHm);
+  const hmMods = list.filter((e) => e.isHm);
+  const rowHtml = (e) => `<div style="padding:5px 8px;border:1px solid rgba(255,255,255,0.12);border-radius:6px;margin-bottom:5px;"><strong>${escHtml(e.title)}</strong><div class="muted" style="font-size:12px;">${escHtml(e.desc)}</div></div>`;
+  let html = regular.length ? regular.map(rowHtml).join("") : `<div class="muted" style="margin-bottom:8px;">Активных баффов и дебаффов нет.</div>`;
+  if (hmMods.length) {
+    html += `<details class="hm-mods-group" open style="margin-top:8px;border-top:1px solid rgba(255,255,255,0.12);padding-top:6px;"><summary>Модификаторы сложности (${hmMods.length})</summary><div style="margin-top:6px;">${hmMods.map(rowHtml).join("")}</div></details>`;
+  }
+  bodyEl.innerHTML = html;
+  modal.classList.remove("hidden");
+}
+if ($("btn-hero-effects")) $("btn-hero-effects").onclick = () => { window.GameSFX.click(); openBattleEffectsModal("hero"); };
+if ($("btn-boss-effects")) $("btn-boss-effects").onclick = () => { window.GameSFX.click(); openBattleEffectsModal("boss"); };
+if ($("btn-effects-close")) $("btn-effects-close").onclick = () => { if ($("modal-battle-effects")) $("modal-battle-effects").classList.add("hidden"); };
+if ($("btn-battle-menu")) $("btn-battle-menu").onclick = () => { window.GameSFX.click(); if ($("modal-battle-menu")) $("modal-battle-menu").classList.remove("hidden"); };
+if ($("btn-bm-close")) $("btn-bm-close").onclick = () => { if ($("modal-battle-menu")) $("modal-battle-menu").classList.add("hidden"); };
+if ($("btn-bm-settings")) $("btn-bm-settings").onclick = () => {
+  if ($("modal-battle-menu")) $("modal-battle-menu").classList.add("hidden");
+  if (typeof openSettingsModal === "function") openSettingsModal();
+};
+if ($("btn-bm-minimize")) $("btn-bm-minimize").onclick = () => {
+  if ($("modal-battle-menu")) $("modal-battle-menu").classList.add("hidden");
+  saveRunProgress();
+  updateContinueButton();
+  showScreen("menu");
+};
+if ($("btn-bm-exit")) $("btn-bm-exit").onclick = () => {
+  if ($("modal-battle-menu")) $("modal-battle-menu").classList.add("hidden");
+  if (state && typeof finishRun === "function") finishRun(false);
+  else showScreen("menu");
+};
 if ($("btn-continue-run")) $("btn-continue-run").onclick = () => {
   window.GameSFX.click();
   resumeSavedRun();
@@ -5041,3 +5413,131 @@ function triggerSceneLunge(selector, cls = "vfx-melee-lunge") {
     setTimeout(cleanup, 320);
   } catch (_) {}
 }
+
+window.startSpecialBossBattle = function startSpecialBossBattle(bossDef, opts = {}) {
+  if (!bossDef || !CONFIG) return;
+  let heroId = opts.heroId || bossDef.hero_id || getActiveHeroId("story");
+  if (heroId === "zhenya") heroId = "jenya";
+  let teamRoster = Array.isArray(opts.teamRoster || bossDef.team_roster) ? (opts.teamRoster || bossDef.team_roster).map((h) => h === "zhenya" ? "jenya" : h) : null;
+  if (heroId === "trio") {
+    heroId = "jenya";
+    if (!teamRoster) teamRoster = ["jenya", "artem", "ruslan"];
+  }
+  const heroObj = (CONFIG.heroes && CONFIG.heroes[heroId]) || CONFIG.hero;
+  const savedCustom = typeof loadCustomDeck === "function" ? loadCustomDeck() : null;
+  const baseCards = (typeof getDefaultStarterDeck === "function" ? getDefaultStarterDeck() : Object.keys(CONFIG.cards || {}).filter((k) => CONFIG.cards[k] && CONFIG.cards[k].starter)).slice(0, 8);
+  const uniqCards = ((heroObj && heroObj.unique_cards) || []).map((u) => u && u.id).filter(Boolean).slice(0, 2);
+  const ownedMap = (typeof META !== "undefined" && META && META.cards) || {};
+  const legCard = Object.keys(CONFIG.cards || {}).find((k) => CONFIG.cards[k] && CONFIG.cards[k].rarity === "legendary" && ownedMap[k] > 0)
+    || Object.keys(CONFIG.cards || {}).find((k) => CONFIG.cards[k] && CONFIG.cards[k].rarity === "legendary");
+  const customValid = savedCustom && Array.isArray(savedCustom.cards) && savedCustom.cards.length >= 10 && typeof isAct5Cleared === "function" && isAct5Cleared();
+  const deckCards = customValid ? savedCustom.cards.slice(0, 11) : [...baseCards, ...uniqCards, ...(legCard ? [legCard] : [])];
+  const actId = opts.actId || (bossDef.act ? `act${bossDef.act}` : undefined);
+  const diff = Math.max(0, Math.min(5, Number(opts.difficulty || 0)));
+  window.HARDMODE_TIER = diff;
+  const hmRow = typeof hardmodeTierRow === "function" ? hardmodeTierRow(diff) : null;
+  const hmHp = (hmRow && hmRow.hp_mult) || 1;
+  const hmDmg = (hmRow && hmRow.dmg_mult) || 1;
+  const talentEnemyHp = 1 + Math.max(0, Math.min(0.4, Number(typeof T === "function" ? T("enemy_hp_mult") : 0) || 0));
+  const maxHp = Math.max(10, Math.round(Math.max(1, Math.round((Number(bossDef.hp) || 200) * hmHp)) * talentEnemyHp));
+  const closedCases = typeof getCaseProgress === "function" ? (getCaseProgress().closed || 0) : 0;
+  const baseHp = (Number(heroObj.max_hp) || 84) + Math.round(Number(typeof T === "function" ? T("max_hp") : 0) || 0);
+  const scaledHp = Math.round(baseHp * (1 + (Number(typeof T === "function" ? T("max_hp_pct") : 0) || 0)));
+  const hMaxHp = scaledHp + Math.min(24, Math.max(0, closedCases) * 2) + Math.round(Number(typeof T === "function" ? T("archive_hp") : 0) || 0);
+  const ePerTurn = Math.max(3, Number(heroObj.energy_per_turn) || 3);
+  const startEnergy = ePerTurn + Math.round(Number(typeof T === "function" ? T("turn1_energy") : 0) || 0);
+  const startBlock = Math.round(Number(typeof T === "function" ? T("turn_block") : 0) || 0);
+  const activeAllies = Array.isArray(teamRoster) && teamRoster.length > 1
+    ? teamRoster.filter((a) => a !== heroId).slice(0, 2)
+    : (typeof getActiveAllies === "function" ? getActiveAllies(heroId) : ["liza", "rita"].filter((a) => a !== heroId));
+  const allyStateObj = {};
+  activeAllies.forEach((aid) => { allyStateObj[aid] = { cd: 0, uses: 0, charge: 0 }; });
+  const scaledMoves = Array.isArray(bossDef.moves) ? bossDef.moves.map((m) => ({
+    ...m,
+    dmg: Number(m.dmg) > 0 ? Math.max(1, Math.round(Number(m.dmg) * hmDmg)) : 0,
+  })) : [];
+  const p2Cfg = bossDef.phase2 ? {
+    ...bossDef.phase2,
+    shield: Number(bossDef.phase2.shield) > 0 ? Math.round(Number(bossDef.phase2.shield) * hmHp) : 0,
+  } : null;
+  const startSummons = Array.isArray(bossDef.start_summons) ? bossDef.start_summons.map((s) => ({
+    ...s,
+    hp: Math.max(1, Math.round((Number(s.hp) || 10) * hmHp)),
+    max_hp: Math.max(1, Math.round((Number(s.hp) || 10) * hmHp)),
+    maxHp: Math.max(1, Math.round((Number(s.hp) || 10) * hmHp)),
+    atk: Number(s.atk) > 0 ? Math.max(1, Math.round(Number(s.atk) * hmDmg)) : 0,
+  })) : [];
+  const hmMods = diff > 0
+    ? (((CONFIG.hardmode && CONFIG.hardmode.modifiers) || []).filter((m) => Number(m.tier) <= diff).map((m) => ({ id: m.id, val: m.hook && m.hook.val, label: m.label || m.name, desc: m.desc })))
+    : [];
+  const defaultStageIdx = actId === "act2" ? 8 : actId === "act3" ? 9 : actId === "act4" ? 10 : 11;
+  const stageIdx = Number.isFinite(Number(opts.stageIndex)) ? Math.max(0, Number(opts.stageIndex)) : defaultStageIdx;
+  const bossMechs = [...(bossDef.mechanic ? [bossDef.mechanic] : []), ...hmMods];
+  state = {
+    mode: "story",
+    actId,
+    secretBossId: opts.secretBossId || undefined,
+    soloMode: Boolean(opts.soloMode || bossDef.solo),
+    teamRoster,
+    injuredHeroes: [],
+    difficulty: diff,
+    heroId,
+    activeAllies,
+    stageIndex,
+    waveIndex: 0,
+    score: 0,
+    actScore: 0,
+    totalTurns: 0,
+    totalDamage: 0,
+    battleTurn: 1,
+    runId: `sp-${Date.now().toString(36)}`,
+    deck: deckCards.slice(),
+    runRewardCards: [],
+    cardLevels: Object.fromEntries(deckCards.map((cid) => [cid, typeof getCardLevel === "function" ? getCardLevel(cid) : 1])),
+    items: [],
+    hero: {
+      hp: hMaxHp, maxHp: hMaxHp, energy: startEnergy, energyPerTurn: ePerTurn, maxEnergy: ePerTurn,
+      block: startBlock, rage: 0, combo: 0, pohuism: 0,
+      poison: 0, burn: 0, burnTurns: 0, weakTurns: 0, vulnerableTurns: 0, depressionTurns: 0,
+      reflectTurns: 0, reflectPct: 0, healCut: false, cardTax: 0,
+      energyPenaltyNext: 0, handPenaltyNext: 0, critBuffTurns: 0, critNextBonus: 0,
+      berserkReady: false, passiveUsed: false,
+      synergy: { toxic: 0, attack: 0, guard: 0, combo: 0 },
+    },
+    boss: {
+      id: bossDef.id,
+      name: bossDef.name,
+      subtitle: bossDef.subtitle || "",
+      avatar: bossDef.avatar || "/game/assets/chars/vlad1.webp",
+      hp: maxHp, maxHp, max_hp: maxHp, block: 0, atk: 0, atkBonus: 0, tempAtkBonus: 0,
+      stage: Math.max(1, Number(opts.stage) || (stageIdx + 1)),
+      rating: Number(bossDef.rating) || 10,
+      isCreep: false,
+      superStage: bossDef.id === "super_ex" ? 1 : 0,
+      moves: scaledMoves,
+      phase2Cfg: p2Cfg,
+      mechanic: bossDef.mechanic || null,
+      mechanics: bossMechs,
+      startSummons: startSummons.map((s) => ({ ...s })),
+      aftermath: bossDef.aftermath || null,
+      moveIndex: 0,
+    },
+    enemySummons: startSummons.map((s) => ({ ...s })),
+    summons: [],
+    allies: allyStateObj,
+    allyCharge: {},
+    hand: [], drawPile: shuffle(deckCards.slice()), discardPile: [],
+    cardCooldowns: {},
+    turn: 1,
+    busy: false,
+  };
+  applyEnemyInitialMechanics(state.boss, false);
+  pickNextBossMove();
+  drawCards(4);
+  if (typeof ensureCombatCapture === "function") ensureCombatCapture();
+  if (typeof showScreen === "function") showScreen("battle");
+  renderBattle();
+  if (bossDef.intro && Array.isArray(bossDef.intro.lines) && bossDef.intro.lines.length && typeof openStoryScene === "function") {
+    openStoryScene(bossDef.intro, "В БОЙ!");
+  }
+};

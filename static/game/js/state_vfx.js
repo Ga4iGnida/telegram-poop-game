@@ -613,8 +613,12 @@ function syncMusicMood(screenName = null) {
       sfx("setMusicMood", state.raid && state.raid.isSolo ? "archive" : "raid");
     } else if (state && state.mode === "endless") {
       sfx("setMusicMood", "endless");
-    } else if (state && state.boss && !state.boss.isCreep && state.boss.rating >= 8) {
+    } else if (state && state.actId === "act2") {
+      sfx("setMusicMood", "act2");
+    } else if (state && state.boss && !state.boss.isCreep && (state.boss.rating >= 8 || state.actId)) {
       sfx("setMusicMood", "boss");
+    } else if (state && state.boss) {
+      sfx("setMusicMood", "battle");
     } else {
       sfx("setMusicMood", "story");
     }
@@ -622,6 +626,8 @@ function syncMusicMood(screenName = null) {
     sfx("setMusicMood", state && state.runWon ? "victory" : "defeat");
   } else if (screenName === "story") {
     sfx("setMusicMood", "story");
+  } else if (screenName === "dossier") {
+    sfx("setMusicMood", "archive");
   } else {
     sfx("setMusicMood", "menu");
   }
@@ -629,7 +635,12 @@ function syncMusicMood(screenName = null) {
 
 function showScreen(name) {
   sfx("screenTransition");
-  if (name === "battle") storySkipAll = false;
+  if (name === "battle") {
+    storySkipAll = false;
+    if (typeof screen !== "undefined" && screen.orientation && typeof screen.orientation.lock === "function") {
+      screen.orientation.lock("landscape").catch(() => {});
+    }
+  }
   cancelJenyaSlot();
   cancelUltScene();
   closeTutorial(false);

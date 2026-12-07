@@ -20,6 +20,7 @@ export interface RelationRow {
 
 const MAX_REL = 100;
 const MIN_REL = -100;
+const HERO_MATRIX_IDS = ["tanya", "liza", "rita", "jenya", "artem", "ruslan"] as const;
 
 export function relationTier(value: number): RelationTier {
   const v = Math.trunc(Number(value) || 0);
@@ -47,16 +48,33 @@ export async function getPlayerRelations(env: Env, userId: number): Promise<Rela
     "SELECT from_id, to_id, value, flags FROM player_relations WHERE user_id = ? ORDER BY from_id, to_id",
     uid,
   );
-  return rows.map((r) => {
+  const byPair = new Map<string, RelationRow>();
+  for (const r of rows) {
     const val = Math.max(MIN_REL, Math.min(MAX_REL, Math.trunc(Number(r.value) || 0)));
-    return {
+    const key = `${String(r.from_id)}->${String(r.to_id)}`;
+    byPair.set(key, {
       from_id: String(r.from_id),
       to_id: String(r.to_id),
       value: val,
       tier: relationTier(val),
       flags: parseFlags(r.flags),
-    };
-  });
+    });
+  }
+  const fullMatrix: RelationRow[] = [];
+  for (const fromId of HERO_MATRIX_IDS) {
+    for (const toId of HERO_MATRIX_IDS) {
+      if (fromId === toId) continue;
+      const existing = byPair.get(`${fromId}->${toId}`);
+      fullMatrix.push(existing || {
+        from_id: fromId,
+        to_id: toId,
+        value: 0,
+        tier: relationTier(0),
+        flags: {},
+      });
+    }
+  }
+  return fullMatrix;
 }
 
 export async function adjustRelation(

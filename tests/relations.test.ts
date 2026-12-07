@@ -30,7 +30,7 @@ describe("GDD v1.0 sympathy / relations system", () => {
 
     await adjustRelation(env, 101, "liza", "tanya", -45, "act1_clash");
     const all = await getPlayerRelations(env, 101);
-    expect(all.length).toBe(2);
+    expect(all.length).toBe(30);
     expect(all.find((r) => r.from_id === "tanya" && r.to_id === "liza")?.tier.label).toBe("Друзья");
     expect(all.find((r) => r.from_id === "liza" && r.to_id === "tanya")?.tier.label).toBe("Ненависть");
   });
