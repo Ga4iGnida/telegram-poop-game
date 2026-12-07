@@ -198,9 +198,9 @@ function storyActUnlocked(act) {
   if (current.id === first.id) return true;
   const st = (META && META.profile && META.profile.stats) || {};
   const unlocked = Array.isArray(META && META.profile && META.profile.unlocked_heroes) ? META.profile.unlocked_heroes : ["tanya"];
-  if (current.id === 2) return Boolean(META && META.profile && META.profile.story_cleared_tanya) || Boolean(st.act1_cleared) || Boolean(st.act2_cleared) || unlocked.includes("liza");
-  if (current.id === 3) return Boolean(st.act2_cleared) || unlocked.includes("rita");
-  if (current.id === 4) return Boolean(st.act3_cleared) || unlocked.includes("jenya") || unlocked.includes("artem") || unlocked.includes("ruslan");
+  if (current.id === 2) return Boolean(META && META.profile && META.profile.story_cleared_tanya) || Boolean(st.act1_cleared) || Boolean(st.act2_cleared);
+  if (current.id === 3) return Boolean(st.act2_cleared);
+  if (current.id === 4) return Boolean(st.act3_cleared);
   if (current.id === 5) return Boolean(st.act4_cleared) || Boolean(st.act5_cleared);
   const campaign = campaignProgressAct(current.id);
   if (campaign) return Boolean(campaign.unlocked) || Boolean(campaign.cleared);
@@ -631,10 +631,24 @@ function renderStoryLine() {
   $("story-stage-tag").textContent = storyQueue.tag || "VHS·94";
   $("story-modal-title").textContent = storyQueue.title || "";
   $("story-progress").textContent = `${storyQueue.idx + 1} / ${total}`;
-  $("story-speaker-avatar").src = ln.avatar || "/game/assets/chars/tanya.webp";
-  $("story-speaker-name").textContent = ln.speaker || "Таня";
-  $("story-speaker-role").textContent = ln.role || "";
-  typeStoryText($("story-dialogue-text"), ln.text || "");
+  const dialogBox = document.querySelector("#modal-story .story-dialog-box");
+  const richStage = $("story-rich-stage");
+  if (ln && (ln.type === "tg_chat" || ln.type === "comic") && richStage) {
+    if (dialogBox) dialogBox.classList.add("hidden");
+    richStage.classList.remove("hidden");
+    if (ln.type === "tg_chat") {
+      richStage.innerHTML = `<div class="tg-chat-window"><div class="tg-chat-header"><strong>Чат компании · Дым'ОК</strong><span>6 участников · онлайн</span></div>${renderTelegramChatHtml(ln.messages || [])}</div>`;
+    } else {
+      richStage.innerHTML = `<div class="story-comic-panel"><img class="story-comic-img" src="${escHtml(ln.art || "/game/assets/events/comic_dymok_party_1.jpg")}" onerror="this.src='/game/assets/card_back.jpg'" alt="" />${ln.caption ? `<div class="story-comic-caption">${escHtml(ln.caption)}</div>` : ""}</div>`;
+    }
+  } else {
+    if (richStage) { richStage.classList.add("hidden"); richStage.innerHTML = ""; }
+    if (dialogBox) dialogBox.classList.remove("hidden");
+    $("story-speaker-avatar").src = ln.avatar || "/game/assets/chars/tanya.webp";
+    $("story-speaker-name").textContent = ln.speaker || "Таня";
+    $("story-speaker-role").textContent = ln.role || "";
+    typeStoryText($("story-dialogue-text"), ln.text || "");
+  }
   const isLast = storyQueue.idx >= total - 1;
   $("btn-story-next").textContent = isLast ? (storyQueue.doneLabel || "В БОЙ!") : "ДАЛЬШЕ →";
 }
@@ -652,24 +666,12 @@ function openStoryScene(scene, doneLabel = "В БОЙ!", onDone = null) {
     if (!window.__shownActExtras[actKey]) {
       window.__shownActExtras[actKey] = true;
       const tg = st.tg_chats && st.tg_chats[actKey];
-      if (Array.isArray(tg)) {
-        tg.forEach((m) => {
-          lines.push({
-            speaker: m.sender || "Telegram",
-            role: `TG · ${m.time || "чат"}`,
-            avatar: "/game/assets/events/event_chat.webp",
-            text: m.text || "",
-          });
-        });
+      if (Array.isArray(tg) && tg.length) {
+        lines.push({ type: "tg_chat", messages: tg });
       }
       const comics = st.comic_frames && st.comic_frames[actKey];
       if (Array.isArray(comics) && comics[0]) {
-        lines.push({
-          speaker: "Комикс-сцена",
-          role: actKey.toUpperCase(),
-          avatar: comics[0].art || "/game/assets/events/comic_dymok_party_1.jpg",
-          text: comics[0].caption || "",
-        });
+        lines.push({ type: "comic", art: comics[0].art, caption: comics[0].caption });
       }
     }
   }
@@ -966,12 +968,13 @@ function openEnemyModal(enemy, overrideStage = null, isCreepFlag = null) {
     movesList.appendChild(row);
   });
 
-  const p2 = enemy.phase2Cfg || (typeof enemy.phase2 === "object" ? enemy.phase2 : null);
+    const p2 = enemy.phase2Cfg || (typeof enemy.phase2 === "object" ? enemy.phase2 : null);
   if (p2) {
     const p2Row = document.createElement("div");
     p2Row.className = "enemy-move-row enemy-phase2-row";
     const pct = Math.round((p2.threshold || 0.5) * 100);
-    p2Row.innerHTML = `<strong>ФАЗА 2 (&lt;=${pct}% HP · ${escHtml(p2.title || "ЯРОСТЬ")})</strong>: ${escHtml(p2.desc || "")}`;
+    const p2Art = p2.art ? `<img src="${escHtml(p2.art)}" onerror="this.style.display='none'" style="width:42px;height:42px;border-radius:4px;object-fit:cover;float:right;margin-left:8px;border:1px solid #ff5744;" alt="" />` : "";
+    p2Row.innerHTML = `${p2Art}<strong>ФАЗА 2 (&lt;=${pct}% HP · ${escHtml(p2.title || "ЯРОСТЬ")})</strong>: ${escHtml(p2.desc || "")}`;
     movesList.appendChild(p2Row);
     if (p2.extra_move && !(enemy.moves || []).some((m) => m.id === p2.extra_move.id)) {
       const em = p2.extra_move;
@@ -1379,6 +1382,34 @@ function renderDossier() {
           ${p2Text ? `<div class="muted">${escHtml(p2Text)}</div>` : ""}
         </div>
       `;
+      if (sb.phase2) {
+        const meta = div.querySelector(".dossier-meta");
+        const phRow = document.createElement("div");
+        phRow.className = "dossier-creeps-row";
+        const p2Btn = document.createElement("button");
+        p2Btn.className = "dossier-creep-btn";
+        p2Btn.type = "button";
+        p2Btn.innerHTML = `<img src="${escHtml(sb.phase2.art || sb.avatar || "/game/assets/card_back.jpg")}" onerror="this.src='/game/assets/card_back.jpg'" alt="Фаза 2" /><span>Фаза 2: ${escHtml(sb.phase2.title || "Ярость")}</span>`;
+        p2Btn.onclick = (e) => {
+          if (e && e.stopPropagation) e.stopPropagation();
+          window.GameSFX.click();
+          openEnemyModal({
+            id: sb.id,
+            name: `${sb.name} — Фаза 2`,
+            rating: sb.rating || 10,
+            avatar: sb.phase2.art || sb.avatar || "/game/assets/card_back.jpg",
+            subtitle: sb.phase2.title || "Фаза 2",
+            max_hp: Number(sb.hp) || 200,
+            trait: sb.phase2.desc || sb.subtitle || "",
+            bio: sb.bio || "",
+            moves: sb.phase2.extra_move ? [...(sb.moves || []), sb.phase2.extra_move] : (sb.moves || []),
+            phase2: sb.phase2,
+            mechanics: sb.mechanic ? [sb.mechanic] : [],
+          }, idx + 1, false);
+        };
+        phRow.appendChild(p2Btn);
+        if (meta) meta.appendChild(phRow);
+      }
       div.onclick = () => {
         window.GameSFX.click();
         openEnemyModal({

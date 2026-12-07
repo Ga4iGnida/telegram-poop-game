@@ -661,6 +661,7 @@ function maybeTriggerPhase2(b) {
 
   sfx("bossBuff");
   sfx("setMusicMood", "phase2");
+  if (typeof showPhase2Cutin === "function") showPhase2Cutin(b, p2);
   playAnimeFX("boss_charge", "boss-float-layer", { label: `ФАЗА 2: ${p2.title || "ЯРОСТЬ"}!`, color: "#ff4733" });
   flashScreenOverlay("anime-speedlines", 620);
   flashScreenOverlay("anime-impact-flash", 240);
@@ -4496,6 +4497,14 @@ async function finishRun(won) {
         if (typeof sfx === "function") sfx("click");
         window.startSpecialBossBattle(retryTarget, retryOpts);
       };
+      if (nextSpecial) {
+        if (typeof showToast === "function") showToast(`${state.boss.name} повержен! Следующий: ${nextSpecial.name}`);
+        setTimeout(() => {
+          if (screens && screens.end && screens.end.classList.contains("active")) {
+            window.startSpecialBossBattle(nextSpecial, retryOpts);
+          }
+        }, 1500);
+      }
     }
   }
   if (state.legacyRun || (scoreResult && scoreResult.verification === "legacy")) {
@@ -5277,22 +5286,53 @@ if ($("btn-reset-settings")) {
   };
 }
 
-["btn-open-privacy", "btn-open-terms"].forEach((id) => {
+if ($("btn-boosty")) {
+  $("btn-boosty").onclick = (e) => {
+    const href = $("btn-boosty").getAttribute("href") || "https://boosty.to/ga4ignida";
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg && typeof tg.openLink === "function") {
+      if (e && e.preventDefault) e.preventDefault();
+      try { tg.openLink(href); return; } catch (_) {}
+    }
+    const opened = window.open(href, "_blank", "noopener");
+    if (!opened) {
+      if (e && e.preventDefault) e.preventDefault();
+      window.location.href = href;
+    }
+  };
+}
+
+if ($("btn-close-legal")) {
+  $("btn-close-legal").onclick = () => {
+    if ($("modal-legal")) $("modal-legal").classList.add("hidden");
+  };
+}
+
+[["btn-open-privacy", "ПОЛИТИКА КОНФИДЕНЦИАЛЬНОСТИ"], ["btn-open-terms", "УСЛОВИЯ ИСПОЛЬЗОВАНИЯ"]].forEach(([id, title]) => {
   const link = $(id);
   if (!link) return;
-  link.onclick = (e) => {
+  link.onclick = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
     const href = link.getAttribute("href");
     if (!href) return;
-    const tg = window.Telegram && window.Telegram.WebApp;
-    const fullUrl = new URL(href, window.location.origin).href;
-    if (tg && typeof tg.openLink === "function") {
-      e.preventDefault();
-      try { tg.openLink(fullUrl); return; } catch (_) {}
+    const modal = $("modal-legal");
+    const titleEl = $("legal-modal-title");
+    const bodyEl = $("legal-modal-body");
+    if (!modal || !bodyEl) {
+      window.location.href = href;
+      return;
     }
-    const opened = window.open(fullUrl, "_blank", "noopener");
-    if (!opened) {
-      e.preventDefault();
-      window.location.href = fullUrl;
+    if (titleEl) titleEl.textContent = title;
+    bodyEl.textContent = "Загрузка…";
+    modal.classList.remove("hidden");
+    try {
+      const resp = await fetch(href, { cache: "no-store" });
+      const html = await resp.text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const main = doc.querySelector("main") || doc.body;
+      bodyEl.textContent = (main && main.innerText ? main.innerText : html).trim();
+    } catch (_) {
+      bodyEl.textContent = "Не удалось загрузить документ. Проверь соединение.";
     }
   };
 });
@@ -5431,13 +5471,30 @@ if ($("btn-deckbuilder")) $("btn-deckbuilder").onclick = () => {
   renderDeckBuilder();
   showScreen("deckbuilder");
 };
-if ($("btn-db-reset")) $("btn-db-reset").onclick = () => {
-  if (!window.confirm("Вы уверены, что хотите сбросить колоду до базовой?")) return;
-  window.GameSFX.click();
-  workingDeck = getDefaultStarterDeckObj();
-  saveCustomDeck(workingDeck);
-  renderDeckBuilder();
-};
+if ($("btn-db-reset")) {
+  let dbResetTimer = null;
+  $("btn-db-reset").onclick = () => {
+    const btn = $("btn-db-reset");
+    if (btn.dataset.armed !== "1") {
+      btn.dataset.armed = "1";
+      btn.textContent = "Точно сброс?";
+      if (dbResetTimer) clearTimeout(dbResetTimer);
+      dbResetTimer = setTimeout(() => {
+        btn.dataset.armed = "0";
+        btn.textContent = "Сброс";
+      }, 4000);
+      return;
+    }
+    if (dbResetTimer) clearTimeout(dbResetTimer);
+    btn.dataset.armed = "0";
+    btn.textContent = "Сброс";
+    window.GameSFX.click();
+    workingDeck = getDefaultStarterDeckObj();
+    saveCustomDeck(workingDeck);
+    renderDeckBuilder();
+    if (typeof showToast === "function") showToast("Колода сброшена до базовой");
+  };
+}
 if ($("btn-db-save-preset")) $("btn-db-save-preset").onclick = saveCurrentDeckAsPreset;
 if ($("db-preset-name")) $("db-preset-name").onkeydown = (e) => {
   if (e && e.key === "Enter") {
@@ -5666,3 +5723,27 @@ window.startSpecialBossBattle = function startSpecialBossBattle(bossDef, opts = 
     openStoryScene(bossDef.intro, "В БОЙ!");
   }
 };
+
+function showPhase2Cutin(boss, p2) {
+  if (typeof document === "undefined" || !document.body) return;
+  const old = document.getElementById("phase2-cutin-overlay");
+  if (old) old.remove();
+  const el = document.createElement("div");
+  el.id = "phase2-cutin-overlay";
+  el.className = "phase2-cutin-overlay";
+  const art = (p2 && p2.art) || (boss && boss.avatar) || "/game/assets/card_back.jpg";
+  const title = (p2 && p2.title) || "ЯРОСТЬ";
+  const name = (boss && boss.name) || "БОСС";
+  el.innerHTML = `
+    <div class="phase2-cutin-card">
+      <img class="phase2-cutin-art" src="${escHtml(art)}" onerror="this.src='/game/assets/card_back.jpg'" alt="" />
+      <div class="phase2-cutin-text">
+        <span class="phase2-cutin-kicker">ФАЗА 2</span>
+        <strong>${escHtml(name)}</strong>
+        <span>${escHtml(title)}</span>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(el);
+  setTimeout(() => { if (el.parentNode) el.remove(); }, 1150);
+}
