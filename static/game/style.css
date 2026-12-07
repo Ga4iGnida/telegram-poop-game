@@ -8274,7 +8274,13 @@ html.animations-off .status-chip { animation: none !important; transition: none 
   }
   #screen-battle #hero-statuses,
   #screen-battle #boss-statuses {
-    display: none !important;
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    font-size: calc(8px * var(--fs));
+    max-height: 28px;
+    overflow: hidden;
   }
   #screen-battle .battle-log {
     position: fixed;

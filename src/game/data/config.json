@@ -76,6 +76,36 @@
           11,
           12
         ]
+      },
+      "act:3": {
+        "legacy_id": 3,
+        "runtime_id": "act_3",
+        "order": 3,
+        "stages": [
+          13,
+          14,
+          15,
+          16
+        ]
+      },
+      "act:4": {
+        "legacy_id": 4,
+        "runtime_id": "act_4",
+        "order": 4,
+        "stages": [
+          17,
+          18,
+          19,
+          20
+        ]
+      },
+      "act:5": {
+        "legacy_id": 5,
+        "runtime_id": "act_5",
+        "order": 5,
+        "stages": [
+          21
+        ]
       }
     },
     "chapters": {
@@ -1263,7 +1293,8 @@
           "desc": "+11 Щита, Отражение 50% урона на 1 ход и 5 урона язвой",
           "art": "/game/assets/skills/liza_shield.jpg",
           "block": 11,
-          "dmg": 5
+          "dmg": 5,
+          "unlock_lv": 1
         },
         {
           "id": "liza_table",
@@ -1272,7 +1303,8 @@
           "art": "/game/assets/skills/liza_table.jpg",
           "dmg": 7,
           "weak": 2,
-          "strip": true
+          "strip": true,
+          "unlock_lv": 3
         },
         {
           "id": "liza_candle",
@@ -1281,15 +1313,8 @@
           "art": "/game/assets/skills/liza_candle.jpg",
           "heal": 9,
           "poison": 5,
-          "cleanse_one": 1
-        },
-        {
-          "id": "liza_lashes",
-          "name": "Реснички до экзамена",
-          "desc": "+25% к шансу Крита на 2 хода и Уязвимость врагу на 2 хода",
-          "art": "/game/assets/skills/liza_lashes.jpg",
-          "crit_turns": 2,
-          "vuln": 2
+          "cleanse_one": 1,
+          "unlock_lv": 5
         }
       ],
       "ult": {
@@ -1320,7 +1345,8 @@
           "art": "/game/assets/skills/rita_bat.jpg",
           "dmg": 15,
           "dmg_high": 21,
-          "weak": 2
+          "weak": 2,
+          "unlock_lv": 1
         },
         {
           "id": "rita_carbonara",
@@ -1328,7 +1354,8 @@
           "desc": "Лечит +14 HP (спасает от гастрита) и снимает все дебаффы",
           "art": "/game/assets/skills/rita_carbonara.jpg",
           "heal": 14,
-          "cleanse": true
+          "cleanse": true,
+          "unlock_lv": 3
         },
         {
           "id": "rita_suitcase",
@@ -1337,16 +1364,8 @@
           "art": "/game/assets/skills/rita_suitcase.jpg",
           "dmg": 12,
           "heal": 6,
-          "vuln": 2
-        },
-        {
-          "id": "rita_novel",
-          "name": "Глава из дарк-романа",
-          "desc": "+12 Щита, +20% Крита и +12% Ярости ГГ",
-          "art": "/game/assets/skills/rita_novel.jpg",
-          "block": 12,
-          "crit_turns": 2,
-          "rage": 12
+          "vuln": 2,
+          "unlock_lv": 5
         }
       ],
       "ult": {
@@ -1379,7 +1398,8 @@
           "desc": "14 урона и снимает до 4 усиления АТК врага",
           "art": "/game/assets/skills/tanya_chair_hit.jpg",
           "dmg": 14,
-          "atk_strip": 4
+          "atk_strip": 4,
+          "unlock_lv": 1
         },
         {
           "id": "tanya_fury_boost",
@@ -1387,7 +1407,8 @@
           "desc": "+16% Ярости ГГ и +9 Щита",
           "art": "/game/assets/skills/tanya_fury_boost.jpg",
           "rage": 16,
-          "block": 9
+          "block": 9,
+          "unlock_lv": 3
         },
         {
           "id": "tanya_fact_check",
@@ -1395,15 +1416,8 @@
           "desc": "11 урона сквозь Щит и Уязвимость врага на 2 хода",
           "art": "/game/assets/skills/tanya_fact_check.jpg",
           "dmg": 11,
-          "vuln": 2
-        },
-        {
-          "id": "tanya_stone",
-          "name": "Режим камня",
-          "desc": "+14 Щита и 100% Отражение 50% урона на 1 ход",
-          "art": "/game/assets/skills/tanya_stone.jpg",
-          "block": 14,
-          "reflect": 0.5
+          "vuln": 2,
+          "unlock_lv": 5
         }
       ],
       "ult": {
@@ -1430,7 +1444,8 @@
           "desc": "+14 Щита и +4 шипов отдачи на 1 ход",
           "art": "/game/assets/skills/artem_shield.jpg",
           "block": 14,
-          "dmg": 4
+          "dmg": 4,
+          "unlock_lv": 1
         },
         {
           "id": "artem_coals",
@@ -1438,7 +1453,8 @@
           "desc": "Наносит 9 урона и вешает Ожог 5 (5 урона/ход, выжигает Щит)",
           "art": "/game/assets/skills/artem_coals.jpg",
           "dmg": 9,
-          "burn": 5
+          "burn": 5,
+          "unlock_lv": 3
         },
         {
           "id": "artem_sleep",
@@ -1446,15 +1462,8 @@
           "desc": "Снимает все дебаффы с ГГ и лечит +10 HP",
           "art": "/game/assets/skills/artem_sleep.jpg",
           "heal": 10,
-          "cleanse": true
-        },
-        {
-          "id": "artem_zero",
-          "name": "Ноль реакции",
-          "desc": "+1 ОД в этот ход и +8 Щита",
-          "art": "/game/assets/skills/artem_zero.jpg",
-          "energy": 1,
-          "block": 8
+          "cleanse": true,
+          "unlock_lv": 5
         }
       ],
       "ult": {
@@ -1505,7 +1514,8 @@
               "energy": 1,
               "note": "ДЖЕКПОТ!"
             }
-          ]
+          ],
+          "unlock_lv": 1
         },
         {
           "id": "jenya_bus",
@@ -1534,7 +1544,8 @@
               "stun": 1,
               "note": "УГАР ВЕСЬ САЛОН!"
             }
-          ]
+          ],
+          "unlock_lv": 3
         },
         {
           "id": "jenya_plush",
@@ -1562,38 +1573,8 @@
               "cleanse": true,
               "note": "МЕГА-УЮТ!"
             }
-          ]
-        },
-        {
-          "id": "jenya_thief",
-          "name": "Вор у витрины!",
-          "desc": "Авантюра: либо спалился (-4 HP и 0 толку), либо срыв щита, +2 ОД и +2 карты!",
-          "art": "/game/assets/skills/jenya_thief.jpg",
-          "random_outcomes": [
-            {
-              "weight": 22,
-              "self_dmg": 4,
-              "note": "Спалился у витрины: -4 HP себе"
-            },
-            {
-              "weight": 20,
-              "note": "Охранник рядом — ушёл с пустыми руками"
-            },
-            {
-              "weight": 38,
-              "strip": true,
-              "energy": 1,
-              "draw": 1
-            },
-            {
-              "weight": 20,
-              "strip": true,
-              "energy": 2,
-              "draw": 2,
-              "dmg": 12,
-              "note": "ВЫНЕС КАССУ!"
-            }
-          ]
+          ],
+          "unlock_lv": 5
         }
       ],
       "ult": {
@@ -1654,7 +1635,8 @@
           "desc": "10 урона и Уязвимость врага (+35% урона) на 2 хода",
           "art": "/game/assets/skills/ruslan_fine.jpg",
           "dmg": 10,
-          "vuln": 2
+          "vuln": 2,
+          "unlock_lv": 1
         },
         {
           "id": "ruslan_energy",
@@ -1662,7 +1644,8 @@
           "desc": "+1 ОД в этот ход и +7 HP ГГ",
           "art": "/game/assets/skills/ruslan_energy.jpg",
           "energy": 1,
-          "heal": 7
+          "heal": 7,
+          "unlock_lv": 3
         },
         {
           "id": "ruslan_roast",
@@ -1670,16 +1653,8 @@
           "desc": "Ослабляет врага (-35% АТК на 2 х.) и даёт +10% Ярости",
           "art": "/game/assets/skills/ruslan_roast.jpg",
           "weak": 2,
-          "rage": 10
-        },
-        {
-          "id": "ruslan_audit",
-          "name": "Внеплановая ревизия",
-          "desc": "Снимает щит врага, 12 урона и добор 1 карты",
-          "art": "/game/assets/skills/ruslan_audit.jpg",
-          "dmg": 12,
-          "draw": 1,
-          "strip": true
+          "rage": 10,
+          "unlock_lv": 5
         }
       ],
       "ult": {
@@ -1799,7 +1774,7 @@
       "desc": "6 урона, +7 Щита и снимает до 3 усиления атаки врага.",
       "flavor": "Коронный бийский приговор любому нытью.",
       "starter": true,
-      "copies": 2,
+      "copies": 1,
       "levels": [
         {
           "dmg": 6,
@@ -1894,7 +1869,7 @@
       "desc": "5 урона сквозь Щит. Если у врага ≤50% HP: +60% к Криту на след. удар.",
       "flavor": "Коротко, сухо и не поспоришь.",
       "starter": true,
-      "copies": 2,
+      "copies": 1,
       "levels": [
         {
           "dmg": 5,
@@ -11673,7 +11648,8 @@
         "score_mult": 1.3,
         "mods": [
           "hm_atk_growth",
-          "hm_start_shield"
+          "hm_start_shield",
+          "hm_elite_move"
         ],
         "ap": 2,
         "mechanic": ""
@@ -11688,7 +11664,8 @@
         "mods": [
           "hm_atk_growth",
           "hm_start_shield",
-          "hm_punish_hand"
+          "hm_punish_hand",
+          "hm_elite_move"
         ],
         "ap": 2,
         "mechanic": ""
@@ -11707,7 +11684,8 @@
           "hm_thorns",
           "hm_crit_resist",
           "hm_stun_resist",
-          "hm_dot_fast"
+          "hm_dot_fast",
+          "hm_elite_move"
         ],
         "ap": 2,
         "mechanic": ""
@@ -11728,7 +11706,8 @@
           "hm_stun_resist",
           "hm_dot_fast",
           "hm_regen",
-          "hm_ally_freeze"
+          "hm_ally_freeze",
+          "hm_elite_move"
         ],
         "ap": 2,
         "mechanic": ""
@@ -11751,7 +11730,8 @@
           "hm_regen",
           "hm_ally_freeze",
           "hm_enrage",
-          "hm_summon"
+          "hm_summon",
+          "hm_elite_move"
         ],
         "ap": 2,
         "mechanic": ""
@@ -11906,6 +11886,11 @@
           "trigger": "on_phase2",
           "val": 1.2
         }
+      },
+      {
+        "id": "hm_elite_move",
+        "desc": "Элиты и боссы получают дополнительный приём",
+        "label": "Элитный нажим"
       }
     ]
   },
@@ -19303,53 +19288,6 @@
           }
         ]
       }
-    }
-  ],
-  "hardmode_v1": [
-    {
-      "tier": 1,
-      "name": "+1 «Похмелье»",
-      "hp_mult": 1.2,
-      "dmg_mult": 1.12,
-      "score_mult": 1.5,
-      "ap_reward": 2,
-      "mod": "start_shield"
-    },
-    {
-      "tier": 2,
-      "name": "+2 «Хронический недосып»",
-      "hp_mult": 1.4,
-      "dmg_mult": 1.24,
-      "score_mult": 2,
-      "ap_reward": 2,
-      "mod": "hand_burn"
-    },
-    {
-      "tier": 3,
-      "name": "+3 «Тёртый калач»",
-      "hp_mult": 1.65,
-      "dmg_mult": 1.36,
-      "score_mult": 2.5,
-      "ap_reward": 2,
-      "mod": "stun_resist_up"
-    },
-    {
-      "tier": 4,
-      "name": "+4 «Режим Дым'ОК»",
-      "hp_mult": 1.9,
-      "dmg_mult": 1.48,
-      "score_mult": 3,
-      "ap_reward": 2,
-      "mod": "kenty_freeze_1t"
-    },
-    {
-      "tier": 5,
-      "name": "+5 «Пиздец без тормозов»",
-      "hp_mult": 2.2,
-      "dmg_mult": 1.65,
-      "score_mult": 4,
-      "ap_reward": 2,
-      "mod": "boss_enrage_p2"
     }
   ],
   "campaign_v1": {

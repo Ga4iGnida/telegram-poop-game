@@ -27,6 +27,15 @@ function startNewRun(forceTut = false, mode = "story", startStage = 0) {
   if (!forceTut && heroObj && Array.isArray(heroObj.unique_cards)) {
     heroObj.unique_cards.forEach((uc) => starterDeck.push(uc.id));
   }
+  if (!forceTut && CONFIG && CONFIG.cards) {
+    const hasLeg = starterDeck.some((cid) => CONFIG.cards[cid] && CONFIG.cards[cid].rarity === "legendary");
+    if (!hasLeg) {
+      const ownedLeg = Object.keys((META && META.cards) || {}).find((cid) => CONFIG.cards[cid] && CONFIG.cards[cid].rarity === "legendary");
+      const fallbackLeg = Object.values(CONFIG.cards).find((c) => c && c.rarity === "legendary");
+      const legId = ownedLeg || (fallbackLeg && fallbackLeg.id);
+      if (legId) starterDeck.push(legId);
+    }
+  }
   const cardLevels = {};
   const metaCards = (!forceTut && META && META.cards) || {};
   starterDeck.forEach((cid) => {

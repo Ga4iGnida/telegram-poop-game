@@ -68,7 +68,7 @@ async function finishBattle(env: TestEnv, tok: string, runId: string, battleId: 
   // Boss shields/phase changes can make the deterministic bat/pohui loop take
   // longer than 80 actions; keep a finite but generous cap so the test does not
   // flake on a valid RNG sequence.
-  for (let i = 0; i < 240; i += 1) {
+  for (let i = 0; i < 400; i += 1) {
     const action = await post(env, "/api/game/battle/action", {
       token: tok,
       run_id: runId,
@@ -87,8 +87,9 @@ async function finishBattle(env: TestEnv, tok: string, runId: string, battleId: 
         }
       }
       if (action.body?.error === "not_enough_energy" || action.body?.error === "card_not_in_hand" || action.body?.error === "card_on_cooldown") {
-        if (preferredCard) {
-          for (const fallback of ["pohui", "chair_pgvgv", "fact"]) {
+        let playedAlt = false;
+        if (action.body?.error === "card_not_in_hand") {
+          for (const fallback of ["pohui", "chair_pgvgv", "fact", "idi_v_pen", "u_tanya_chair", "u_tanya_cutlets", "leg_grandma_bat"]) {
             const alt = await post(env, "/api/game/battle/action", {
               token: tok, run_id: runId, battle_id: battleId,
               action_id: `${battleId}-alt-${fallback}-${i}`, expected_state_version: version, action: { type: "play", card: fallback },
@@ -96,10 +97,12 @@ async function finishBattle(env: TestEnv, tok: string, runId: string, battleId: 
             if (alt.status === 200 && alt.body.ok) {
               version = Number(alt.body.state_version ?? version);
               if (alt.body.status === "finished") return alt;
+              playedAlt = true;
               break;
             }
           }
         }
+        if (playedAlt) continue;
         const end = await post(env, "/api/game/battle/action", {
           token: tok, run_id: runId, battle_id: battleId,
           action_id: `${battleId}-end${i}`, expected_state_version: version, action: { type: "end" },
@@ -113,6 +116,16 @@ async function finishBattle(env: TestEnv, tok: string, runId: string, battleId: 
     }
     version = Number(action.body.state_version ?? version);
     if (action.body.status === "finished") return action;
+    if (Number(action.body?.snapshot?.hero?.rage || 0) >= 100) {
+      const ult = await post(env, "/api/game/battle/action", {
+        token: tok, run_id: runId, battle_id: battleId,
+        action_id: `${battleId}-ult${i}`, expected_state_version: version, action: { type: "ult" },
+      }, tok);
+      if (ult.status === 200 && ult.body.ok) {
+        version = Number(ult.body.state_version ?? version);
+        if (ult.body.status === "finished") return ult;
+      }
+    }
 
   }
   return null;

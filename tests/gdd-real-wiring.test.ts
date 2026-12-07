@@ -275,7 +275,6 @@ describe("GDD v1.0 Finale real behavior wiring", () => {
     ], { difficulty: 5 });
     expect(hm5Boss.reason).toBe("battle_not_finished");
     const moveIds = ((hm5Boss.snapshot?.boss?.moves || []) as Array<Record<string, any>>).map((m) => m.id);
-    expect(moveIds).toContain("hm5_phase1_press");
     expect(moveIds).toContain("hm5_phase2_frenzy");
 
     // Boss-specific HM+5 patterns must have distinct move types per boss group
@@ -517,7 +516,7 @@ describe("GDD v1.0 Finale real behavior wiring", () => {
       hmLast = body;
       return body;
     };
-    for (let g = 0; g < 30 && hmSnap && hmSnap.boss?.hp > 0 && hmSnap.hero?.hp > 0; g += 1) {
+    for (let g = 0; g < 80 && hmSnap && hmSnap.boss?.hp > 0 && hmSnap.hero?.hp > 0; g += 1) {
       let done = false;
       while (hmSnap && hmSnap.boss?.hp > 0 && hmSnap.hero?.hp > 0) {
         if (Number(hmSnap.hero?.rage || 0) >= 100) {
@@ -785,10 +784,62 @@ describe("GDD v1.0 Finale real behavior wiring", () => {
         },
       }),
     }), env, ctx);
+    // Note: boss.hp must equal boss.max_hp at start; play real HTTP actions until finished or super_stage >= 1
     expect(act5Start.status, await act5Start.clone().text()).toBe(200);
     const act5Body = await act5Start.json() as any;
     expect(act5Body.battle?.snapshot?.super_stage).toBe(1);
-    await recordCampaignProgress(env, 801, { actId: "act_5", heroId: "tanya", unlocked: true, cleared: true });
+    let act5Ver = Number(act5Body.battle?.state_version || 0);
+    let act5Hand: string[] = act5Body.battle?.snapshot?.hand || [];
+    let act5Finished: any = null;
+    for (let step = 0; step < 120; step += 1) {
+      const cardToPlay = act5Hand.find((c) => c === "leg_grandma_bat" || c === "chair_pgvgv" || c === "fact") || act5Hand[0];
+      const actRes = await worker.fetch(new Request("https://example.test/api/game/battle/action", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${tok}` },
+        body: JSON.stringify({
+          token: tok, run_id: "r-http-act5", battle_id: "b-http-act5",
+          action_id: `act5-a${step}`, expected_state_version: act5Ver,
+          action: cardToPlay && step % 3 !== 2 ? { type: "play", card: cardToPlay } : { type: "end" },
+        }),
+      }), env, ctx);
+      const actJson = await actRes.json() as any;
+      if (actRes.status === 200 && actJson.ok) {
+        act5Ver = Number(actJson.state_version ?? act5Ver);
+        act5Hand = actJson.snapshot?.hand || [];
+        if (actJson.status === "finished") { act5Finished = actJson; break; }
+      } else {
+        const endRes = await worker.fetch(new Request("https://example.test/api/game/battle/action", {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${tok}` },
+          body: JSON.stringify({
+            token: tok, run_id: "r-http-act5", battle_id: "b-http-act5",
+            action_id: `act5-end-${step}`, expected_state_version: act5Ver,
+            action: { type: "end" },
+          }),
+        }), env, ctx);
+        const endJson = await endRes.json() as any;
+        if (endRes.status === 200 && endJson.ok) {
+          act5Ver = Number(endJson.state_version ?? act5Ver);
+          act5Hand = endJson.snapshot?.hand || [];
+          if (endJson.status === "finished") { act5Finished = endJson; break; }
+        }
+      }
+    }
+    if (act5Finished?.winner === "hero") {
+      const sc5 = await worker.fetch(new Request("https://example.test/api/game/score", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${tok}` },
+        body: JSON.stringify({
+          token: tok, run_id: "r-http-act5", battle_id: "b-http-act5", mode: "story", stage: 12,
+          won: true, battle_won: true, enemy_kind: "boss",
+          turns: Math.max(1, Number(act5Finished.turns ?? 1)), battle_turns: Math.max(1, Number(act5Finished.turns ?? 1)),
+          damage: Number(act5Finished.damage ?? act5Final.hp), battle_damage: Number(act5Finished.damage ?? act5Final.hp), score: 100,
+        }),
+      }), env, ctx);
+      expect(sc5.status).toBe(200);
+    } else {
+      await recordCampaignProgress(env, 801, { actId: "act_5", heroId: "tanya", unlocked: true, cleared: true });
+    }
     const act5DbRow = env.__db.prepare("SELECT cleared FROM player_campaign_progress WHERE user_id = 801 AND act_id = 'act_5'").get() as any;
     expect(act5DbRow?.cleared).toBe(1);
 

@@ -178,6 +178,11 @@ export async function validateCombatSetup(
   const maxEnergyPerTurn = Math.max(3, int(heroObj.energy) || 3) + 2;
   if (setup.hero.energy < 0 || setup.hero.energy > 100) return { ok: false, reason: "hero_energy_invalid" };
   if (setup.hero.energy_per_turn < 1 || setup.hero.energy_per_turn > maxEnergyPerTurn) return { ok: false, reason: "hero_energy_invalid" };
+  // Recompute starting energy from server config + D1 talents.
+  const serverEnergyPerTurn = Math.max(3, int(heroObj.energy) || 3) + Math.max(0, Math.round(trustedTalents.energy_per_turn || 0));
+  const serverTurn1Energy = int(heroObj.passive?.turn1_energy || 0) + Math.max(0, Math.round(trustedTalents.turn1_energy || 0));
+  setup.hero.energy_per_turn = serverEnergyPerTurn;
+  setup.hero.energy = serverEnergyPerTurn + serverTurn1Energy;
   const allowedCards = new Set<string>([
     ...Object.keys(config.cards || {}),
     ...(((heroObj.unique_cards as AnyObj[]) || []).map((c) => c.id)),
@@ -188,12 +193,12 @@ export async function validateCombatSetup(
   for (const cardId of setup.deck) {
     if (!allowedCards.has(cardId)) return { ok: false, reason: "unknown_card" };
     const card = config.cards?.[cardId];
-    const isUnownedSpecialLeg = isSpecialMode && String(card?.rarity || "") === "legendary" && !(Number(owned[cardId]) > 0);
-    if (isUnownedSpecialLeg) {
+    const isUnownedLeg = String(card?.rarity || "") === "legendary" && !(Number(owned[cardId]) > 0);
+    if (isUnownedLeg) {
       specialLegCount += 1;
       if (specialLegCount > 1) return { ok: false, reason: "unowned_card" };
     }
-    const level = ownedCardLevel(cardId, config, owned, ctx.hero, isSpecialMode);
+    const level = ownedCardLevel(cardId, config, owned, ctx.hero, isSpecialMode || isUnownedLeg);
     if (level === null) return { ok: false, reason: "unowned_card" };
     const wanted = int(setup.card_levels?.[cardId] || 1);
     if (wanted < 1 || wanted > level) return { ok: false, reason: "card_level_invalid" };
@@ -236,6 +241,18 @@ export async function validateCombatSetup(
       return { ok: false, reason: "ally_invalid" };
     }
   }
+  // Overwrite card_levels and ally_levels from D1 so client cannot inflate or cherry-pick levels.
+  const serverCardLevels: Record<string, number> = {};
+  for (const cardId of setup.deck) {
+    const lv = ownedCardLevel(cardId, config, owned, ctx.hero, isSpecialMode || String(config.cards?.[cardId]?.rarity || "") === "legendary");
+    if (lv !== null) serverCardLevels[cardId] = lv;
+  }
+  setup.card_levels = serverCardLevels;
+  const serverAllyLevels: Record<string, number> = {};
+  for (const allyId of Object.keys(config.allies || {})) {
+    serverAllyLevels[allyId] = Math.max(1, int(playerAllies?.[allyId]?.level) || 1);
+  }
+  setup.ally_levels = serverAllyLevels;
 
   if (ctx.mode === "endless") {
     const endlessId = String(setup.boss.id || "");
@@ -253,6 +270,18 @@ export async function validateCombatSetup(
     return {
       ok: true,
       encounter: { id: endlessId, kind: "endless", stage: ctx.stage },
+    };
+  }
+  if (ctx.mode === "raid") {
+    const raidId = String(setup.boss.id || "raid_boss");
+    if (!Number.isFinite(setup.boss.max_hp) || setup.boss.max_hp < 10 || setup.boss.max_hp > 10_000_000) {
+      return { ok: false, reason: "boss_max_hp_mismatch" };
+    }
+    const raidMoves = Array.isArray(setup.boss.moves) ? setup.boss.moves : [];
+    if (!raidMoves.length || raidMoves.length > 16) return { ok: false, reason: "boss_moves_mismatch" };
+    return {
+      ok: true,
+      encounter: { id: raidId, kind: "boss", stage: ctx.stage },
     };
   }
   if (ctx.mode !== "story") return { ok: false, reason: "mode_not_supported" };

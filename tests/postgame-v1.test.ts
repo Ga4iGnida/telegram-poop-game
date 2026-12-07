@@ -24,12 +24,12 @@ describe("GDD v1.0 Phase 6: Secret Bosses, Hardmode +1..+5 & Spendable Stars", (
 
   it("defines 5 curated Hardmode +1..+5 tiers with strictly increasing scaling", () => {
     const cfg = baseGameConfig() as any;
-    const hm = cfg.hardmode_v1 as Array<Record<string, any>>;
+    const hm = (cfg.hardmode?.tiers || []).slice(1) as Array<Record<string, any>>;
     expect(Array.isArray(hm)).toBe(true);
     expect(hm.length).toBe(5);
     for (let i = 0; i < hm.length; i++) {
       expect(hm[i].tier).toBe(i + 1);
-      expect(hm[i].ap_reward).toBe(2);
+      expect(hm[i].ap).toBe(2);
       if (i > 0) {
         expect(hm[i].hp_mult).toBeGreaterThan(hm[i - 1].hp_mult);
         expect(hm[i].dmg_mult).toBeGreaterThan(hm[i - 1].dmg_mult);

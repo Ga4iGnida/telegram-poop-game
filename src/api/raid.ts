@@ -101,12 +101,31 @@ export async function handleRaidSync(req: Request, env: Env): Promise<Response> 
   const rawEc = data.extra_cards;
   const extraCards = Array.isArray(rawEc) ? rawEc.slice(0, 40).map((x) => String(x).slice(0, 48)) : undefined;
 
+  const battleId = String(data.battle_id || "").trim().slice(0, 64);
+  const raidBattle = battleId
+    ? await first<{ damage: number }>(
+        env,
+        `SELECT damage FROM game_battles WHERE user_id = ? AND battle_id = ? AND mode = 'raid' LIMIT 1`,
+        user.uid,
+        battleId,
+      )
+    : await first<{ damage: number }>(
+        env,
+        `SELECT damage FROM game_battles WHERE user_id = ? AND run_id = ? AND mode = 'raid' ORDER BY updated_at DESC LIMIT 1`,
+        user.uid,
+        runId,
+      );
+  const isVerified = Boolean(raidBattle);
+  const runDamage = isVerified
+    ? safeInt(raidBattle!.damage, 0, 5_000_000, 0)
+    : safeInt(data.run_damage, 0, 5_000_000, 0);
+
   const res = await syncRaidDamage(env, {
     eventId,
     userId: user.uid,
     username: user.username,
     displayName: user.displayName,
-    runDamage: safeInt(data.run_damage, 0, 5_000_000, 0),
+    runDamage,
     runId,
     kentsKilled: safeInt(data.kents_killed, 0, 100, 0),
     runFinished: Boolean(data.run_finished),
@@ -114,13 +133,11 @@ export async function handleRaidSync(req: Request, env: Env): Promise<Response> 
     extraCards,
   });
 
-  // Raid damage has no server replay yet. It is visible as unverified progress, but it
-  // must not pay XP/Tugriki from a client-supplied cumulative value.
   return json({
     ok: true,
-    verification: "unverified",
-    verified: false,
-    reward_blocked: "unverified",
+    verification: isVerified ? "verified" : "unverified",
+    verified: isVerified,
+    reward_blocked: isVerified ? null : "unverified",
     raid: res.raid,
     best_run_damage: res.participant?.best_run_damage || 0,
     today_best_damage: res.todayBestDamage,

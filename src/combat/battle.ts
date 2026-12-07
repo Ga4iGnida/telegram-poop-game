@@ -312,9 +312,24 @@ export async function startBattle(
   // A new action session starts at the beginning of an encounter. A shortened
   // boss bar here would let a client start every fight at 1 HP.
   if (Number(setup.boss.hp) !== Number(setup.boss.max_hp)) return { ok: false, error: "boss_not_full" };
-  const safeSetup = sanitizeStartSetup(setup);
-  const initial = simulateBattle(safeSetup, [], { difficulty: ctx.difficulty });
   const seed = randomSeedHex();
+  const safeSetup = sanitizeStartSetup(setup);
+  // Server-authoritative shuffle & opening hand deal from server seed.
+  let s = parseInt(seed.slice(0, 8), 16) >>> 0 || 1;
+  const nextRand = () => {
+    s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+    return s / 0x100000000;
+  };
+  const shuffled = [...safeSetup.deck];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRand() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  const handCount = Math.min(shuffled.length, 4);
+  safeSetup.hand = shuffled.slice(0, handCount);
+  safeSetup.draw_pile = shuffled.slice(handCount);
+  safeSetup.discard_pile = [];
+  const initial = simulateBattle(safeSetup, [], { difficulty: ctx.difficulty });
   const encounter = trusted.encounter;
   const enemyKind = ctx.mode === "endless" ? "endless" : encounter.kind;
 

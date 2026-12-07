@@ -682,6 +682,20 @@ export function simulateBattle(
       ? { id, name: "Накат +5", type: "attack_debuff", dmg: Math.max(10, Math.round(d * 0.9)), vuln: 1, block: 8 }
       : { id, name: "Пиздец без тормозов", type: "attack_debuff", dmg: Math.max(12, Math.round(d * 1.25)), weak: 1, block: 12 };
   };
+  if (difficulty >= 1 && !boss.is_creep && boss.moves.length >= 1 && !boss.moves.some((m: Record<string, any>) => m.id === "hm1_elite_move")) {
+    boss.moves.push({
+      id: "hm1_elite_move",
+      name: "Элитный нажим",
+      type: "attack_debuff",
+      dmg: Math.max(8, Math.round((Number(boss.moves[0]?.dmg) || int(boss.atk) || 10) * 0.9)),
+      weak: 1,
+      block: 6,
+    });
+  }
+  if (difficulty >= 3 && boss.is_creep) {
+    boss.atk_bonus += 2;
+    boss.block += 6;
+  }
   if (difficulty >= 5 && !boss.is_creep && boss.moves.length >= 2) {
     boss.moves = boss.moves.map((m: Record<string, any>, idx: number) => (
       idx === 1 && Number(m.dmg) > 0
@@ -689,7 +703,7 @@ export function simulateBattle(
         : m
     ));
     if (!boss.moves.some((m: Record<string, any>) => m.id === "hm5_phase1_press")) {
-      boss.moves.push(buildHm5PatternMove(boss.id, 1, Number(boss.moves[0]?.dmg) || int(boss.atk) || 12));
+      boss.moves = [boss.moves[0], buildHm5PatternMove(boss.id, 1, Number(boss.moves[0]?.dmg) || int(boss.atk) || 12)];
     }
   }
   const sState = state as Record<string, any>;
@@ -764,7 +778,8 @@ export function simulateBattle(
         if (Number(m.dmg) > 0) m.dmg = Math.round(Number(m.dmg) * 1.2);
       }
       if (!boss.is_creep && boss.moves.length >= 2 && !boss.moves.some((m: Record<string, any>) => m.id === "hm5_phase2_frenzy")) {
-        boss.moves.push(buildHm5PatternMove(boss.id, 2, Number(boss.atk) || int(boss.moves[0]?.dmg) || 14));
+        const p1Move = boss.moves.find((m: Record<string, any>) => m.id === "hm5_phase1_press") || boss.moves[0];
+        boss.moves = [p1Move, buildHm5PatternMove(boss.id, 2, Number(boss.atk) || int(boss.moves[0]?.dmg) || 14)];
       }
     }
     boss.reflect = Math.max(boss.reflect, int(boss.phase2.reflect));
@@ -1834,13 +1849,20 @@ export function simulateBattle(
       }
     }
     if (difficulty >= 4 && state.turns === 2) {
-      const envRoll = roll();
+      const envPool = ["ally_freeze", "boss_fury", "energy_drain", "poison_mist", "cursed_aegis"] as const;
+      const picked = envPool[Math.min(envPool.length - 1, Math.floor(roll() * envPool.length))];
+      (state as Record<string, any>).active_env_mod = picked;
       const firstReady = Object.values(state.allies).find((a) => !a.incapacitated && a.unavailable_turns <= 0);
-      if (envRoll < 0.5 && firstReady) {
+      if (picked === "ally_freeze" && firstReady) {
         firstReady.unavailable_turns = 1;
+      } else if (picked === "boss_fury" && boss.hp > 0) {
+        boss.atk_bonus = Math.min(10, boss.atk_bonus + 2);
+      } else if (picked === "energy_drain") {
+        hero.energy = Math.max(0, hero.energy - 1);
+      } else if (picked === "poison_mist") {
+        hero.poison = Math.max(0, hero.poison + 2);
       } else if (boss.hp > 0) {
-        boss.atk_bonus = Math.min(10, boss.atk_bonus + 1);
-        boss.block += 6;
+        boss.block += 8;
       }
     }
     if (hero.crit_buff_turns > 0) hero.crit_buff_turns -= 1;
@@ -1863,9 +1885,15 @@ export function simulateBattle(
     }
     if (hero.hp <= 0) return;
     if (hero.frost_turns > 0) hero.frost_turns -= 1;
-    if (boss.poison > 0) tickPoison();
+    if (boss.poison > 0) {
+      tickPoison();
+      if (difficulty >= 3 && boss.poison > 0 && boss.hp > 0) tickPoison();
+    }
     if (boss.hp <= 0) return;
-    if (boss.burn > 0 && boss.burn_turns > 0) tickBurn();
+    if (boss.burn > 0 && boss.burn_turns > 0) {
+      tickBurn();
+      if (difficulty >= 3 && boss.burn > 0 && boss.burn_turns > 0 && boss.hp > 0) tickBurn();
+    }
     if (boss.hp <= 0) return;
     if (boss.fine_turns > 0 && boss.hp > 0) {
       boss.fine_turns -= 1;
