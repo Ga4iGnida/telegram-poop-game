@@ -550,9 +550,13 @@ export async function handleRunStart(req: Request, env: Env): Promise<Response> 
         setup.hero.hp = maxHp;
       } else {
         const prevSnap = jparse<Record<string, any> | null>(prevBattle.snapshot_json, null);
-        setup.items = Array.isArray(prevSnap?.items) ? prevSnap.items.slice() : [];
-        const prevHp = Math.trunc(Number(prevSnap?.hero?.hp));
-        setup.hero.hp = Number.isFinite(prevHp) && prevHp > 0 ? Math.min(maxHp, prevHp) : maxHp;
+        const prevItems: string[] = Array.isArray(prevSnap?.items) ? prevSnap.items.map(String) : [];
+        const prevSet = new Set(prevItems);
+        const clientItems: string[] = Array.isArray(setup.items) ? setup.items.map(String) : [];
+        const newItem = clientItems.find((id) => !prevSet.has(id));
+        setup.items = newItem ? [...prevItems, newItem] : prevItems;
+        const clientHp = Math.trunc(Number(setup.hero.hp));
+        setup.hero.hp = Number.isFinite(clientHp) && clientHp > 0 ? Math.min(maxHp, clientHp) : maxHp;
       }
     }
     if (endlessRouteNode) {
@@ -1241,6 +1245,25 @@ export async function handleAdminAnalytics(req: Request, env: Env): Promise<Resp
   return json({ ok: true, ...(await getAnalyticsReport(env, url.searchParams.get("days"))) });
 }
 
+export async function handleAdminLeaderboardHide(req: Request, env: Env): Promise<Response> {
+  const parsed = await readJson<Record<string, any>>(req, 4096);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.data;
+  const user = await gameUser(env, extractToken(req, new URL(req.url), body.token));
+  if (!user) return apiError(403, "unauthorized");
+  if (!(await isAdmin(env, user.uid))) return apiError(403, "forbidden");
+  const targetUid = safeInt(body.user_id, 0, Number.MAX_SAFE_INTEGER, 0);
+  const targetUsername = String(body.username || "").trim().replace(/^@/, "").toLowerCase();
+  const hidden = body.hidden === false || Number(body.hidden) === 0 ? 0 : 1;
+  if (!targetUid && !targetUsername) return apiError(400, "bad_target");
+  if (targetUid > 0) {
+    await run(env, "UPDATE game_scores SET hidden_from_leaderboard = ? WHERE user_id = ?", hidden, targetUid);
+  } else {
+    await run(env, "UPDATE game_scores SET hidden_from_leaderboard = ? WHERE LOWER(username) = ?", hidden, targetUsername);
+  }
+  return json({ ok: true, hidden: Boolean(hidden) });
+}
+
 export async function handleGameApi(req: Request, env: Env, ctx: ExecutionContext): Promise<Response | null> {
   const url = new URL(req.url);
   const p = url.pathname;
@@ -1249,6 +1272,7 @@ export async function handleGameApi(req: Request, env: Env, ctx: ExecutionContex
   if (m === "POST" && p === "/api/game/analytics") return handleAnalytics(req, env);
   if (m === "GET" && p === "/api/game/analytics/today") return handleAnalyticsToday(req, env);
   if (m === "GET" && p === "/api/game/admin/analytics") return handleAdminAnalytics(req, env);
+  if (m === "POST" && p === "/api/game/admin/leaderboard/hide") return handleAdminLeaderboardHide(req, env);
   if (m === "GET" && p === "/api/game/config") return handleGameConfig(req, env, ctx);
   if (m === "GET" && p === "/api/game/leaderboard") return handleLeaderboard(req, env);
   if (m === "POST" && p === "/api/game/run/risk") return handleRiskChoice(req, env);

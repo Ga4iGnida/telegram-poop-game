@@ -850,6 +850,7 @@ export async function getRaidLeaderboard(
     `SELECT user_id, username, display_name, best_run_damage, total_damage, runs_count, kents_killed, verification_status
      FROM raid_participants
      WHERE event_id = ? AND total_damage > 0
+       AND user_id NOT IN (SELECT user_id FROM game_scores WHERE COALESCE(hidden_from_leaderboard, 0) = 1)
      ORDER BY total_damage DESC, best_run_damage DESC, kents_killed DESC, user_id ASC
      LIMIT ?`,
     eid,

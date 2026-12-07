@@ -93,50 +93,21 @@ body[data-biome="act1"] {
   background-image: linear-gradient(rgba(12, 10, 8, 0.52), rgba(10, 9, 7, 0.84)), url('/game/assets/bg_act1_day.webp'), url('/game/assets/bg_panelka.jpg');
 }
 
-/* 1 fps lamp flicker via composited opacity (был full-page filter: brightness — repaint всего экрана) */
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  background: #000;
-  opacity: 0;
-  pointer-events: none;
-  z-index: 997;
-  will-change: opacity;
-  animation: lamp-breathe 4s steps(2) infinite;
-}
-@keyframes lamp-breathe {
-  0%, 100% { opacity: 0; }
-  50% { opacity: 0.03; }
-}
-
-/* CRT / Dendy scanline overlay */
-#crt-overlay {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 999;
-  background: repeating-linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.022) 0px,
-    rgba(255, 255, 255, 0.022) 1px,
-    transparent 1px,
-    transparent 3px
-  );
-  box-shadow: inset 0 0 50px rgba(0, 0, 0, 0.82);
-}
-
+/* FPS optimization: disable full-screen continuous CRT/lamp repaint layers on mobile GPUs */
+body::after { display: none !important; }
+#crt-overlay { display: none !important; }
 #dmg-vignette {
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 998;
+  display: none;
   opacity: 0;
-  box-shadow: inset 0 0 70px 20px rgba(215, 32, 32, 0.85);
+  box-shadow: inset 0 0 48px 12px rgba(215, 32, 32, 0.85);
 }
-
 #dmg-vignette.active {
-  animation: dmg-vignette-pop 0.84s ease-out;
+  display: block;
+  animation: dmg-vignette-pop 0.6s ease-out;
 }
 
 @keyframes dmg-vignette-pop {
@@ -8331,16 +8302,15 @@ html.animations-off .status-chip { animation: none !important; transition: none 
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.85);
   }
   #screen-battle .boss-hud-top {
-    position: fixed;
-    top: max(6px, env(safe-area-inset-top, 0px));
-    right: calc(44px + max(10px, env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px)));
+    position: relative;
+    top: auto;
+    right: auto;
     z-index: 56;
     width: clamp(168px, 24vw, 232px);
     padding: 5px 7px;
     background: rgba(12, 14, 13, 0.9);
     border: 1px solid rgba(224, 93, 56, 0.45);
     border-radius: 6px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
     display: flex;
     flex-direction: column;
     gap: 3px;
@@ -8382,9 +8352,15 @@ html.animations-off .status-chip { animation: none !important; transition: none 
     line-height: 1;
   }
   #screen-battle .boss-zone {
-    padding: 90px 6px 4px;
+    padding: 6px calc(44px + max(8px, env(safe-area-inset-right, 0px))) 4px 6px;
     width: auto;
-    max-width: 190px;
+    max-width: 280px;
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8px;
     background: transparent;
     border: none;
     box-shadow: none;
@@ -8427,19 +8403,27 @@ html.animations-off .status-chip { animation: none !important; transition: none 
   #screen-battle .summon-half-hero { justify-content: flex-start; }
   #screen-battle .summon-half-boss { justify-content: flex-end; }
   #screen-battle .summon-chip {
-    min-width: 74px;
-    max-width: 112px;
-    padding: 3px 6px;
-    flex-direction: column;
+    min-width: 108px;
+    max-width: 165px;
+    padding: 4px 7px;
+    flex-direction: row;
     align-items: center;
-    gap: 2px;
+    gap: 6px;
     border-radius: 6px !important;
-    background: rgba(12, 14, 13, 0.9);
+    background: rgba(12, 14, 13, 0.92);
+    cursor: pointer;
   }
   #screen-battle .summon-chip .summon-portrait-img {
-    width: 30px;
-    height: 30px;
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
     border-radius: 4px !important;
+  }
+  #screen-battle .summon-chip .summon-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 1px;
   }
   #screen-battle .summon-chip .summon-name {
     display: block;
@@ -8449,7 +8433,7 @@ html.animations-off .status-chip { animation: none !important; transition: none 
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 100%;
+    max-width: 105px;
     line-height: 1.1;
   }
   #screen-battle .summon-chip .summon-tags {
@@ -8531,8 +8515,7 @@ body:has(#screen-battle.active) #btn-home { display: none; }
 }
 #screen-battle.active #hero-avatar.hero-sprite-pose,
 #screen-battle.active #boss-avatar {
-  transform-origin: bottom center;
-  animation: sprite-breathe 2.4s ease-in-out infinite;
+  animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
   #screen-battle.active #hero-avatar.hero-sprite-pose,
@@ -8853,7 +8836,6 @@ body:has(#screen-battle.active) #btn-home { display: none; }
     object-fit: contain;
     border: none;
     background: transparent;
-    filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.7));
   }
   #screen-battle .allies-col .ally-meta {
     background: rgba(10, 12, 11, 0.85);

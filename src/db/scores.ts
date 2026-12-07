@@ -396,6 +396,7 @@ export async function getGameLeaderboard(env: Env, limit = 50, eventId?: string 
             COALESCE(verification_status, 'legacy') AS verification_status,
             ${LB_SCORE_SQL} AS leaderboard_score
      FROM game_scores
+     WHERE COALESCE(hidden_from_leaderboard, 0) = 0
      ORDER BY leaderboard_score DESC, wins_count DESC, best_turns ASC, max_stage DESC, user_id ASC
      LIMIT ?`,
     Math.max(1, toInt(limit) || 50),
@@ -438,7 +439,8 @@ export async function getEndlessLeaderboard(env: Env, limit = 50, eventId?: stri
             COALESCE(verified_endless_wave, 0) AS verified_endless_wave,
             COALESCE(verification_status, 'legacy') AS verification_status
      FROM game_scores
-     WHERE COALESCE(endless_best_score, 0) > 0 OR COALESCE(endless_best_wave, 0) > 0
+     WHERE COALESCE(hidden_from_leaderboard, 0) = 0
+       AND (COALESCE(endless_best_score, 0) > 0 OR COALESCE(endless_best_wave, 0) > 0)
      ORDER BY
        CASE WHEN COALESCE(verified_endless_wave, 0) > 0 THEN 0 ELSE 1 END ASC,
        CASE WHEN COALESCE(verified_endless_wave, 0) > 0 THEN verified_endless_wave ELSE 0 END DESC,
@@ -469,7 +471,7 @@ export async function getGameLeaderboardMeta(
   env: Env,
   userId?: number | null,
 ): Promise<{ total_players: number; player_rank: number | null }> {
-  const countRow = await first<{ n: number }>(env, "SELECT COUNT(*) AS n FROM game_scores");
+  const countRow = await first<{ n: number }>(env, "SELECT COUNT(*) AS n FROM game_scores WHERE COALESCE(hidden_from_leaderboard, 0) = 0");
   const totalPlayers = Number(countRow?.n ?? 0);
 
   const uid = toInt(userId);
@@ -522,7 +524,7 @@ export async function getGameLeaderboardMeta(
 }
 
 export async function resetAllGameScoresKeepNames(env: Env): Promise<number> {
-  const countRow = await first<{ n: number }>(env, "SELECT COUNT(*) AS n FROM game_scores");
+  const countRow = await first<{ n: number }>(env, "SELECT COUNT(*) AS n FROM game_scores WHERE COALESCE(hidden_from_leaderboard, 0) = 0");
   await run(
     env,
     `UPDATE game_scores

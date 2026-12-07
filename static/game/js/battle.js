@@ -475,16 +475,55 @@ function renderSummons() {
     const portHtml = `<img class="summon-portrait-img" src="${escHtml(sumArt)}" onerror="this.outerHTML='<span class=\\'summon-portrait\\'>${escHtml(glyph)}</span>'" alt="" />`;
     const isTargeted = enemy && state.targetSummonId === s.id && !taunt;
     const tipText = s.name + (tags.length ? " · " + tags.join(", ") : "");
-    return `<div class="summon-chip${enemy ? " is-enemy" : ""}${taunt ? " is-taunt" : ""}${isTargeted ? " is-targeted" : ""}" title="${escHtml(tipText)}"${enemy ? ` data-target-summon="${escHtml(s.id)}"` : ""}>${portHtml}${taunt ? `<span class="summon-shield" title="Таунт">${ico("shield", "px-ico-sm")}</span>` : ""}<span class="summon-name">${escHtml(s.name)}</span><span class="summon-stats">${Math.round(Number(s.atk) || 0)}/${Math.max(0, Math.round(Number(s.hp) || 0))}</span><span class="summon-tags">${tags.join(" · ")}</span></div>`;
+    return `<div class="summon-chip${enemy ? " is-enemy" : ""}${taunt ? " is-taunt" : ""}${isTargeted ? " is-targeted" : ""}" title="${escHtml(tipText)}" data-summon-id="${escHtml(s.id)}" data-summon-enemy="${enemy ? "1" : "0"}">${portHtml}${taunt ? `<span class="summon-shield" title="Таунт">${ico("shield", "px-ico-sm")}</span>` : ""}<div class="summon-meta"><span class="summon-name">${escHtml(s.name)}</span><span class="summon-stats">${Math.round(Number(s.atk) || 0)}/${Math.max(0, Math.round(Number(s.hp) || 0))}</span></div><span class="summon-tags">${tags.join(" · ")}</span></div>`;
   };
   bar.innerHTML = `<div class="summon-half summon-half-hero">${player.map((s) => chip(s, false)).join("")}</div><div class="summon-half summon-half-boss">${enemies.map((s) => chip(s, true)).join("")}</div>`;
-  bar.querySelectorAll("[data-target-summon]").forEach((el) => {
+  bar.querySelectorAll("[data-summon-id]").forEach((el) => {
     el.addEventListener("click", () => {
-      const sid = el.getAttribute("data-target-summon") || "";
-      state.targetSummonId = state.targetSummonId === sid ? "" : sid;
-      renderSummons();
+      const sid = el.getAttribute("data-summon-id") || "";
+      const isEnemy = el.getAttribute("data-summon-enemy") === "1";
+      const list = isEnemy ? enemies : player;
+      const found = list.find((item) => item && String(item.id) === sid);
+      if (found) openSummonModal(found, isEnemy);
     });
   });
+}
+
+function openSummonModal(s, isEnemy) {
+  const modal = $("modal-battle-effects");
+  const titleEl = $("effects-modal-title");
+  const bodyEl = $("effects-modal-body");
+  if (!modal || !bodyEl) return;
+  const taunt = summonTagVal(s, "taunt");
+  const tags = [];
+  if (taunt) tags.push("Таунт — принимает атаки на себя, пока жив.");
+  if (summonTagVal(s, "poison")) tags.push(`Яд +${summonTagAmount(s, "poison")} при атаке.`);
+  if (summonTagVal(s, "burn")) tags.push(`Ожог +${summonTagAmount(s, "burn")} при атаке.`);
+  if (!isEnemy) {
+    if (summonTagVal(s, "heal")) tags.push(`Лечит героя на +${summonTagAmount(s, "heal")} HP каждый ход.`);
+    if (summonTagVal(s, "pierce")) tags.push("Пробивает Щит врага.");
+    if (summonTagVal(s, "steal_shield")) tags.push("Крадёт Щит врага.");
+  } else if (Number(s.deathrattle_dmg || 0) > 0) {
+    tags.push(`Предсмертный хрип: наносит ${Number(s.deathrattle_dmg)} урона при гибели.`);
+  }
+  if (titleEl) titleEl.textContent = `${isEnemy ? "СУММОН ВРАГА" : "СОЮЗНЫЙ СУММОН"}: ${s.name}`;
+  const targeted = isEnemy && state && state.targetSummonId === s.id;
+  bodyEl.innerHTML = `
+    <div style="padding:6px 8px;border:1px solid rgba(255,255,255,0.14);border-radius:6px;margin-bottom:8px;">
+      <strong>${escHtml(s.name)}</strong> · АТК: <b>${Math.round(Number(s.atk) || 0)}</b> · HP: <b>${Math.max(0, Math.round(Number(s.hp) || 0))}/${Math.max(1, Math.round(Number(s.max_hp || s.hp) || 1))}</b>
+      <div class="muted" style="font-size:12px;margin-top:4px;">${tags.length ? escHtml(tags.join(" ")) : (isEnemy ? "Атакует героя каждый ход." : "Атакует врага в конце твоего хода.")}</div>
+    </div>
+    ${isEnemy && !taunt ? `<button id="btn-summon-target-pick" class="btn-primary" type="button">${targeted ? "Снять фокус цели" : "🎯 Выбрать целью для атак"}</button>` : ""}
+  `;
+  const pickBtn = $("btn-summon-target-pick");
+  if (pickBtn) {
+    pickBtn.onclick = () => {
+      if (state) state.targetSummonId = state.targetSummonId === s.id ? "" : s.id;
+      modal.classList.add("hidden");
+      renderSummons();
+    };
+  }
+  modal.classList.remove("hidden");
 }
 
 // Подпрыгивание суммонов в их слотах при ударе/лечении (~700 мс, только визуал).
