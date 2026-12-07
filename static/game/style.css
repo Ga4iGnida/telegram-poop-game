@@ -6179,10 +6179,6 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
 .stage-sep { color: #555; font-size: 9px; }
 
 .portrait-box, .portrait-mini { position: relative; }
-.fx-poison::before, .fx-burn::before, .fx-frost::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 3; }
-.fx-poison::before { box-shadow: inset 0 0 12px rgba(132, 255, 72, 0.75); animation: vfx-poison-rise 1.2s steps(3) infinite; }
-.fx-burn::before { box-shadow: inset 0 -10px 14px rgba(255, 118, 32, 0.8); animation: vfx-burn-flicker 0.8s steps(2) infinite; }
-.fx-frost::after { border: 2px solid rgba(135, 216, 255, 0.85); box-shadow: inset 0 0 10px rgba(135, 216, 255, 0.65); }
 @keyframes vfx-poison-rise { 0%, 100% { opacity: 0.65; } 50% { opacity: 1; } }
 @keyframes vfx-burn-flicker { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
 
@@ -8768,14 +8764,48 @@ body:has(#screen-battle.active) #btn-home { display: none; }
 .synergy-chip.syn-res { border-color: rgba(216, 184, 112, 0.55); color: #f5db96; }
 .synergy-chip.syn-combo { border-color: rgba(255, 210, 77, 0.8); background: rgba(64, 48, 14, 0.9); color: #ffe285; }
 .ov-eff-pill { border-radius: 999px !important; }
+.hero-energy-orbs {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 3px;
+  min-height: 14px;
+}
+.ap-orb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50% !important;
+  display: inline-block;
+  border: 1px solid rgba(255, 224, 102, 0.9);
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.ap-orb.is-on {
+  background: radial-gradient(circle at 32% 30%, #fff8c9, #ffd24d 55%, #d48b00 100%);
+  box-shadow: 0 0 8px rgba(255, 210, 77, 0.85), inset 0 -2px 3px rgba(140, 72, 0, 0.5);
+}
+.ap-orb.is-off {
+  background: rgba(24, 24, 20, 0.75);
+  border-color: rgba(160, 140, 80, 0.4);
+  opacity: 0.45;
+}
+#screen-battle .hero-bars .ult-btn {
+  width: 100%;
+  margin-top: 2px;
+  padding: 4px 8px;
+  font-size: calc(10px * var(--fs));
+  min-height: 0;
+}
 @media (orientation: landscape) {
   #screen-battle .hero-zone {
-    flex-direction: row-reverse;
+    flex-direction: row;
     align-items: flex-end;
     gap: 8px;
     padding-left: max(10px, env(safe-area-inset-left, 0px));
   }
   #screen-battle .allies-col {
+    order: 1;
     display: flex;
     flex-direction: row;
     align-items: flex-end;
@@ -8783,6 +8813,9 @@ body:has(#screen-battle.active) #btn-home { display: none; }
     width: auto;
     max-width: none;
     overflow: visible;
+  }
+  #screen-battle .hero-stats-box {
+    order: 2;
   }
   #screen-battle .allies-col .ally-btn {
     background: transparent;

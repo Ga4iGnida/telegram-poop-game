@@ -72,8 +72,8 @@
   </script>
   <script src="https://telegram.org/js/games.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="/game/fonts/fonts.css?v=ed41a1e690" />
-  <link rel="stylesheet" href="/game/style.min.css?v=ed41a1e690" />
+  <link rel="stylesheet" href="/game/fonts/fonts.css?v=87291c29e5" />
+  <link rel="stylesheet" href="/game/style.min.css?v=87291c29e5" />
 </head>
 <body>
   <div id="crt-overlay" aria-hidden="true"></div>
@@ -524,6 +524,7 @@
         <div class="hero-stats-box" id="hero-stats-box">
           <div class="hero-head">
             <div class="hero-portrait-wrap">
+              <div id="hero-energy-orbs" class="hero-energy-orbs" aria-label="Очки действий"></div>
               <div id="hero-overhead-effects" class="overhead-effects" aria-label="Эффекты героя"></div>
               <div class="portrait-mini" id="hero-portrait-box">
                 <img id="hero-avatar" src="/game/assets/chars/tanya.webp" alt="Таня" />
@@ -534,7 +535,6 @@
             <div class="hero-bars">
               <div class="hero-name-line">
                 <strong id="battle-hero-name">Таня</strong>
-                <span id="energy-badge" class="energy-pill" title="ОД — очки действий на ход"><img src="/game/assets/icons/icon_energy.png" class="px-ico-sm" alt="" /> 3/3</span>
               </div>
               <div class="hp-bar-wrap">
                 <div id="hero-hp-fill" class="hp-fill hp-hero"></div>
@@ -550,6 +550,7 @@
                 <span id="stat-crit-chance" class="combat-stat-pill" title="Крит — шанс критического удара" data-battle-tip-title="Крит" data-battle-tip="Шанс критического удара. Крит наносит повышенный урон (зависит от героя и бонусов) и может лечить или давать Ярость.">КРИТ: 8%</span>
               </div>
               <div id="hero-synergies" class="synergy-row"></div>
+              <button id="btn-ult" class="ult-btn ult-locked" title="Нажми для описания / активации при 100%"><img src="/game/assets/icons/icon_rage.png" class="px-ico-sm" alt="" /> <span>УЛЬТА ?</span></button>
             </div>
           </div>
           <div id="hero-statuses" class="status-row"></div>
@@ -575,7 +576,6 @@
               <small id="rita-cd-txt" title="КД — перезарядка напарника">КД: 1 х.</small>
             </div>
           </button>
-          <button id="btn-ult" class="ult-btn ult-locked" title="Нажми для описания / активации при 100%"><img src="/game/assets/icons/icon_rage.png" class="px-ico-sm" alt="" /> <span>УЛЬТА ?</span></button>
         </div>
       </div>
 
@@ -1156,21 +1156,21 @@
     </div>
   </div>
 
-  <script src="/game/sfx.min.js?v=ed41a1e690"></script>
-  <script src="/game/js/state_vfx.min.js?v=ed41a1e690"></script>
-  <script src="/game/js/story_dossier.min.js?v=ed41a1e690"></script>
-  <script src="/game/js/deck.min.js?v=ed41a1e690"></script>
-  <script src="/game/js/raid.min.js?v=ed41a1e690"></script>
-  <script src="/game/js/combat/combat-core.min.js?v=ed41a1e690"></script>
-  <script src="/game/js/combat_dots.min.js?v=ed41a1e690"></script>
-  <script src="/game/js/combat_ults.min.js?v=ed41a1e690"></script>
-  <script src="/game/js/battle.min.js?v=ed41a1e690"></script>
-  <script src="/game/js/live_update.min.js?v=ed41a1e690"></script>
-  <script src="/game/js/events_hub.min.js?v=ed41a1e690"></script>
-  <script src="/game/js/profile_tree.min.js?v=ed41a1e690"></script>
-  <script src="/game/js/shop_cases.min.js?v=ed41a1e690"></script>
-  <script src="/game/js/tutorial_hub.min.js?v=ed41a1e690"></script>
-  <script src="/game/js/result_card.min.js?v=ed41a1e690"></script>
-  <script src="/game/js/boot.min.js?v=ed41a1e690"></script>
+  <script src="/game/sfx.min.js?v=87291c29e5"></script>
+  <script src="/game/js/state_vfx.min.js?v=87291c29e5"></script>
+  <script src="/game/js/story_dossier.min.js?v=87291c29e5"></script>
+  <script src="/game/js/deck.min.js?v=87291c29e5"></script>
+  <script src="/game/js/raid.min.js?v=87291c29e5"></script>
+  <script src="/game/js/combat/combat-core.min.js?v=87291c29e5"></script>
+  <script src="/game/js/combat_dots.min.js?v=87291c29e5"></script>
+  <script src="/game/js/combat_ults.min.js?v=87291c29e5"></script>
+  <script src="/game/js/battle.min.js?v=87291c29e5"></script>
+  <script src="/game/js/live_update.min.js?v=87291c29e5"></script>
+  <script src="/game/js/events_hub.min.js?v=87291c29e5"></script>
+  <script src="/game/js/profile_tree.min.js?v=87291c29e5"></script>
+  <script src="/game/js/shop_cases.min.js?v=87291c29e5"></script>
+  <script src="/game/js/tutorial_hub.min.js?v=87291c29e5"></script>
+  <script src="/game/js/result_card.min.js?v=87291c29e5"></script>
+  <script src="/game/js/boot.min.js?v=87291c29e5"></script>
 </body>
 </html>

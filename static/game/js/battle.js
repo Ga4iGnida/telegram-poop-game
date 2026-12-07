@@ -4632,15 +4632,11 @@ function renderBattle() {
 
   const bossBox = $("boss-portrait-box");
   if (bossBox) {
-    bossBox.classList.toggle("fx-poison", (b.poison || 0) > 0);
-    bossBox.classList.toggle("fx-burn", (b.burn || 0) > 0);
-    bossBox.classList.toggle("fx-frost", (b.frostTurns || 0) > 0);
+    bossBox.classList.remove("fx-poison", "fx-burn", "fx-frost");
   }
   const heroPortraitBox = $("hero-portrait-box");
   if (heroPortraitBox) {
-    heroPortraitBox.classList.toggle("fx-poison", (h.poison || 0) > 0);
-    heroPortraitBox.classList.toggle("fx-burn", (h.burn || 0) > 0);
-    heroPortraitBox.classList.toggle("fx-frost", (h.frostTurns || 0) > 0);
+    heroPortraitBox.classList.remove("fx-poison", "fx-burn", "fx-frost");
   }
 
   $("stage-badge").textContent = state.mode === "raid"
@@ -4838,7 +4834,19 @@ function renderBattle() {
   }
   $("hero-hp-text").textContent = hBlock > 0 ? `${hHpCur}+${hBlock}` : `${hHpCur} / ${hHpMax}`;
   const effMaxEnergy = h.maxEnergy + ((state.mode === "raid" && state.raid && state.raid.bonuses && state.raid.bonuses.energy) || 0);
-  $("energy-badge").innerHTML = `${ico("energy", "px-ico-sm")} ${h.energy}/${effMaxEnergy}`;
+  if ($("energy-badge")) $("energy-badge").innerHTML = `${ico("energy", "px-ico-sm")} ${h.energy}/${effMaxEnergy}`;
+  const orbsEl = $("hero-energy-orbs");
+  if (orbsEl) {
+    const curE = Math.max(0, Math.round(Number(h.energy) || 0));
+    const totalOrbs = Math.max(effMaxEnergy, curE);
+    const orbs = [];
+    for (let i = 0; i < totalOrbs; i += 1) {
+      const active = i < curE;
+      orbs.push(`<span class="ap-orb ${active ? "is-on" : "is-off"}" title="ОД: ${curE}/${effMaxEnergy}"></span>`);
+    }
+    orbsEl.innerHTML = orbs.join("");
+    orbsEl.title = `Очки действий: ${curE}/${effMaxEnergy}`;
+  }
 
   const rageNames = {
     tanya: "Ярость Бийска",

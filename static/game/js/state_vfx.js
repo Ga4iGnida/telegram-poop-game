@@ -2633,9 +2633,9 @@ const stvfxTracked = {
 let stvfxBossRef = null;
 
 function stvfxOverlayMarkup(kind) {
-  if (kind === "burn") return `<span class="stvfx-burn-tint"></span><span class="stvfx-flame f1"></span><span class="stvfx-flame f2"></span><span class="stvfx-flame f3"></span>`;
-  if (kind === "poison") return `<span class="stvfx-poison-tint"></span><span class="stvfx-drip d1"></span><span class="stvfx-drip d2"></span>`;
-  if (kind === "frost") return `<span class="stvfx-frost-tint"></span><span class="stvfx-ice i1"></span><span class="stvfx-ice i2"></span>`;
+  if (kind === "burn") return `<span class="stvfx-flame f1"></span><span class="stvfx-flame f2"></span><span class="stvfx-flame f3"></span>`;
+  if (kind === "poison") return `<span class="stvfx-drip d1"></span><span class="stvfx-drip d2"></span>`;
+  if (kind === "frost") return `<span class="stvfx-ice i1"></span><span class="stvfx-ice i2"></span>`;
   return "";
 }
 
