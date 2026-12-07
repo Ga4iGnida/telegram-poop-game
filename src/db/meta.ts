@@ -1559,7 +1559,12 @@ export async function syncDailyQuests(
   // roll back endless counters, cosmetics or another quest's progress.
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const prof = await getOrCreateMetaProfile(env, uid);
-    const expectedStats = JSON.stringify(prof.stats);
+    const rawRow = await first<{ raw_stats: string }>(
+      env,
+      "SELECT COALESCE(stats, '{}') AS raw_stats FROM player_meta WHERE user_id = ?",
+      uid,
+    );
+    const expectedStats = rawRow?.raw_stats ?? "{}";
     const stats: AnyObj = { ...prof.stats };
     if (!applyDailyQuestProgress(stats, deltas)) return;
     const changed = await run(
@@ -1577,7 +1582,12 @@ export async function claimDailyQuest(env: Env, userId: number, questId: string)
   const uid = int(userId);
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const prof = await getOrCreateMetaProfile(env, uid);
-    const expectedStats = JSON.stringify(prof.stats);
+    const rawRow = await first<{ raw_stats: string }>(
+      env,
+      "SELECT COALESCE(stats, '{}') AS raw_stats FROM player_meta WHERE user_id = ?",
+      uid,
+    );
+    const expectedStats = rawRow?.raw_stats ?? "{}";
     const stats: AnyObj = { ...prof.stats };
     const dq = ensureDailyQuests(stats);
     const q = dq.quests.find((x) => x.id === questId);

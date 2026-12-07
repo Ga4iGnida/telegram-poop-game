@@ -1775,6 +1775,24 @@
         "text": "Бита на плече, карбонара ждёт дома. Погнали ломать Супер-Бывшую!",
         "time": "04:07"
       }
+    ],
+    "act1": [
+      {
+        "sender": "Таня",
+        "text": "Ребят, в Дымке опять дичь. Дверь в подсобку не открывается, а из-за неё пахнет старыми чеками и сигаретами.",
+        "time": "22:41",
+        "self": true
+      },
+      {
+        "sender": "Лиза",
+        "text": "Не ходи туда одна. Эти «незакрытые дела» реально материализуются, если их не закрыть по-нормальному.",
+        "time": "22:42"
+      },
+      {
+        "sender": "Рита",
+        "text": "Мы уже едем. Бери карты, термос и никому не верь на слово.",
+        "time": "22:43"
+      }
     ]
   },
   "comic_frames": {
@@ -1790,46 +1808,36 @@
     ],
     "act3": [
       {
-        "art": "/game/assets/chars/rita_ex_husband.webp",
-        "caption": "Рита рвёт штамп ЗАГСа, поставленный без спроса."
-      },
-      {
-        "art": "/game/assets/chars/rita_boss_4_p2.webp",
-        "caption": "Пьяный «начальник» на даче получает битой по понтам."
+        "art": "/game/assets/events/comic_rita_vlad_clash.jpg",
+        "caption": "Рита ставит точку в истории с бывшим мужем и его свитой."
       }
     ],
     "act4": [
       {
-        "art": "/game/assets/chars/act4_sonya.webp",
-        "caption": "Женя и Артём сверяют воспоминания о той самой Соне."
-      },
-      {
-        "art": "/game/assets/chars/act4_common_entity.webp",
-        "caption": "Эстафета парней против теней Дым'ОК при поддержке девчонок."
+        "art": "/game/assets/events/comic_act4_sonya_reveal.jpg",
+        "caption": "Акт IV: Женя, Артём и Руслан сходятся против общей тени Дым'ОК."
       }
     ],
     "act5": [
       {
-        "art": "/game/assets/chars/super_ex_1.webp",
-        "caption": "Форма Б и А: панелька оживает в дыму."
-      },
-      {
-        "art": "/game/assets/chars/super_ex_4.webp",
-        "caption": "Форма В: финальный удар всей шестёрки на рассвете."
+        "art": "/game/assets/events/comic_act5_victory_dawn.jpg",
+        "caption": "Рассвет над Дым'ОК: Супер-Бывшая повержена, дверь в нормальную жизнь открыта."
       }
     ],
     "afterword": [
       {
-        "art": "/game/assets/bg_menu.webp",
-        "caption": "Рассвет на руинах после Супер-Бывшей. Шестёрка стоит молча."
+        "art": "/game/assets/events/comic_act5_victory_dawn.jpg",
+        "caption": "Послесловие: компания снова вместе — уже без долгов прошлого."
+      }
+    ],
+    "act1": [
+      {
+        "art": "/game/assets/events/comic_dymok_party_1.jpg",
+        "caption": "Дым'ОК: вечер начинался обычно, пока старые связи не проступили сквозь стены."
       },
       {
-        "art": "/game/assets/bg_act2_night.webp",
-        "caption": "Возвращение в лаунж «Дым'ОК» — восстановление и пьянка всей компанией."
-      },
-      {
-        "art": "/game/assets/bg_act1_day.webp",
-        "caption": "Бонусная 18+ сцена: закрытые шутки и ночная переписка по Симпатии."
+        "art": "/game/assets/events/comic_flirt_tanya_18plus.jpg",
+        "caption": "Таня закрывает первую серию незакрытых дел — без права на возврат."
       }
     ]
   }

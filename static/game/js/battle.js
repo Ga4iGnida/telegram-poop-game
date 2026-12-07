@@ -3074,6 +3074,16 @@ async function advanceAfterReward() {
         console.warn("endless score route refresh failed", err);
       }
       if (!data || data.accepted !== true) {
+        try {
+          const b = state.boss || {};
+          const progressStage = (Number(state.stageIndex) || 0) + 1;
+          data = await submitScoreToServer(false, Math.max(1, progressStage), true, b.isElite ? "elite" : (b.isCreep ? "creep" : "boss"));
+        } catch (err) {
+          console.warn("endless score retry failed", err);
+        }
+      }
+      if (!data || data.accepted !== true) {
+        state._pendingScore = null;
         if (typeof showToast === "function") showToast("Сервер не подтвердил узел. Повтори награду через секунду.");
         return;
       }
@@ -3203,7 +3213,7 @@ function checkBattleOutcome(victoryDelayMs = VIS(700)) {
 
     const progressStage = state.stageIndex + 1;
     const isSpecialMode = Boolean(state.actId || state.secretBossId);
-    const isFinalBoss = isSpecialMode || (state.mode !== "endless" && !b.isCreep && state.stageIndex >= CONFIG.bosses.length - 1);
+    const isFinalBoss = isSpecialMode || (state.mode !== "endless" && !b.isCreep && (Number(b.stage) >= 8 || state.stageIndex >= 7));
     if (isFinalBoss) {
       // Финальный клир отправляем одним запросом: и победа над боссом, и награда за забег.
       setTimeout(() => finishRun(true), victoryDelayMs);
@@ -5267,6 +5277,26 @@ if ($("btn-reset-settings")) {
   };
 }
 
+["btn-open-privacy", "btn-open-terms"].forEach((id) => {
+  const link = $(id);
+  if (!link) return;
+  link.onclick = (e) => {
+    const href = link.getAttribute("href");
+    if (!href) return;
+    const tg = window.Telegram && window.Telegram.WebApp;
+    const fullUrl = new URL(href, window.location.origin).href;
+    if (tg && typeof tg.openLink === "function") {
+      e.preventDefault();
+      try { tg.openLink(fullUrl); return; } catch (_) {}
+    }
+    const opened = window.open(fullUrl, "_blank", "noopener");
+    if (!opened) {
+      e.preventDefault();
+      window.location.href = fullUrl;
+    }
+  };
+});
+
 if ($("btn-export-data")) {
   $("btn-export-data").onclick = async () => {
     const status = $("privacy-action-status");
@@ -5274,15 +5304,22 @@ if ($("btn-export-data")) {
     try {
       const resp = await apiFetch("/api/game/privacy/export", { headers: authHeaders(), cache: "no-store" }, 20000);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const blob = await resp.blob();
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = `tanya-export-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-      if (status) status.textContent = "Экспорт скачан.";
+      const text = await resp.text();
+      let copied = false;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        try { await navigator.clipboard.writeText(text); copied = true; } catch (_) {}
+      }
+      try {
+        const blob = new Blob([text], { type: "application/json" });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = `tanya-export-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      } catch (_) {}
+      if (status) status.textContent = copied ? `Экспорт готов (${text.length} Б, скопировано в буфер).` : `Экспорт скачан (${text.length} Б).`;
     } catch (_) {
       if (status) status.textContent = "Не удалось скачать экспорт. Попробуй ещё раз.";
     }
@@ -5290,17 +5327,24 @@ if ($("btn-export-data")) {
 }
 
 if ($("btn-delete-data")) {
+  let deleteArmTimer = null;
   $("btn-delete-data").onclick = async () => {
+    const btn = $("btn-delete-data");
     const status = $("privacy-action-status");
-    const msg = "Удалить игровой профиль? Карты, прогресс, рейтинги и покупки будут удалены без восстановления.";
-    const tg = window.Telegram && window.Telegram.WebApp;
-    const confirmed = await new Promise((resolve) => {
-      if (tg && typeof tg.showConfirm === "function") {
-        try { tg.showConfirm(msg, (ok) => resolve(Boolean(ok))); return; } catch (_) {}
-      }
-      resolve(window.confirm(msg));
-    });
-    if (!confirmed) return;
+    if (btn.dataset.armed !== "1") {
+      btn.dataset.armed = "1";
+      btn.textContent = "ПОДТВЕРДИТЬ УДАЛЕНИЕ?";
+      if (status) status.textContent = "Нажми ещё раз в течение 6 сек., чтобы удалить профиль безвозвратно.";
+      if (deleteArmTimer) clearTimeout(deleteArmTimer);
+      deleteArmTimer = setTimeout(() => {
+        btn.dataset.armed = "0";
+        btn.textContent = "УДАЛИТЬ ПРОФИЛЬ";
+      }, 6000);
+      return;
+    }
+    if (deleteArmTimer) clearTimeout(deleteArmTimer);
+    btn.dataset.armed = "0";
+    btn.textContent = "УДАЛИТЬ ПРОФИЛЬ";
     if (status) status.textContent = "Удаляю профиль...";
     const res = await metaApiPost("/api/game/privacy/delete", { confirm: "DELETE" });
     if (!res.ok) {
@@ -5511,7 +5555,7 @@ window.startSpecialBossBattle = function startSpecialBossBattle(bossDef, opts = 
   const ownedMap = (typeof META !== "undefined" && META && META.cards) || {};
   const legCard = Object.keys(CONFIG.cards || {}).find((k) => CONFIG.cards[k] && CONFIG.cards[k].rarity === "legendary" && ownedMap[k] > 0)
     || Object.keys(CONFIG.cards || {}).find((k) => CONFIG.cards[k] && CONFIG.cards[k].rarity === "legendary");
-  const customValid = savedCustom && Array.isArray(savedCustom.cards) && savedCustom.cards.length >= 10 && typeof isAct5Cleared === "function" && isAct5Cleared();
+  const customValid = savedCustom && Array.isArray(savedCustom.cards) && savedCustom.cards.length >= 10;
   const deckCards = customValid ? savedCustom.cards.slice(0, 11) : [...baseCards, ...uniqCards, ...(legCard ? [legCard] : [])];
   const actId = opts.actId || (bossDef.act ? `act${bossDef.act}` : undefined);
   const diff = Math.max(0, Math.min(5, Number(opts.difficulty || 0)));
@@ -5564,7 +5608,7 @@ window.startSpecialBossBattle = function startSpecialBossBattle(bossDef, opts = 
     difficulty: diff,
     heroId,
     activeAllies,
-    stageIndex,
+    stageIndex: stageIdx,
     waveIndex: 0,
     score: 0,
     actScore: 0,

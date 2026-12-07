@@ -403,6 +403,8 @@ function renderStoryChronicle() {
       const done = specialCleared.has(String(sb.id));
       const card = document.createElement("div");
       card.className = "story-chapter-card";
+      const p2 = sb.phase2 ? ` · Фаза 2 (${Math.round((Number(sb.phase2.hp_pct || 0.5)) * 100)}%): ${sb.phase2.title || "усиление"}` : "";
+      const mech = sb.mechanic && sb.mechanic.label ? ` · ${sb.mechanic.label}` : "";
       card.innerHTML = `
         <div class="story-chapter-head">
           <div style="display:flex;align-items:center;gap:8px;">
@@ -411,7 +413,7 @@ function renderStoryChronicle() {
           </div>
           <span class="rating-chip">${done ? "ПРОЙДЕН" : escHtml(sb.hero_id ? `Герой: ${sb.hero_id.toUpperCase()}` : "ФИНАЛ")}</span>
         </div>
-        <div class="muted" style="margin:6px 0;">${escHtml(sb.subtitle || (sb.solo ? "Соло-линия (без Кентов)" : "Акт " + act.id))} · HP: ${Number(sb.hp) || 200}</div>
+        <div class="muted" style="margin:6px 0;">${escHtml(sb.subtitle || (sb.solo ? "Соло-линия (без Кентов)" : "Акт " + act.id))} · HP: ${Number(sb.hp) || 200}${escHtml(p2)}${escHtml(mech)}</div>
         <button class="btn-play btn-small" type="button" data-special-boss="${escHtml(sb.id)}">${done ? "ПЕРЕИГРАТЬ" : "В БОЙ"}</button>
       `;
       const btn = card.querySelector("[data-special-boss]");
@@ -642,10 +644,39 @@ function openStoryScene(scene, doneLabel = "В БОЙ!", onDone = null) {
     if (onDone) onDone();
     return;
   }
+  const lines = scene.lines.slice();
+  const actKey = (typeof state !== "undefined" && state && state.actId) ? String(state.actId) : "act1";
+  const st = CONFIG && CONFIG.story;
+  if (st && typeof window !== "undefined") {
+    window.__shownActExtras = window.__shownActExtras || {};
+    if (!window.__shownActExtras[actKey]) {
+      window.__shownActExtras[actKey] = true;
+      const tg = st.tg_chats && st.tg_chats[actKey];
+      if (Array.isArray(tg)) {
+        tg.forEach((m) => {
+          lines.push({
+            speaker: m.sender || "Telegram",
+            role: `TG · ${m.time || "чат"}`,
+            avatar: "/game/assets/events/event_chat.webp",
+            text: m.text || "",
+          });
+        });
+      }
+      const comics = st.comic_frames && st.comic_frames[actKey];
+      if (Array.isArray(comics) && comics[0]) {
+        lines.push({
+          speaker: "Комикс-сцена",
+          role: actKey.toUpperCase(),
+          avatar: comics[0].art || "/game/assets/events/comic_dymok_party_1.jpg",
+          text: comics[0].caption || "",
+        });
+      }
+    }
+  }
   storyQueue = {
     tag: scene.tag,
     title: scene.title,
-    lines: scene.lines,
+    lines,
     idx: 0,
     doneLabel,
     onDone
@@ -1284,7 +1315,8 @@ function renderDossier() {
     });
     return;
   }
-  CONFIG.bosses.forEach((b) => {
+  const visibleBosses = CONFIG.bosses.filter((b) => Number(b.stage) <= 8);
+  visibleBosses.forEach((b) => {
     const div = document.createElement("div");
     div.className = "dossier-item clickable";
     div.innerHTML = `
@@ -1331,18 +1363,39 @@ function renderDossier() {
     ["Постгейм · Секретные боссы", CONFIG.secret_bosses || []],
   ];
   specialGroups.forEach(([label, group]) => {
-    group.forEach((sb) => {
+    group.forEach((sb, idx) => {
       if (!sb || !sb.name) return;
+      const p2Text = sb.phase2 ? `Фаза 2 (${Math.round((Number(sb.phase2.hp_pct || 0.5)) * 100)}% HP): ${sb.phase2.title || "Усиление"}${sb.phase2.desc ? ` — ${sb.phase2.desc}` : ""}` : "";
+      const mechText = sb.mechanic && (sb.mechanic.label || sb.mechanic.desc) ? `${sb.mechanic.label || "Механика"}${sb.mechanic.desc ? `: ${sb.mechanic.desc}` : ""}` : "";
       const div = document.createElement("div");
-      div.className = "dossier-item";
+      div.className = "dossier-item clickable";
       div.innerHTML = `
         <img src="${escHtml(sb.avatar || "/game/assets/card_back.jpg")}" onerror="this.src='/game/assets/card_back.jpg'" alt="${escHtml(sb.name)}" />
         <div class="dossier-meta">
           <div><strong>${escHtml(sb.name)}</strong><span class="rating-chip">${escHtml(label)}</span></div>
           <div style="color:#d8b870;margin:2px 0;">${escHtml(sb.subtitle || "")}</div>
           <div class="muted">Герой: ${escHtml(String(sb.hero_id || "Шестёрка").toUpperCase())} · HP: ${Number(sb.hp) || 200}</div>
+          ${mechText ? `<div class="muted">${escHtml(mechText)}</div>` : ""}
+          ${p2Text ? `<div class="muted">${escHtml(p2Text)}</div>` : ""}
         </div>
       `;
+      div.onclick = () => {
+        window.GameSFX.click();
+        openEnemyModal({
+          id: sb.id,
+          name: sb.name,
+          rating: sb.rating || 10,
+          avatar: sb.avatar || "/game/assets/card_back.jpg",
+          subtitle: sb.subtitle || label,
+          max_hp: Number(sb.hp) || 200,
+          trait: sb.trait || sb.subtitle || "",
+          bio: sb.bio || "",
+          moves: sb.moves || [],
+          phase2: sb.phase2 || null,
+          mechanics: sb.mechanic ? [sb.mechanic] : [],
+          startSummons: sb.start_summons || [],
+        }, idx + 1, false);
+      };
       list.appendChild(div);
     });
   });

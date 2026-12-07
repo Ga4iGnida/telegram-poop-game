@@ -1656,28 +1656,38 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
 
 function sortHandCards() {
   if (!state || !Array.isArray(state.hand) || uiPrefs.handSort === "none") return;
-  const lockedId = (state.lockedCardIdx >= 0 && state.lockedCardIdx < state.hand.length)
-    ? state.hand[state.lockedCardIdx]
-    : null;
-  const typeOrder = { attack: 0, toxic: 1, debuff: 1, control: 2, tactic: 3, skill: 3, summon: 4, defense: 5, support: 6, heal: 6, buff: 6 };
-  state.hand.sort((a, b) => {
-    const ca = getCardView(a);
-    const cb = getCardView(b);
+  const typeOrder = {
+    attack: 0,
+    toxic: 1,
+    debuff: 1,
+    control: 2,
+    tactic: 3,
+    skill: 3,
+    summon: 4,
+    defense: 5,
+    support: 6,
+    heal: 6,
+    buff: 6,
+  };
+  const entries = state.hand.map((id, idx) => ({ id, wasLocked: idx === state.lockedCardIdx }));
+  entries.sort((a, b) => {
+    const ca = getCardView(a.id) || { type: "attack", cost: 0 };
+    const cb = getCardView(b.id) || { type: "attack", cost: 0 };
+    const costA = Number(getCardCost(ca)) || 0;
+    const costB = Number(getCardCost(cb)) || 0;
     if (uiPrefs.handSort === "cost_desc") {
-      const diff = getCardCost(cb) - getCardCost(ca);
-      if (diff !== 0) return diff;
+      if (costB !== costA) return costB - costA;
     } else if (uiPrefs.handSort === "cost_asc") {
-      const diff = getCardCost(ca) - getCardCost(cb);
-      if (diff !== 0) return diff;
+      if (costA !== costB) return costA - costB;
     } else if (uiPrefs.handSort === "type") {
       const ta = typeOrder[ca.type] ?? 9;
       const tb = typeOrder[cb.type] ?? 9;
       if (ta !== tb) return ta - tb;
-      const diff = getCardCost(cb) - getCardCost(ca);
-      if (diff !== 0) return diff;
+      if (costB !== costA) return costB - costA;
     }
-    return String(a).localeCompare(String(b));
+    return String(a.id).localeCompare(String(b.id));
   });
-  state.lockedCardIdx = lockedId ? state.hand.indexOf(lockedId) : -1;
+  state.hand = entries.map((e) => e.id);
+  state.lockedCardIdx = entries.findIndex((e) => e.wasLocked);
 }
 

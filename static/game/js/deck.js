@@ -1002,7 +1002,7 @@ function renderDeckBuilder() {
   const list = $("deckbuilder-list");
   if (!list) return;
   list.innerHTML = "";
-  const dbUnlocked = Boolean(META && META.profile && META.profile.stats && META.profile.stats.act5_cleared);
+  const dbUnlocked = true;
   if (!dbUnlocked) {
     const lockBanner = document.createElement("div");
     lockBanner.className = "db-empty";

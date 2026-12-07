@@ -18887,7 +18887,8 @@
           "hp": 28,
           "tags": [
             "taunt"
-          ]
+          ],
+          "art": "/game/assets/summons/Bratyslav_Secret_Summon.jpg"
         }
       ],
       "moves": [
@@ -18918,7 +18919,7 @@
         "atk_up": 3,
         "art": "/game/assets/chars/boss_revisor.webp"
       },
-      "avatar": "/game/assets/chars/boss_revisor.webp",
+      "avatar": "/game/assets/chars/Bratyslav_Secret.jpg",
       "intro": {
         "tag": "ПОСТГЕЙМ · ТАНИ",
         "title": "Друг пошёл в душ",
@@ -18963,7 +18964,8 @@
           "hp": 36,
           "tags": [
             "taunt"
-          ]
+          ],
+          "art": "/game/assets/summons/Kirill_Secret_Summon.jpg"
         }
       ],
       "moves": [
@@ -18994,7 +18996,7 @@
         "atk_up": 3,
         "art": "/game/assets/chars/boss_kidala.webp"
       },
-      "avatar": "/game/assets/chars/boss_kidala.webp",
+      "avatar": "/game/assets/chars/Kirill_Secret.jpg",
       "intro": {
         "tag": "ПОСТГЕЙМ · ЛИЗА",
         "title": "Коллега с кальянной",
@@ -19068,7 +19070,7 @@
         "atk_up": 3,
         "art": "/game/assets/chars/rita_straponessa.webp"
       },
-      "avatar": "/game/assets/chars/rita_straponessa.webp",
+      "avatar": "/game/assets/chars/Two_violinists_Secret.jpg",
       "intro": {
         "tag": "ПОСТГЕЙМ · ЗАШИФРОВАНО",
         "title": "Закрытый концерт",
@@ -19133,7 +19135,7 @@
         "atk_up": 3,
         "art": "/game/assets/chars/boss_svekrov.webp"
       },
-      "avatar": "/game/assets/chars/boss_svekrov.webp",
+      "avatar": "/game/assets/chars/Maksim_Secret.jpg",
       "intro": {
         "tag": "ПОСТГЕЙМ · ЖЕНЯ",
         "title": "Постоянник с Молокова 66",
@@ -19198,7 +19200,7 @@
         "atk_up": 3,
         "art": "/game/assets/chars/kent_jora.webp"
       },
-      "avatar": "/game/assets/chars/kent_jora.webp",
+      "avatar": "/game/assets/chars/Vova_chef_Secret.jpg",
       "intro": {
         "tag": "ПОСТГЕЙМ · АРТЁМ",
         "title": "Рейд в 3 часа ночи",
@@ -19263,7 +19265,7 @@
         "atk_up": 3,
         "art": "/game/assets/chars/kassa_tayson.webp"
       },
-      "avatar": "/game/assets/chars/kassa_tayson.webp",
+      "avatar": "/game/assets/chars/Kshysha_Arina_Best_Friend_Secret.jpg",
       "intro": {
         "tag": "ПОСТГЕЙМ · РУСЛАН",
         "title": "Нежданная ночёвка",

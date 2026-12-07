@@ -6963,7 +6963,12 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
    два ряда статусов и хвоста лога. */
 @media (max-height: 740px) {
   #screen-battle #stage-progress-bar { display: none; }
-  #screen-battle .battle-log { max-height: 34px; padding-top: 3px; padding-bottom: 3px; }
+  #screen-battle .battle-log {
+    max-height: 44px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    font-size: calc(12.5px * var(--fs));
+  }
   #screen-battle .status-row { min-height: calc(20px * var(--fs)); }
   /* Освободившуюся высоту отдаём руке: карты не висят внизу пустым блоком. */
   .hand-container > .hand-cards { flex: 1 1 auto; min-height: 0; }
@@ -8287,22 +8292,22 @@ html.animations-off .status-chip { animation: none !important; transition: none 
     top: max(6px, env(safe-area-inset-top, 0px));
     left: 50%;
     transform: translateX(-50%);
-    width: clamp(120px, 26vw, 270px);
-    max-height: 40px;
-    padding: 3px 8px !important;
+    width: clamp(180px, 34vw, 360px);
+    max-height: 56px;
+    padding: 4px 10px !important;
     margin: 0;
     z-index: 56;
-    background: rgba(10, 12, 11, 0.88);
-    border: 1px solid rgba(216, 184, 112, 0.35);
+    background: rgba(10, 12, 11, 0.92);
+    border: 1px solid rgba(216, 184, 112, 0.45);
     border-radius: 6px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
     text-align: center;
-    font-size: calc(9px * var(--fs));
-    line-height: 1.2;
+    font-size: calc(12.5px * var(--fs));
+    line-height: 1.25;
     white-space: normal;
     overflow: hidden;
     display: -webkit-box;
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
   }
   #screen-battle #card-preview {
@@ -8394,6 +8399,9 @@ html.animations-off .status-chip { animation: none !important; transition: none 
     gap: 8px;
     width: 100%;
     padding: 0 4px;
+    margin-bottom: 18px;
+    position: relative;
+    z-index: 62;
     align-items: end;
     overflow: visible;
   }
