@@ -552,6 +552,15 @@ async function resumeSavedRun() {
   showResumedBattle();
 }
 
+function getHeroStarterDeck(heroId) {
+  const hid = heroId || (typeof getActiveHeroId === "function" ? getActiveHeroId("story") : "tanya");
+  const h = CONFIG && CONFIG.heroes && CONFIG.heroes[hid];
+  if (h && Array.isArray(h.starter_deck) && h.starter_deck.length) {
+    return h.starter_deck.slice();
+  }
+  return getDefaultStarterDeck();
+}
+
 function getDefaultStarterDeck() {
   const out = [];
   if (!CONFIG || !CONFIG.cards) return out;
@@ -643,10 +652,20 @@ function loadCustomDeck() {
 }
 
 function getStartingDeckList(forceTut = false) {
-  if (forceTut) return getDefaultStarterDeck();
-  const d = loadCustomDeck();
-  const legs = [d.legendary, d.extraLegendary].filter(Boolean);
-  return [...d.cards, ...legs];
+  if (forceTut) return getHeroStarterDeck("tanya");
+  if (typeof window !== "undefined" && window.SERVER_CUSTOM_DECK) {
+    const d = normalizeCustomDeck(window.SERVER_CUSTOM_DECK);
+    const legs = [d.legendary, d.extraLegendary].filter(Boolean);
+    return [...d.cards, ...legs];
+  }
+  try {
+    if (localStorage.getItem(getDeckSaveKey())) {
+      const d = loadCustomDeck();
+      const legs = [d.legendary, d.extraLegendary].filter(Boolean);
+      return [...d.cards, ...legs];
+    }
+  } catch (_) {}
+  return getHeroStarterDeck();
 }
 
 function saveCustomDeck(deckObj) {

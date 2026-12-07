@@ -122,11 +122,13 @@ function ownedCardLevel(
 ): number | null {
   const card = config.cards?.[cardId];
   const unique = ((config.heroes?.[heroId]?.unique_cards) || []).some((c: AnyObj) => c.id === cardId);
+  const heroStarter = Array.isArray(config.heroes?.[heroId]?.starter_deck)
+    && (config.heroes[heroId].starter_deck as string[]).includes(cardId);
   if (!card && !unique) return null;
   const maxLevel = Math.max(1, Math.min(10, Array.isArray(card?.levels) ? card.levels.length : 10));
   const level = Number(owned[cardId]);
   if (Number.isFinite(level) && level > 0) return Math.min(maxLevel, Math.trunc(level));
-  if (card?.starter || unique) return 1;
+  if (card?.starter || unique || heroStarter) return 1;
   if (allowSpecialLegendary && String(card?.rarity || "") === "legendary") return 1;
   return null;
 }
@@ -162,7 +164,12 @@ export async function validateCombatSetup(
   // Client-supplied talents are never trusted: overwrite with the D1 snapshot.
   setup.talents = trustedTalents;
   const unlocked = Array.isArray(profile.unlocked_heroes) ? profile.unlocked_heroes : ["tanya"];
-  if (!unlocked.includes(ctx.hero)) return { ok: false, reason: "hero_not_unlocked" };
+  const setupActId = String((setup as AnyObj)?.act_id || "");
+  const isCanonicalActHero = (setupActId === "act2" && ctx.hero === "liza")
+    || (setupActId === "act3" && ctx.hero === "rita")
+    || (setupActId === "act4" && (ctx.hero === "jenya" || ctx.hero === "artem" || ctx.hero === "ruslan"))
+    || (setupActId === "act5" && ["tanya", "liza", "rita", "jenya", "artem", "ruslan"].includes(ctx.hero));
+  if (!unlocked.includes(ctx.hero) && !isCanonicalActHero) return { ok: false, reason: "hero_not_unlocked" };
 
   const expectedMaxHp = heroMaxHp(config, ctx.hero, talents, closedCaseCount(profile));
   // Forks and camp rewards can add +12 max HP; Endless trader max_hp_up can stack +12 per purchase.

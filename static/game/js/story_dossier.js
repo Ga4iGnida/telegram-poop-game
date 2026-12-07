@@ -236,9 +236,18 @@ function renderStoryActPicker() {
     const modeText = open
       ? (hard ? `Сложность: ${escHtml(tierLabel)}` : "Обычный режим")
       : `Сначала пройди ${escHtml(prev ? prev.name : "предыдущий акт")}`;
+    const actArchetypes = {
+      1: "Таня · Физ урон + Щит + Хил",
+      2: "Лиза · Яд + Хил + Щит",
+      3: "Рита · Физ + Доты + Щит",
+      4: "Парни · Лудомания / Похуизм / Суммоны",
+      5: "Все 6 · Финал против Супер-Бывшей",
+    };
+    const archTag = actArchetypes[act.id] ? `<small style="color:#d8b870;">${escHtml(actArchetypes[act.id])}</small>` : "";
     return `
     <button class="story-act-card ${storyAct === act.id ? "is-active" : ""}" data-story-act="${act.id}" type="button" ${open ? "" : "disabled aria-disabled=\"true\""}>
       <strong>${escHtml(String(act.name).toUpperCase())}</strong>
+      ${archTag}
       <small>Этапы ${escHtml(stageSpan(act.stages))}</small>
       <small>${modeText} · ${escHtml(casesText)}</small>
       ${open ? "" : `<span class="story-act-lock">ЗАКРЫТО</span>`}

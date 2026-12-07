@@ -3861,7 +3861,7 @@ function ensureCombatCapture() {
   }
   capture.ticketPromise = fetch("/api/game/run/start", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { ...(typeof authHeaders === "function" ? authHeaders() : {}), "Content-Type": "application/json" },
     body: JSON.stringify({
       token: TOKEN,
       run_id: runId,
@@ -4252,11 +4252,18 @@ function battleLogSnapshot() {
 async function submitScoreToServer(won, stageReached, battleWon = false, enemyKind = "") {
   if (!TOKEN) return null;
   try {
+    if (typeof COMBAT_CAPTURE !== "undefined" && COMBAT_CAPTURE && COMBAT_CAPTURE.pending) {
+      const deadline = Date.now() + 2000;
+      while (COMBAT_CAPTURE.pending && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      if (COMBAT_CAPTURE.pendingSnapshot && typeof finishCombatAction === "function") finishCombatAction();
+    }
     const battleLog = battleLogSnapshot();
     const battleId = (COMBAT_CAPTURE && COMBAT_CAPTURE.battleId) || "";
     const resp = await apiFetch("/api/game/score", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...(typeof authHeaders === "function" ? authHeaders() : {}), "Content-Type": "application/json" },
       body: JSON.stringify({
         token: TOKEN,
         score: state.score,
@@ -4289,6 +4296,7 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
     if (!data || data.ok !== true) throw new Error(`score rejected: ${(data && data.error) || "unknown"}`);
     if (data.ok) {
       if (data.accepted === false) {
+        console.warn("Score not accepted:", data.reason, data);
         const legacy = data.legacy === true || data.verification === "legacy" || Boolean(state && state.legacyRun);
         if (legacy && state) state.legacyRun = true;
         if (legacy) {
@@ -5607,7 +5615,9 @@ window.startSpecialBossBattle = function startSpecialBossBattle(bossDef, opts = 
   }
   const heroObj = (CONFIG.heroes && CONFIG.heroes[heroId]) || CONFIG.hero;
   const savedCustom = typeof loadCustomDeck === "function" ? loadCustomDeck() : null;
-  const baseCards = (typeof getDefaultStarterDeck === "function" ? getDefaultStarterDeck() : Object.keys(CONFIG.cards || {}).filter((k) => CONFIG.cards[k] && CONFIG.cards[k].starter)).slice(0, 8);
+  const baseCards = (typeof getHeroStarterDeck === "function"
+    ? getHeroStarterDeck(heroId)
+    : (typeof getDefaultStarterDeck === "function" ? getDefaultStarterDeck() : Object.keys(CONFIG.cards || {}).filter((k) => CONFIG.cards[k] && CONFIG.cards[k].starter))).slice(0, 8);
   const uniqCards = ((heroObj && heroObj.unique_cards) || []).map((u) => u && u.id).filter(Boolean).slice(0, 2);
   const ownedMap = (typeof META !== "undefined" && META && META.cards) || {};
   const legCard = Object.keys(CONFIG.cards || {}).find((k) => CONFIG.cards[k] && CONFIG.cards[k].rarity === "legendary" && ownedMap[k] > 0)

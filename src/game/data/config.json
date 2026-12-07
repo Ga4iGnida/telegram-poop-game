@@ -915,6 +915,16 @@
             }
           ]
         }
+      ],
+      "starter_deck": [
+        "chair_pgvgv",
+        "chair_pgvgv",
+        "nokia_3310",
+        "fact",
+        "idi_v_pen",
+        "idi_v_pen",
+        "iron_nerves",
+        "support_tea"
       ]
     },
     "rita": {
@@ -985,6 +995,16 @@
             }
           ]
         }
+      ],
+      "starter_deck": [
+        "chair_pgvgv",
+        "kitchen_knife",
+        "fact",
+        "balms_6",
+        "pepper_spray",
+        "frost_kolotun",
+        "idi_v_pen",
+        "iron_nerves"
       ]
     },
     "liza": {
@@ -1051,6 +1071,16 @@
             }
           ]
         }
+      ],
+      "starter_deck": [
+        "balms_6",
+        "balms_6",
+        "pepper_spray",
+        "toxic_gossip",
+        "support_tea",
+        "pelmeni_night",
+        "idi_v_pen",
+        "frost_balkon"
       ]
     },
     "artem": {
@@ -1116,6 +1146,16 @@
             }
           ]
         }
+      ],
+      "starter_deck": [
+        "chair_pgvgv",
+        "nokia_3310",
+        "fact",
+        "pohui",
+        "iron_nerves",
+        "idi_v_pen",
+        "support_tea",
+        "upsell_inflave"
       ]
     },
     "jenya": {
@@ -1207,6 +1247,16 @@
             }
           ]
         }
+      ],
+      "starter_deck": [
+        "biysk_bar",
+        "kitchen_knife",
+        "fact",
+        "poop_stamp",
+        "support_makeup",
+        "true_crime",
+        "support_tea",
+        "pelmeni_night"
       ]
     },
     "ruslan": {
@@ -1274,6 +1324,16 @@
             }
           ]
         }
+      ],
+      "starter_deck": [
+        "stazher_karaulnoy",
+        "korobki_na_priyomke",
+        "ohrana_iz_discoveri",
+        "tarelochnitsa",
+        "vnezapnyy_audit_kkt",
+        "poop_stamp",
+        "support_tea",
+        "upsell_inflave"
       ]
     }
   },
@@ -19350,7 +19410,7 @@
       "hero_id": "liza",
       "name": "Кирилл (из Ленска)",
       "subtitle": "Акт II · Глава 1/6 · Идеальный бывший на расстоянии",
-      "hp": 205,
+      "hp": 148,
       "atk": 12,
       "moves": [
         {
@@ -19413,7 +19473,7 @@
       "hero_id": "liza",
       "name": "Илья (военный)",
       "subtitle": "Акт II · Глава 2/6 · Чемоданное настроение и измена с подругой",
-      "hp": 250,
+      "hp": 180,
       "atk": 14,
       "moves": [
         {
@@ -19470,7 +19530,7 @@
       "hero_id": "liza",
       "name": "Влад (чат-рулетка)",
       "subtitle": "Акт II · Глава 3/6 · Эмоциональные качели: горячо-холодно",
-      "hp": 295,
+      "hp": 212,
       "atk": 16,
       "moves": [
         {
@@ -19533,7 +19593,7 @@
       "hero_id": "liza",
       "name": "Никита (отпуск с СВО)",
       "subtitle": "Акт II · Глава 4/6 · Подарки, родня и точка надлома",
-      "hp": 340,
+      "hp": 245,
       "atk": 18,
       "moves": [
         {
@@ -19590,7 +19650,7 @@
       "hero_id": "liza",
       "name": "Типок с Красного, 45",
       "subtitle": "Акт II · Глава 5/6 · Кальяны без мундштуков и длинный чек ККТ",
-      "hp": 385,
+      "hp": 277,
       "atk": 20,
       "moves": [
         {
@@ -19647,7 +19707,7 @@
       "hero_id": "liza",
       "name": "Хор Бывших Лизы (Финал Акта II)",
       "subtitle": "Акт II · Глава 6/6 · Общий голос всех переписок",
-      "hp": 430,
+      "hp": 310,
       "atk": 22,
       "moves": [
         {
@@ -19706,7 +19766,7 @@
       "hero_id": "rita",
       "name": "Влад (Бывший муж)",
       "subtitle": "Акт III · Глава 1/4 · Побои, альфонс и ЗАГС без спроса",
-      "hp": 340,
+      "hp": 245,
       "atk": 16,
       "moves": [
         {
@@ -19763,7 +19823,7 @@
       "hero_id": "rita",
       "name": "Лёша (6/10)",
       "subtitle": "Акт III · Глава 2/4 · Суицидальный шантаж «Срочно приезжай»",
-      "hp": 410,
+      "hp": 295,
       "atk": 18,
       "moves": [
         {
@@ -19820,7 +19880,7 @@
       "hero_id": "rita",
       "name": "Жора (3/10)",
       "subtitle": "Акт III · Глава 3/4 · Липкие руки на следующий день после свадьбы",
-      "hp": 455,
+      "hp": 328,
       "atk": 20,
       "moves": [
         {
@@ -19877,7 +19937,7 @@
       "hero_id": "rita",
       "name": "Саша («Ебать Начальник»)",
       "subtitle": "Акт III · Глава 4/4 · Пьяный начальник на даче и враньё про невесту",
-      "hp": 500,
+      "hp": 360,
       "atk": 22,
       "moves": [
         {
@@ -20430,7 +20490,7 @@
   "act5_super_ex": {
     "id": "super_ex",
     "name": "Супер-Бывшая (Дом Бывших)",
-    "hp": 1200,
+    "hp": 780,
     "atk": 22,
     "team_roster": [
       "tanya",
