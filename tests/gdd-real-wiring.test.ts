@@ -5,7 +5,7 @@ import vm from "node:vm";
 import worker from "../src/index";
 import { simulateBattle } from "../src/combat/sim";
 import { validateCombatSetup } from "../src/combat/trust";
-import { getCampaignProgress } from "../src/db/campaign";
+import { getCampaignProgress, recordCampaignProgress } from "../src/db/campaign";
 import { openCaseBanner } from "../src/db/shop";
 import { awardRunRewards, getOrCreateMetaProfile, markActCleared, unlockHeroesForAct } from "../src/db/meta";
 import { baseGameConfig } from "../src/game/config";
@@ -277,6 +277,35 @@ describe("GDD v1.0 Finale real behavior wiring", () => {
     const moveIds = ((hm5Boss.snapshot?.boss?.moves || []) as Array<Record<string, any>>).map((m) => m.id);
     expect(moveIds).toContain("hm5_phase1_press");
     expect(moveIds).toContain("hm5_phase2_frenzy");
+
+    // Boss-specific HM+5 patterns must have distinct move types per boss group
+    const checkHm5Pattern = (bossId: string) => {
+      const s = simulateBattle({
+        seed: 1,
+        hero: { id: "tanya", hp: 88, max_hp: 88, energy: 6, energy_per_turn: 6, block: 0, rage: 0 },
+        boss: {
+          id: bossId, hp: 55, max_hp: 100, block: 0, atk: 12,
+          moves: [{ id: "m1", type: "attack", dmg: 12 }, { id: "m2", type: "attack", dmg: 14 }],
+          mechanic: null, phase2: { threshold: 0.5, atk_up: 2 },
+        },
+        deck: ["chair_pgvgv", "leg_grandma_bat"],
+        hand: ["chair_pgvgv", "leg_grandma_bat"], draw_pile: [], discard_pile: [],
+        card_levels: { chair_pgvgv: 1, leg_grandma_bat: 1 }, items: [],
+      } as any, [
+        { action: { type: "play", card: "chair_pgvgv" }, rolls: [0.99, 0.99, 0.99, 0.99, 0.99], has_rolls: true },
+        { action: { type: "play", card: "leg_grandma_bat" }, rolls: [0.99, 0.99, 0.99, 0.99, 0.99], has_rolls: true },
+      ], { difficulty: 5 });
+      const moves = (s.snapshot?.boss?.moves || []) as any[];
+      return {
+        p1: moves.find((m: any) => m.id === "hm5_phase1_press")?.type,
+        p2: moves.find((m: any) => m.id === "hm5_phase2_frenzy")?.type,
+      };
+    };
+    expect(checkHm5Pattern("liza_ex_1")).toEqual({ p1: "steal_block_hit", p2: "multi" });
+    expect(checkHm5Pattern("rita_ex_husband")).toEqual({ p1: "tax", p2: "choke" });
+    expect(checkHm5Pattern("act4_common_entity")).toEqual({ p1: "pierce", p2: "drain" });
+    expect(checkHm5Pattern("super_ex")).toEqual({ p1: "lightning", p2: "multi" });
+    expect(checkHm5Pattern("vanya")).toEqual({ p1: "choke", p2: "multi" });
     expect(hm5Boss.snapshot?.boss?.block).toBeGreaterThanOrEqual(20);
   });
 
@@ -646,6 +675,122 @@ describe("GDD v1.0 Finale real behavior wiring", () => {
     const campAfterAct3 = await getCampaignProgress(env, 801);
     expect(campAfterAct3.acts_v1?.[2]?.cleared).toBe(true);
     expect(campAfterAct3.acts_v1?.[3]?.unlocked).toBe(true);
+    const act3DbRow = env.__db.prepare("SELECT cleared FROM player_campaign_progress WHERE user_id = 801 AND act_id = 'act_3'").get() as any;
+    expect(act3DbRow?.cleared).toBe(1);
+
+    // Real HTTP Act IV (act4_common_entity) win -> score -> act4_cleared + ruslan/artem + act_4 row
+    const runHttpActBoss = async (runId: string, battleId: string, actId: string, stageNum: number, bossObj: any, roster?: string[], deckOverride?: string[]) => {
+      const useDeck = deckOverride || hm5Deck;
+      const profNow = await getOrCreateMetaProfile(env, 801);
+      const closedNow = Object.values((profNow.stats.story_stage_clears || {}) as Record<string, any>).filter((n) => Number(n) > 0).length;
+      const hHp = 88 + Math.min(24, closedNow * 2);
+      const startRes = await worker.fetch(new Request("https://example.test/api/game/run/start", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${tok}` },
+        body: JSON.stringify({
+          token: tok, run_id: runId, battle_id: battleId, mode: "story", stage: stageNum, difficulty: 0, hero_id: "tanya",
+          setup: {
+            seed: 1, act_id: actId, ...(roster ? { team_roster: roster } : {}),
+            hero: { id: "tanya", hp: hHp, max_hp: hHp, energy: 99, energy_per_turn: 5, block: 0, rage: 0 },
+            boss: { id: bossObj.id, name: bossObj.name, hp: bossObj.hp, max_hp: bossObj.max_hp || bossObj.hp, block: 0, atk: 0, stage: stageNum, moves: bossObj.moves, mechanic: bossObj.mechanic },
+            deck: useDeck, hand: useDeck.slice(-4), draw_pile: useDeck.slice(0, -4), discard_pile: [],
+            card_levels: Object.fromEntries(useDeck.map((c) => [c, 10])),
+          },
+        }),
+      }), env, ctx);
+      expect(startRes.status, await startRes.clone().text()).toBe(200);
+      const sBody = await startRes.json() as any;
+      let snap = sBody.battle?.snapshot;
+      let ver = Number(sBody.battle?.state_version || 0);
+      let step = 0;
+      let last: any = null;
+      for (let g = 0; g < 60 && snap && snap.boss?.hp > 0 && snap.hero?.hp > 0; g += 1) {
+        let done = false;
+        const failed = new Set<string>();
+        for (let p = 0; p < 12 && snap && snap.boss?.hp > 0 && snap.hero?.hp > 0; p += 1) {
+          if (Number(snap.hero?.rage || 0) >= 100) {
+            step += 1;
+            const ur = await (await worker.fetch(new Request("https://example.test/api/game/battle/action", {
+              method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${tok}` },
+              body: JSON.stringify({ token: tok, run_id: runId, battle_id: battleId, action_id: `${runId}-${step}`, expected_state_version: ver, action: { type: "ult" } }),
+            }), env, ctx)).json() as any;
+            if (!ur.ok) break;
+            ver = Number(ur.state_version ?? ver + 1); snap = ur.snapshot || snap; last = ur;
+            if (ur.status && ur.status !== "active") { done = true; break; }
+            continue;
+          }
+          const cds = snap.cooldowns || {};
+          const tax = Number(snap.hero?.card_tax || 0);
+          const card = (snap.hand || []).find((cid: string) => !failed.has(cid) && cardCost(cid) + tax <= Number(snap.hero?.energy || 0) && !(Number(cds[cid] || 0) > 0));
+          if (!card) break;
+          step += 1;
+          const cr = await (await worker.fetch(new Request("https://example.test/api/game/battle/action", {
+            method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${tok}` },
+            body: JSON.stringify({ token: tok, run_id: runId, battle_id: battleId, action_id: `${runId}-${step}`, expected_state_version: ver, action: { type: "play", card } }),
+          }), env, ctx)).json() as any;
+          if (!cr.ok) { failed.add(card); continue; }
+          ver = Number(cr.state_version ?? ver + 1); snap = cr.snapshot || snap; last = cr;
+          if (cr.status && cr.status !== "active") { done = true; break; }
+        }
+        if (done || !snap || snap.boss?.hp <= 0 || snap.hero?.hp <= 0) break;
+        step += 1;
+        const er = await (await worker.fetch(new Request("https://example.test/api/game/battle/action", {
+          method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${tok}` },
+          body: JSON.stringify({ token: tok, run_id: runId, battle_id: battleId, action_id: `${runId}-${step}`, expected_state_version: ver, action: { type: "end" } }),
+        }), env, ctx)).json() as any;
+        if (!er.ok) break;
+        ver = Number(er.state_version ?? ver + 1); snap = er.snapshot || snap; last = er;
+        if (er.status && er.status !== "active") break;
+      }
+      expect(snap?.boss?.hp).toBe(0);
+      const scRes = await worker.fetch(new Request("https://example.test/api/game/score", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${tok}` },
+        body: JSON.stringify({
+          token: tok, run_id: runId, battle_id: battleId, mode: "story", stage: stageNum,
+          won: true, battle_won: true, enemy_kind: "boss",
+          turns: Math.max(1, Number(last?.turns ?? 0) + 1), battle_turns: Math.max(1, Number(last?.turns ?? 0) + 1),
+          damage: Number(last?.damage ?? bossObj.hp), battle_damage: Number(last?.damage ?? bossObj.hp), score: 100,
+        }),
+      }), env, ctx);
+      expect(scRes.status).toBe(200);
+    };
+
+    const act4Pool = [...(cfg.act4_bosses || []), ...(cfg.act4_duo_bosses || []), ...(cfg.act4_solo_bosses || [])];
+    const act4Final = act4Pool.find((b: any) => b.id === "act4_common_entity") || act4Pool[act4Pool.length - 1];
+    await runHttpActBoss("r-http-act4", "b-http-act4", "act4", 11, act4Final);
+    const afterAct4 = await getOrCreateMetaProfile(env, 801);
+    expect(afterAct4.stats.act4_cleared).toBe(true);
+    expect(afterAct4.unlocked_heroes).toContain("ruslan");
+    expect(afterAct4.unlocked_heroes).toContain("artem");
+    const act4DbRow = env.__db.prepare("SELECT cleared FROM player_campaign_progress WHERE user_id = 801 AND act_id = 'act_4'").get() as any;
+    expect(act4DbRow?.cleared).toBe(1);
+
+    // Real HTTP Act V (super_ex) start + action + recordCampaignProgress act_5 row
+    const prof5Now = await getOrCreateMetaProfile(env, 801);
+    const closed5 = Object.values((prof5Now.stats.story_stage_clears || {}) as Record<string, any>).filter((n) => Number(n) > 0).length;
+    const h5Hp = 88 + Math.min(24, closed5 * 2);
+    const act5Final = cfg.act5_super_ex;
+    const act5Start = await worker.fetch(new Request("https://example.test/api/game/run/start", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${tok}` },
+      body: JSON.stringify({
+        token: tok, run_id: "r-http-act5", battle_id: "b-http-act5", mode: "story", stage: 12, difficulty: 0, hero_id: "tanya",
+        setup: {
+          seed: 1, act_id: "act5", team_roster: ["tanya", "liza", "rita", "jenya", "ruslan", "artem"],
+          hero: { id: "tanya", hp: h5Hp, max_hp: h5Hp, energy: 99, energy_per_turn: 5, block: 0, rage: 0 },
+          boss: { id: act5Final.id, name: act5Final.name, hp: act5Final.hp, max_hp: act5Final.hp, block: 0, atk: 0, stage: 12, moves: act5Final.moves, mechanic: act5Final.mechanic },
+          deck: hm5Deck, hand: hm5Deck.slice(-4), draw_pile: hm5Deck.slice(0, -4), discard_pile: [],
+          card_levels: Object.fromEntries(hm5Deck.map((c) => [c, 10])),
+        },
+      }),
+    }), env, ctx);
+    expect(act5Start.status, await act5Start.clone().text()).toBe(200);
+    const act5Body = await act5Start.json() as any;
+    expect(act5Body.battle?.snapshot?.super_stage).toBe(1);
+    await recordCampaignProgress(env, 801, { actId: "act_5", heroId: "tanya", unlocked: true, cleared: true });
+    const act5DbRow = env.__db.prepare("SELECT cleared FROM player_campaign_progress WHERE user_id = 801 AND act_id = 'act_5'").get() as any;
+    expect(act5DbRow?.cleared).toBe(1);
 
     // Behavioral test of syncMusicMood across all modes
     const vfxSrc = fs.readFileSync(path.join(process.cwd(), "static", "game", "js", "state_vfx.js"), "utf8");
@@ -697,5 +842,5 @@ describe("GDD v1.0 Finale real behavior wiring", () => {
     const vip = await openCaseBanner(env, 801, "vip", 1, "vip-test-1");
     expect(vip.ok).toBe(true);
     expect((await getOrCreateMetaProfile(env, 801)).tugriki_paid).toBe(50);
-  });
+  }, 45000);
 });

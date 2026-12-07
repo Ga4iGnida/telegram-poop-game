@@ -635,6 +635,53 @@ export function simulateBattle(
   if (!HERO_CACHE.has(heroId)) return unsupported("hero_not_supported");
   if (!combatBossSupport(boss.id).supported) return unsupported("boss_not_supported");
 
+  const buildHm5PatternMove = (bossId: string, phase: 1 | 2, baseDmg: number): Record<string, any> => {
+    const id = phase === 1 ? "hm5_phase1_press" : "hm5_phase2_frenzy";
+    const d = Math.max(8, int(baseDmg, 12));
+    if (bossId.startsWith("liza_ex_")) {
+      return phase === 1
+        ? { id, name: "Архивный отжим +5", type: "steal_block_hit", dmg: Math.max(10, Math.round(d * 0.9)), poison: 2, block: 8 }
+        : { id, name: "Хор бывших +5", type: "multi", hits: 2, dmg: Math.max(7, Math.round(d * 0.7)), burn: 2, block: 10 };
+    }
+    if (bossId.startsWith("rita_")) {
+      return phase === 1
+        ? { id, name: "Счёт за алименты +5", type: "tax", dmg: Math.max(10, Math.round(d * 0.9)), tax: 1, block: 10 }
+        : { id, name: "Созвон без перерыва +5", type: "choke", dmg: Math.max(12, Math.round(d * 1.1)), drain: 1, weak: 1 };
+    }
+    if (bossId.startsWith("act4_")) {
+      return phase === 1
+        ? { id, name: "Дымный пробой +5", type: "pierce", dmg: Math.max(10, Math.round(d * 0.85)), burn: 3 }
+        : { id, name: "Тень Дым'ОК +5", type: "drain", dmg: Math.max(12, Math.round(d * 1.15)), heal: 18, vuln: 1 };
+    }
+    if (bossId === "super_ex") {
+      return phase === 1
+        ? { id, name: "Хтонический срыв +5", type: "lightning", dmg: Math.max(11, Math.round(d * 0.9)), frost: 1 }
+        : { id, name: "Форма В: Без тормозов", type: "multi", hits: 3, dmg: Math.max(7, Math.round(d * 0.55)), poison: 2, burn: 2, block: 14 };
+    }
+    if (bossId === "vanya" || bossId === "vova" || bossId === "egor") {
+      return phase === 1
+        ? { id, name: "Душный зажим +5", type: "choke", dmg: Math.max(9, Math.round(d * 0.9)), drain: 1 }
+        : { id, name: "Двойной наезд +5", type: "multi", hits: 2, dmg: Math.max(7, Math.round(d * 0.7)), vuln: 1 };
+    }
+    if (bossId === "denis" || bossId === "vlad1" || bossId === "tolya") {
+      return phase === 1
+        ? { id, name: "Срез защиты +5", type: "steal_block_hit", dmg: Math.max(10, Math.round(d * 0.9)), poison: 2 }
+        : { id, name: "Выкачка сил +5", type: "drain", dmg: Math.max(11, Math.round(d * 1.1)), heal: 14, weak: 1 };
+    }
+    if (bossId === "vlad2" || bossId === "nikita" || bossId === "kidala_bilety") {
+      return phase === 1
+        ? { id, name: "Налог на ход +5", type: "tax", dmg: Math.max(10, Math.round(d * 0.9)), tax: 1, burn: 2 }
+        : { id, name: "Пробитие схемы +5", type: "pierce", dmg: Math.max(11, Math.round(d * 1.05)), frost: 1, block: 10 };
+    }
+    if (bossId === "alena_ploskogubcy" || bossId === "arina_vozvrat" || bossId === "pyatiletnyaya") {
+      return phase === 1
+        ? { id, name: "Тяжёлый груз +5", type: "debuff_depress", dmg: Math.max(10, Math.round(d * 0.95)), block: 10 }
+        : { id, name: "Разряд финала +5", type: "lightning", dmg: Math.max(12, Math.round(d * 1.15)), weak: 1, vuln: 1, block: 12 };
+    }
+    return phase === 1
+      ? { id, name: "Накат +5", type: "attack_debuff", dmg: Math.max(10, Math.round(d * 0.9)), vuln: 1, block: 8 }
+      : { id, name: "Пиздец без тормозов", type: "attack_debuff", dmg: Math.max(12, Math.round(d * 1.25)), weak: 1, block: 12 };
+  };
   if (difficulty >= 5 && !boss.is_creep && boss.moves.length >= 2) {
     boss.moves = boss.moves.map((m: Record<string, any>, idx: number) => (
       idx === 1 && Number(m.dmg) > 0
@@ -642,19 +689,7 @@ export function simulateBattle(
         : m
     ));
     if (!boss.moves.some((m: Record<string, any>) => m.id === "hm5_phase1_press")) {
-      const p1Name = boss.id.startsWith("liza_ex_") ? "Архивный прессинг +5"
-        : boss.id.startsWith("rita_") ? "Созвон-прессинг +5"
-          : boss.id.startsWith("act4_") ? "Дымный пробой +5"
-            : boss.id === "super_ex" ? "Хтонический срыв +5"
-              : "Накат +5";
-      boss.moves.push({
-        id: "hm5_phase1_press",
-        name: p1Name,
-        type: "attack_debuff",
-        dmg: Math.max(10, Math.round((Number(boss.moves[0]?.dmg) || int(boss.atk) || 12) * 0.9)),
-        vuln: 1,
-        block: 8,
-      });
+      boss.moves.push(buildHm5PatternMove(boss.id, 1, Number(boss.moves[0]?.dmg) || int(boss.atk) || 12));
     }
   }
   const sState = state as Record<string, any>;
@@ -729,19 +764,7 @@ export function simulateBattle(
         if (Number(m.dmg) > 0) m.dmg = Math.round(Number(m.dmg) * 1.2);
       }
       if (!boss.is_creep && boss.moves.length >= 2 && !boss.moves.some((m: Record<string, any>) => m.id === "hm5_phase2_frenzy")) {
-        const p2Name = boss.id.startsWith("liza_ex_") ? "Хор бывших +5"
-          : boss.id.startsWith("rita_") ? "Ярость развода +5"
-            : boss.id.startsWith("act4_") ? "Тень Дым'ОК +5"
-              : boss.id === "super_ex" ? "Форма В: Без тормозов"
-                : "Пиздец без тормозов";
-        boss.moves.push({
-          id: "hm5_phase2_frenzy",
-          name: p2Name,
-          type: "attack_debuff",
-          dmg: Math.max(12, Math.round((Number(boss.atk) || int(boss.moves[0]?.dmg) || 14) * 1.25)),
-          weak: 1,
-          block: 12,
-        });
+        boss.moves.push(buildHm5PatternMove(boss.id, 2, Number(boss.atk) || int(boss.moves[0]?.dmg) || 14));
       }
     }
     boss.reflect = Math.max(boss.reflect, int(boss.phase2.reflect));

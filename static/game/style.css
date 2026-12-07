@@ -8429,7 +8429,7 @@ body:has(#screen-battle.active) #btn-home { display: none; }
 .hm-mods-group summary { cursor: pointer; font-weight: bold; color: #f0c975; padding: 4px 0; }
 @media (orientation: portrait) {
   .hero-arena-name { display: none; }
-  #screen-battle.active .portrait-battle-lock {
+  body:not(.allow-portrait-battle) #screen-battle.active .portrait-battle-lock {
     display: flex;
     position: fixed;
     inset: 0;
@@ -8440,7 +8440,23 @@ body:has(#screen-battle.active) #btn-home { display: none; }
     text-align: center;
     padding: 24px;
   }
-  #screen-battle.active > :not(#portrait-battle-lock) {
+  body:not(.allow-portrait-battle) #screen-battle.active > :not(#portrait-battle-lock) {
     visibility: hidden;
+  }
+}
+
+@keyframes sprite-breathe {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-2px) scaleY(1.03); }
+}
+#screen-battle.active #hero-avatar.hero-sprite-pose,
+#screen-battle.active #boss-avatar {
+  transform-origin: bottom center;
+  animation: sprite-breathe 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  #screen-battle.active #hero-avatar.hero-sprite-pose,
+  #screen-battle.active #boss-avatar {
+    animation: none;
   }
 }

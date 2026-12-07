@@ -5297,6 +5297,11 @@ const syncBmSoundLabel = () => {
   const muted = $("btn-sound")?.getAttribute("aria-pressed") === "false";
   b.textContent = muted ? "🔇 Звук: Выкл" : "🔊 Звук: Вкл";
 };
+try { if (sessionStorage.getItem("allow_portrait_battle") === "1") document.body.classList.add("allow-portrait-battle"); } catch {}
+if ($("btn-portrait-override")) $("btn-portrait-override").onclick = () => {
+  document.body.classList.add("allow-portrait-battle");
+  try { sessionStorage.setItem("allow_portrait_battle", "1"); } catch {}
+};
 if ($("btn-battle-menu")) $("btn-battle-menu").onclick = () => { window.GameSFX.click(); syncBmSoundLabel(); if ($("modal-battle-menu")) $("modal-battle-menu").classList.remove("hidden"); };
 if ($("btn-bm-sound")) $("btn-bm-sound").onclick = () => { $("btn-sound")?.click(); syncBmSoundLabel(); };
 if ($("btn-bm-close")) $("btn-bm-close").onclick = () => { if ($("modal-battle-menu")) $("modal-battle-menu").classList.add("hidden"); };

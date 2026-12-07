@@ -47,7 +47,8 @@
       "Canonical ids are additive: add new entities, never rename or delete a legacy id.",
       "Scene ids mirror the stable story path as scene:<legacy_path>.",
       "Runtime progress aliases are act_<legacy_act_id> and chapter_<legacy_chapter_key> for player_campaign_progress.act_id/chapter_id.",
-      "The final story boss has aftermath null by design; its closure scene is epilogue."
+      "The final story boss has aftermath null by design; its closure scene is epilogue.",
+      "content_ids.acts is the frozen legacy 2-part Tanya contract; content_ids.acts_v1 is the canonical 5-act GDD v1.0 contract."
     ],
     "acts": {
       "act:1": {
