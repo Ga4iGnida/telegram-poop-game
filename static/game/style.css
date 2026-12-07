@@ -8193,9 +8193,31 @@ html.animations-off .status-chip { animation: none !important; transition: none 
   }
   #screen-battle .hero-zone .portrait-mini,
   #screen-battle .boss-zone .portrait-box {
-    width: clamp(56px, 20vh, 118px);
-    height: clamp(56px, 20vh, 118px);
-    box-shadow: 0 10px 18px rgba(0, 0, 0, 0.72);
+    width: clamp(78px, 24vh, 148px);
+    height: clamp(78px, 24vh, 148px);
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    position: relative;
+  }
+  #screen-battle .hero-zone .portrait-mini::after,
+  #screen-battle .boss-zone .portrait-box::after {
+    content: "";
+    position: absolute;
+    left: 16%;
+    right: 16%;
+    bottom: -3px;
+    height: 10px;
+    background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0) 72%);
+    pointer-events: none;
+    z-index: -1;
+  }
+  #screen-battle #hero-avatar,
+  #screen-battle #boss-avatar {
+    object-fit: contain;
+    background: transparent;
+    border: none;
   }
   #screen-battle .hero-arena-name {
     font-size: calc(10px * var(--fs));
@@ -8363,22 +8385,46 @@ html.animations-off .status-chip { animation: none !important; transition: none 
   #screen-battle .summon-bar {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 10px;
+    gap: 8px;
     width: 100%;
-    padding: 0 6px;
+    padding: 0 4px;
     align-items: end;
+    overflow: visible;
   }
   #screen-battle .summon-bar.hidden {
     display: none;
   }
   #screen-battle .summon-half {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 4px;
-    align-items: center;
+    align-items: flex-end;
+    overflow: visible;
   }
   #screen-battle .summon-half-hero { justify-content: flex-start; }
   #screen-battle .summon-half-boss { justify-content: flex-end; }
+  #screen-battle .summon-chip {
+    min-width: 42px;
+    max-width: 58px;
+    padding: 2px 3px;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    border-radius: 6px;
+  }
+  #screen-battle .summon-chip .summon-portrait-img {
+    width: 30px;
+    height: 30px;
+    border-radius: 4px;
+  }
+  #screen-battle .summon-chip .summon-name,
+  #screen-battle .summon-chip .summon-tags {
+    display: none;
+  }
+  #screen-battle .summon-chip .summon-stats {
+    font-size: calc(8.5px * var(--fs));
+    line-height: 1.1;
+  }
   #screen-battle .hand-container {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: "deck cards end" "deck cards sort";
@@ -8460,3 +8506,57 @@ body:has(#screen-battle.active) #btn-home { display: none; }
     animation: none;
   }
 }
+
+.overhead-effects {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+  margin-bottom: 3px;
+  max-width: 155px;
+  min-height: 18px;
+  z-index: 14;
+  cursor: pointer;
+}
+.ov-eff-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: calc(9px * var(--fs));
+  font-weight: 700;
+  line-height: 1.15;
+  background: rgba(10, 12, 11, 0.9);
+  border: 1px solid rgba(216, 184, 112, 0.5);
+  color: #f4e6c2;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+.ov-eff-pill.is-debuff { border-color: rgba(224, 93, 56, 0.78); color: #ffb3a7; }
+.ov-eff-pill.is-buff { border-color: rgba(118, 214, 138, 0.72); color: #c8f7d2; }
+
+@keyframes hero-melee-dash {
+  0% { transform: translateX(0) scale(1); }
+  35% { transform: translateX(clamp(120px, 34vw, 320px)) rotate(4deg) scale(1.04); }
+  55% { transform: translateX(clamp(130px, 36vw, 340px)) rotate(6deg) scale(1.08); }
+  100% { transform: translateX(0) scale(1); }
+}
+@keyframes hero-ranged-cast {
+  0% { transform: translateX(0); }
+  35% { transform: translateX(18px) scale(1.04); }
+  100% { transform: translateX(0); }
+}
+@keyframes hero-hit-knock {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-14px) rotate(-4deg); }
+  60% { transform: translateX(6px); }
+}
+@keyframes hero-ult-rise {
+  0% { transform: translateY(0) scale(1); filter: brightness(1); }
+  45% { transform: translateY(-10px) scale(1.1); filter: brightness(1.25); }
+  100% { transform: translateY(0) scale(1); filter: brightness(1); }
+}
+#hero-portrait-box.hero-lunge-melee { z-index: 35; animation: hero-melee-dash 0.44s cubic-bezier(0.22, 1, 0.36, 1); }
+#hero-portrait-box.hero-lunge-ranged { z-index: 25; animation: hero-ranged-cast 0.36s ease-out; }
+#hero-portrait-box.hero-hit-shake { animation: hero-hit-knock 0.36s ease-out; }
+#hero-portrait-box.hero-ult-aura { z-index: 30; animation: hero-ult-rise 0.6s ease-out; }

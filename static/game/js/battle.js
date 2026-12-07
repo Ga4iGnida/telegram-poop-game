@@ -474,7 +474,8 @@ function renderSummons() {
     const sumArt = resolveSummonArt(s);
     const portHtml = `<img class="summon-portrait-img" src="${escHtml(sumArt)}" onerror="this.outerHTML='<span class=\\'summon-portrait\\'>${escHtml(glyph)}</span>'" alt="" />`;
     const isTargeted = enemy && state.targetSummonId === s.id && !taunt;
-    return `<div class="summon-chip${enemy ? " is-enemy" : ""}${taunt ? " is-taunt" : ""}${isTargeted ? " is-targeted" : ""}"${enemy ? ` data-target-summon="${escHtml(s.id)}"` : ""}>${portHtml}${taunt ? `<span class="summon-shield" title="Таунт">${ico("shield", "px-ico-sm")}</span>` : ""}<span class="summon-name">${escHtml(s.name)}</span><span class="summon-stats">${Math.round(Number(s.atk) || 0)}/${Math.max(0, Math.round(Number(s.hp) || 0))}</span><span class="summon-tags">${tags.join(" · ")}</span></div>`;
+    const tipText = s.name + (tags.length ? " · " + tags.join(", ") : "");
+    return `<div class="summon-chip${enemy ? " is-enemy" : ""}${taunt ? " is-taunt" : ""}${isTargeted ? " is-targeted" : ""}" title="${escHtml(tipText)}"${enemy ? ` data-target-summon="${escHtml(s.id)}"` : ""}>${portHtml}${taunt ? `<span class="summon-shield" title="Таунт">${ico("shield", "px-ico-sm")}</span>` : ""}<span class="summon-name">${escHtml(s.name)}</span><span class="summon-stats">${Math.round(Number(s.atk) || 0)}/${Math.max(0, Math.round(Number(s.hp) || 0))}</span><span class="summon-tags">${tags.join(" · ")}</span></div>`;
   };
   bar.innerHTML = `<div class="summon-half summon-half-hero">${player.map((s) => chip(s, false)).join("")}</div><div class="summon-half summon-half-boss">${enemies.map((s) => chip(s, true)).join("")}</div>`;
   bar.querySelectorAll("[data-target-summon]").forEach((el) => {
@@ -679,6 +680,15 @@ window.playHeroPose = function playHeroPose(pose = "idle", durationMs = 450) {
       if (cfgH && cfgH.avatar) el.src = cfgH.avatar;
     };
   }
+  const box = $("hero-portrait-box");
+  if (box) {
+    box.classList.remove("hero-lunge-melee", "hero-lunge-ranged", "hero-hit-shake", "hero-ult-aura");
+    void box.offsetWidth;
+    if (pose === "atk_melee") box.classList.add("hero-lunge-melee");
+    else if (pose === "atk_ranged") box.classList.add("hero-lunge-ranged");
+    else if (pose === "hit") box.classList.add("hero-hit-shake");
+    else if (pose === "ult") box.classList.add("hero-ult-aura");
+  }
   if (state._heroPoseTimer) clearTimeout(state._heroPoseTimer);
   if (pose !== "idle" && pose !== "victory" && pose !== "defeat" && durationMs > 0) {
     state._heroPoseTimer = setTimeout(() => {
@@ -687,6 +697,8 @@ window.playHeroPose = function playHeroPose(pose = "idle", durationMs = 450) {
       const curEl = $("hero-avatar");
       const curHid = state.heroId || "tanya";
       if (curEl) curEl.src = `/game/assets/sprites/${curHid}_idle.webp`;
+      const curBox = $("hero-portrait-box");
+      if (curBox) curBox.classList.remove("hero-lunge-melee", "hero-lunge-ranged", "hero-hit-shake", "hero-ult-aura");
     }, VIS(durationMs));
   }
 };
@@ -4699,6 +4711,21 @@ function renderBattle() {
     state._bossEffectsList = bossEntries;
     if ($("btn-boss-effects")) $("btn-boss-effects").textContent = `Эффекты (${bossEntries.length})`;
   }
+  const bOvEl = $("boss-overhead-effects");
+  if (bOvEl) {
+    const bOv = [];
+    if (b.poison > 0) bOv.push(`<span class="ov-eff-pill is-debuff" title="Яд: ${b.poison}">☠️${b.poison}</span>`);
+    if (b.burn > 0) bOv.push(`<span class="ov-eff-pill is-debuff" title="Ожог: ${b.burn}">🔥${b.burn}</span>`);
+    if (b.frostTurns > 0) bOv.push(`<span class="ov-eff-pill is-debuff" title="Мороз (${b.frostTurns} х.)">❄️${b.frostTurns}</span>`);
+    if (b.weakTurns > 0) bOv.push(`<span class="ov-eff-pill is-debuff" title="Слабость (${b.weakTurns} х.)">⬇️${b.weakTurns}</span>`);
+    if (b.vulnTurns > 0) bOv.push(`<span class="ov-eff-pill is-debuff" title="Уязвимость (${b.vulnTurns} х.)">🎯${b.vulnTurns}</span>`);
+    if (b.evadeTurns > 0) bOv.push(`<span class="ov-eff-pill is-buff" title="Уклонение (${b.evadeTurns} х.)">💨${b.evadeTurns}</span>`);
+    if (b.reflectTurns > 0) bOv.push(`<span class="ov-eff-pill is-buff" title="Шипы (${b.reflectTurns} х.)">🛡️${b.reflectTurns}</span>`);
+    if (b.atkBonus !== 0) bOv.push(`<span class="ov-eff-pill ${b.atkBonus > 0 ? "is-buff" : "is-debuff"}" title="АТК ${b.atkBonus > 0 ? "+" : ""}${b.atkBonus}">⚔️${b.atkBonus > 0 ? "+" : ""}${b.atkBonus}</span>`);
+    if (b.stunned) bOv.push(`<span class="ov-eff-pill is-debuff" title="Оглушён">💫</span>`);
+    bOvEl.innerHTML = bOv.join("");
+    bOvEl.onclick = () => { window.GameSFX.click(); openBattleEffectsModal("boss"); };
+  }
 
   const intentEl = $("boss-intent");
   if (b.stunned) {
@@ -4853,6 +4880,22 @@ function renderBattle() {
   if (state) {
     state._heroEffectsList = hSt.map((s) => ({ title: s.html.replace(/<[^>]*>/g, "").trim(), desc: s.tip, isHm: false }));
     if ($("btn-hero-effects")) $("btn-hero-effects").textContent = `Баффы (${hSt.length})`;
+  }
+  const hOvEl = $("hero-overhead-effects");
+  if (hOvEl) {
+    const hOv = [];
+    if (h.poison > 0) hOv.push(`<span class="ov-eff-pill is-debuff" title="Яд: ${h.poison}">☠️${h.poison}</span>`);
+    if (h.burn > 0) hOv.push(`<span class="ov-eff-pill is-debuff" title="Ожог: ${h.burn}">🔥${h.burn}</span>`);
+    if (h.frostTurns > 0) hOv.push(`<span class="ov-eff-pill is-debuff" title="Мороз (${h.frostTurns} х.)">❄️${h.frostTurns}</span>`);
+    if (h.depressionTurns > 0) hOv.push(`<span class="ov-eff-pill is-debuff" title="Депрессия (${h.depressionTurns} х.)">😔${h.depressionTurns}</span>`);
+    if (h.vulnerableTurns > 0) hOv.push(`<span class="ov-eff-pill is-debuff" title="Слухи (${h.vulnerableTurns} х.)">🎯${h.vulnerableTurns}</span>`);
+    if (h.healCut) hOv.push(`<span class="ov-eff-pill is-debuff" title="Снижение хила">🚫❤️</span>`);
+    if (h.cardTax > 0) hOv.push(`<span class="ov-eff-pill is-debuff" title="Налог +${h.cardTax} ОД">⚡+${h.cardTax}</span>`);
+    if (h.berserkReady) hOv.push(`<span class="ov-eff-pill is-buff" title="Натиск +30%">⚔️</span>`);
+    if (h.reflectTurns > 0) hOv.push(`<span class="ov-eff-pill is-buff" title="Отражение (${h.reflectTurns} х.)">🛡️${h.reflectTurns}</span>`);
+    if (h.combo >= 2) hOv.push(`<span class="ov-eff-pill is-buff" title="Комбо ×${h.combo}">🔥×${h.combo}</span>`);
+    hOvEl.innerHTML = hOv.join("");
+    hOvEl.onclick = () => { window.GameSFX.click(); openBattleEffectsModal("hero"); };
   }
   syncTeamGuardIndicator();
 

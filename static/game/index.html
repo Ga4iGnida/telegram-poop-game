@@ -72,8 +72,8 @@
   </script>
   <script src="https://telegram.org/js/games.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="/game/fonts/fonts.css?v=4571df9830" />
-  <link rel="stylesheet" href="/game/style.min.css?v=4571df9830" />
+  <link rel="stylesheet" href="/game/fonts/fonts.css?v=2e02f818cb" />
+  <link rel="stylesheet" href="/game/style.min.css?v=2e02f818cb" />
 </head>
 <body>
   <div id="crt-overlay" aria-hidden="true"></div>
@@ -496,6 +496,7 @@
         </div>
 
         <div class="boss-card-row">
+          <div id="boss-overhead-effects" class="overhead-effects" aria-label="Эффекты врага"></div>
           <div class="portrait-box boss-portrait clickable" id="boss-portrait-box" role="button" tabindex="0" data-kbd="1" aria-label="Открыть описание врага" title="Нажми, чтобы открыть описание врага">
             <img id="boss-avatar" src="/game/assets/card_back.jpg" alt="Босс" />
             <span class="inspect-badge" aria-hidden="true">?</span>
@@ -524,6 +525,7 @@
         <div class="hero-stats-box" id="hero-stats-box">
           <div class="hero-head">
             <div class="hero-portrait-wrap">
+              <div id="hero-overhead-effects" class="overhead-effects" aria-label="Эффекты героя"></div>
               <div class="portrait-mini" id="hero-portrait-box">
                 <img id="hero-avatar" src="/game/assets/chars/tanya.webp" alt="Таня" />
                 <div id="hero-float-layer" class="float-layer"></div>
@@ -1145,21 +1147,21 @@
     </div>
   </div>
 
-  <script src="/game/sfx.min.js?v=4571df9830"></script>
-  <script src="/game/js/state_vfx.min.js?v=4571df9830"></script>
-  <script src="/game/js/story_dossier.min.js?v=4571df9830"></script>
-  <script src="/game/js/deck.min.js?v=4571df9830"></script>
-  <script src="/game/js/raid.min.js?v=4571df9830"></script>
-  <script src="/game/js/combat/combat-core.min.js?v=4571df9830"></script>
-  <script src="/game/js/combat_dots.min.js?v=4571df9830"></script>
-  <script src="/game/js/combat_ults.min.js?v=4571df9830"></script>
-  <script src="/game/js/battle.min.js?v=4571df9830"></script>
-  <script src="/game/js/live_update.min.js?v=4571df9830"></script>
-  <script src="/game/js/events_hub.min.js?v=4571df9830"></script>
-  <script src="/game/js/profile_tree.min.js?v=4571df9830"></script>
-  <script src="/game/js/shop_cases.min.js?v=4571df9830"></script>
-  <script src="/game/js/tutorial_hub.min.js?v=4571df9830"></script>
-  <script src="/game/js/result_card.min.js?v=4571df9830"></script>
-  <script src="/game/js/boot.min.js?v=4571df9830"></script>
+  <script src="/game/sfx.min.js?v=2e02f818cb"></script>
+  <script src="/game/js/state_vfx.min.js?v=2e02f818cb"></script>
+  <script src="/game/js/story_dossier.min.js?v=2e02f818cb"></script>
+  <script src="/game/js/deck.min.js?v=2e02f818cb"></script>
+  <script src="/game/js/raid.min.js?v=2e02f818cb"></script>
+  <script src="/game/js/combat/combat-core.min.js?v=2e02f818cb"></script>
+  <script src="/game/js/combat_dots.min.js?v=2e02f818cb"></script>
+  <script src="/game/js/combat_ults.min.js?v=2e02f818cb"></script>
+  <script src="/game/js/battle.min.js?v=2e02f818cb"></script>
+  <script src="/game/js/live_update.min.js?v=2e02f818cb"></script>
+  <script src="/game/js/events_hub.min.js?v=2e02f818cb"></script>
+  <script src="/game/js/profile_tree.min.js?v=2e02f818cb"></script>
+  <script src="/game/js/shop_cases.min.js?v=2e02f818cb"></script>
+  <script src="/game/js/tutorial_hub.min.js?v=2e02f818cb"></script>
+  <script src="/game/js/result_card.min.js?v=2e02f818cb"></script>
+  <script src="/game/js/boot.min.js?v=2e02f818cb"></script>
 </body>
 </html>
