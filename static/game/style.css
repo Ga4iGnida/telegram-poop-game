@@ -8180,7 +8180,10 @@ html.animations-off .status-chip { animation: none !important; transition: none 
     flex: 0 1 auto;
     width: auto;
     max-width: none;
-    padding: 6px 8px;
+    padding: 4px 6px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
   }
   #screen-battle .hero-portrait-wrap {
     display: flex;
@@ -8188,11 +8191,21 @@ html.animations-off .status-chip { animation: none !important; transition: none 
     align-items: center;
     gap: 3px;
   }
+  #screen-battle .hero-zone .portrait-mini,
+  #screen-battle .boss-zone .portrait-box {
+    width: clamp(56px, 20vh, 118px);
+    height: clamp(56px, 20vh, 118px);
+    box-shadow: 0 10px 18px rgba(0, 0, 0, 0.72);
+  }
   #screen-battle .hero-arena-name {
     font-size: calc(10px * var(--fs));
     color: #f4e6c2;
     text-align: center;
-    max-width: 82px;
+    max-width: 96px;
+    padding: 1px 6px;
+    background: rgba(10, 12, 11, 0.78);
+    border: 1px solid rgba(216, 184, 112, 0.35);
+    border-radius: 4px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -8202,49 +8215,86 @@ html.animations-off .status-chip { animation: none !important; transition: none 
     top: max(6px, env(safe-area-inset-top, 0px));
     left: max(10px, env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px));
     z-index: 56;
-    width: clamp(190px, 28vw, 275px);
-    padding: 5px 8px;
-    background: rgba(12, 14, 13, 0.86);
-    border: 1px solid rgba(216, 184, 112, 0.4);
+    width: clamp(165px, 24vw, 232px);
+    padding: 4px 6px;
+    background: rgba(12, 14, 13, 0.88);
+    border: 1px solid rgba(216, 184, 112, 0.42);
+    border-radius: 6px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
   }
+  #screen-battle .hero-bars .hp-bar-wrap { height: 13px; }
+  #screen-battle .hero-bars .rage-wrap { height: 10px; }
+  #screen-battle .hero-bars .hero-name-line { gap: 4px; font-size: calc(10px * var(--fs)); }
+  #screen-battle .hero-bars .hero-combat-stats { gap: 4px; }
+  #screen-battle .hero-bars .combat-stat-pill { font-size: calc(8px * var(--fs)); padding: 1px 4px; }
   #screen-battle #hero-synergies {
     position: static;
     display: flex;
     flex-wrap: nowrap;
     align-items: center;
     gap: 3px;
-    margin: 2px 0 0;
-    padding: 2px 4px;
+    margin: 1px 0 0;
+    padding: 1px 3px;
     background: rgba(8, 10, 9, 0.72);
     border: 1px solid rgba(216, 184, 112, 0.25);
     box-shadow: none;
+    overflow: hidden;
   }
   #screen-battle #hero-statuses,
   #screen-battle #boss-statuses {
     display: none !important;
   }
+  #screen-battle .battle-log {
+    position: fixed;
+    top: max(6px, env(safe-area-inset-top, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    width: clamp(140px, 32vw, 330px);
+    max-height: 44px;
+    padding: 4px 8px !important;
+    margin: 0;
+    z-index: 56;
+    background: rgba(10, 12, 11, 0.88);
+    border: 1px solid rgba(216, 184, 112, 0.35);
+    border-radius: 6px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+    text-align: center;
+    font-size: calc(9.5px * var(--fs));
+    line-height: 1.25;
+    white-space: normal;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
   #screen-battle .boss-hud-top {
     position: fixed;
-    top: calc(36px + max(6px, env(safe-area-inset-top, 0px)));
-    right: max(10px, env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px));
+    top: max(6px, env(safe-area-inset-top, 0px));
+    right: calc(40px + max(8px, env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px)));
     z-index: 56;
-    width: clamp(200px, 30vw, 310px);
-    padding: 5px 8px;
-    background: rgba(12, 14, 13, 0.86);
+    width: clamp(172px, 25vw, 240px);
+    padding: 4px 6px;
+    background: rgba(12, 14, 13, 0.88);
     border: 1px solid rgba(224, 93, 56, 0.45);
+    border-radius: 6px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
   }
+  #screen-battle .boss-hud-top .hp-bar-wrap { height: 13px; }
+  #screen-battle .boss-hud-top .boss-top-meta { gap: 4px; font-size: calc(8.5px * var(--fs)); }
+  #screen-battle .boss-hud-top .intent-box { padding: 2px 5px; font-size: calc(9px * var(--fs)); }
   #screen-battle .boss-zone {
-    padding: 6px 8px;
+    padding: 4px 6px;
     width: auto;
     max-width: 190px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
   }
   #screen-battle .boss-card-row {
     flex-direction: column;
@@ -8275,27 +8325,42 @@ html.animations-off .status-chip { animation: none !important; transition: none 
   #screen-battle .summon-half-hero { justify-content: flex-start; }
   #screen-battle .summon-half-boss { justify-content: flex-end; }
   #screen-battle .hand-container {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "cards end" "cards sort";
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "deck cards end" "deck cards sort";
   }
   #screen-battle .deck-pill {
-    position: fixed;
-    left: max(8px, env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px));
-    bottom: clamp(104px, 30vh, 210px);
-    z-index: 54;
-    background: rgba(12, 14, 13, 0.82);
-    border: 1px solid rgba(216, 184, 112, 0.35);
-    padding: 3px 5px;
+    position: static;
+    grid-area: deck;
+    background: rgba(12, 14, 13, 0.86);
+    border: 1px solid rgba(216, 184, 112, 0.38);
+    border-radius: 6px;
+    padding: 4px 6px;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 2px;
-    max-width: 68px;
+    max-width: 72px;
+    align-self: center;
   }
 }
 
 .portrait-battle-lock { display: none; }
 .battle-only-btn { display: none; }
-body:has(#screen-battle.active) .battle-only-btn { display: inline-flex; align-items: center; }
+body:has(#screen-battle.active) #btn-battle-menu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  font-size: 16px;
+  line-height: 1;
+  border-radius: 6px;
+  border: 1px solid rgba(216, 184, 112, 0.45);
+  background: rgba(12, 14, 13, 0.86);
+  color: #f4e6c2;
+}
+body:has(#screen-battle.active) #btn-minimize-battle,
+body:has(#screen-battle.active) #btn-sound,
 body:has(#screen-battle.active) #btn-home { display: none; }
 .effects-pill-btn { padding: 2px 6px; font-size: calc(8.5px * var(--fs)); line-height: 1.15; }
 .hm-mods-group summary { cursor: pointer; font-weight: bold; color: #f0c975; padding: 4px 0; }

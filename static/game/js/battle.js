@@ -5291,7 +5291,14 @@ function openBattleEffectsModal(who) {
 if ($("btn-hero-effects")) $("btn-hero-effects").onclick = () => { window.GameSFX.click(); openBattleEffectsModal("hero"); };
 if ($("btn-boss-effects")) $("btn-boss-effects").onclick = () => { window.GameSFX.click(); openBattleEffectsModal("boss"); };
 if ($("btn-effects-close")) $("btn-effects-close").onclick = () => { if ($("modal-battle-effects")) $("modal-battle-effects").classList.add("hidden"); };
-if ($("btn-battle-menu")) $("btn-battle-menu").onclick = () => { window.GameSFX.click(); if ($("modal-battle-menu")) $("modal-battle-menu").classList.remove("hidden"); };
+const syncBmSoundLabel = () => {
+  const b = $("btn-bm-sound");
+  if (!b) return;
+  const muted = $("btn-sound")?.getAttribute("aria-pressed") === "false";
+  b.textContent = muted ? "🔇 Звук: Выкл" : "🔊 Звук: Вкл";
+};
+if ($("btn-battle-menu")) $("btn-battle-menu").onclick = () => { window.GameSFX.click(); syncBmSoundLabel(); if ($("modal-battle-menu")) $("modal-battle-menu").classList.remove("hidden"); };
+if ($("btn-bm-sound")) $("btn-bm-sound").onclick = () => { $("btn-sound")?.click(); syncBmSoundLabel(); };
 if ($("btn-bm-close")) $("btn-bm-close").onclick = () => { if ($("modal-battle-menu")) $("modal-battle-menu").classList.add("hidden"); };
 if ($("btn-bm-settings")) $("btn-bm-settings").onclick = () => {
   if ($("modal-battle-menu")) $("modal-battle-menu").classList.add("hidden");
