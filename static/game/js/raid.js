@@ -606,6 +606,7 @@ async function _doSyncRaidToServer(runFinished = false, runWon = false, battleWo
       body: JSON.stringify({
         token: TOKEN,
         run_id: state.runId,
+        battle_id: state.serverBattleId || "",
         run_damage: state.raid.runDamage || 0,
         kents_killed: state.raid.kentsKilled || 0,
         unlocked_pct: Math.max(0, 100 - (state.raid.kentsKilled || 0) * 5),
@@ -921,6 +922,7 @@ async function postSoloCheckpoint({ boss_hp = null, phase_index = null, battleWo
       body: JSON.stringify({
         token: TOKEN,
         run_id: state.runId,
+        battle_id: state.serverBattleId || "",
         event_id: r.eventId,
         kents_killed: r.kentsKilled || 0,
         phase_index: pi,

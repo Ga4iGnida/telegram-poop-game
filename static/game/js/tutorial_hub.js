@@ -1,8 +1,10 @@
 // Module: tutorial_hub.js
 // Единый обучающий хаб: все системы игры в одном экране.
 
-// shortcut: progress is device-wide, not per Telegram account; scope by PLAYER.user_id if needed.
-const TUT_HUB_KEY = "tanya_tut_hub_v1";
+function tutHubKey() {
+  const uid = typeof PLAYER !== "undefined" && PLAYER && PLAYER.user_id ? String(PLAYER.user_id) : "";
+  return uid ? `tanya_tut_hub_v1_${uid}` : "tanya_tut_hub_v1";
+}
 
 const TUT_HUB_MODULES = [
   {
@@ -372,7 +374,7 @@ let tutHubOpenId = null;
 
 function getTutHubSeen() {
   try {
-    const raw = localStorage.getItem(TUT_HUB_KEY);
+    const raw = localStorage.getItem(tutHubKey());
     const arr = raw ? JSON.parse(raw) : [];
     return Array.isArray(arr) ? arr.filter((id) => typeof id === "string") : [];
   } catch (_) {
@@ -382,7 +384,7 @@ function getTutHubSeen() {
 
 function saveTutHubSeen(ids) {
   try {
-    localStorage.setItem(TUT_HUB_KEY, JSON.stringify(ids));
+    localStorage.setItem(tutHubKey(), JSON.stringify(ids));
   } catch (_) {}
 }
 
@@ -638,7 +640,7 @@ if ($("btn-tut-hub-reset")) {
     window.GameSFX.click();
     if (!window.confirm("Сбросить прогресс обучения?")) return;
     try {
-      localStorage.removeItem(TUT_HUB_KEY);
+      localStorage.removeItem(tutHubKey());
       localStorage.removeItem("tanya_tut_seen_v2");
     } catch (_) {}
     renderTutorialHub();

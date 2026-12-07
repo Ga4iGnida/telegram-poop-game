@@ -9,7 +9,8 @@ export type CombatAction =
   | { type: "play"; card: string; target_summon_id?: string }
   | { type: "end" }
   | { type: "ult" }
-  | { type: "ally"; ally: string; skill: string };
+  | { type: "ally"; ally: string; skill: string }
+  | { type: "swap"; hero?: string };
 
 export interface CombatBossMove {
   id?: string;
@@ -725,7 +726,7 @@ export function simulateBattle(
     state.draw_pile = state.draw_pile.map(mapCard);
     state.discard_pile = state.discard_pile.map(mapCard);
   };
-  const rotateTeamHero = (markInjured: boolean): boolean => {
+  const rotateTeamHero = (markInjured: boolean, targetHeroId?: string): boolean => {
     const rawRoster = (setup as Record<string, any>).team_roster;
     if (!Array.isArray(rawRoster) || rawRoster.length < 2) return false;
     const roster = rawRoster.map(String);
@@ -733,8 +734,10 @@ export function simulateBattle(
     if (markInjured && !injured.includes(hero.id)) injured.push(hero.id);
     sState.injured_heroes = injured;
     const idx = roster.indexOf(hero.id);
-    const nextHero = roster.find((hid, i) => i > idx && !injured.includes(hid))
-      || roster.find((hid) => hid !== hero.id && !injured.includes(hid));
+    const nextHero = targetHeroId
+      ? (roster.includes(targetHeroId) && targetHeroId !== hero.id && !injured.includes(targetHeroId) ? targetHeroId : undefined)
+      : (roster.find((hid, i) => i > idx && !injured.includes(hid))
+        || roster.find((hid) => hid !== hero.id && !injured.includes(hid)));
     if (!nextHero) return false;
     const prevHero = hero.id;
     const nextCfg = HERO_CACHE.get(nextHero);
@@ -746,6 +749,10 @@ export function simulateBattle(
     if (markInjured) hero.block = 0;
     hero.energy = Math.max(hero.energy, hero.energy_per_turn);
     swapHeroUniqueCards(prevHero, nextHero);
+    if (state.allies[nextHero]) delete state.allies[nextHero];
+    if (!markInjured && prevHero && prevHero !== nextHero && !state.allies[prevHero]) {
+      state.allies[prevHero] = { cd: 0, uses: 0, charge: 0, ultReady: false, unavailable_turns: 0, incapacitated: false };
+    }
     return true;
   };
   const triggerPhase2 = () => {
@@ -918,6 +925,7 @@ export function simulateBattle(
       }
     }
     if (direct) {
+      if (hero.weak_turns > 0) dmg = Math.max(1, Math.round(dmg * 0.65));
       dmg += hero.atk_transfer;
       const talentAtk = talent("atk_pct")
         + talent("combo_atk_pct") * Math.max(0, hero.combo - 1);
@@ -1005,8 +1013,8 @@ export function simulateBattle(
       hero.block -= blocked;
       hero.hp = Math.max(0, hero.hp - Math.max(0, hardmode.thorns - blocked));
     }
-    // Shatter happens even if the hit was fully absorbed by the shield.
-    if (wasBlock > 0 && boss.block === 0 && boss.hp > 0) {
+    // Shatter happens on direct hits even if the hit was fully absorbed by the shield.
+    if (direct && wasBlock > 0 && boss.block === 0 && boss.hp > 0) {
       const shatter = boss.id === "nikita" ? 14 : 4;
       boss.hp = Math.max(0, boss.hp - shatter);
       state.damage += shatter;
@@ -1454,7 +1462,12 @@ export function simulateBattle(
     const skillIndex = skills.findIndex((skill) => skill.id === skillId);
     if (!isUlt && skillIndex < 0) return "ally_skill_not_supported";
 
+    const hasExplicitAllyLv = setup.ally_levels?.[allyId] !== undefined;
     const level = Math.max(1, Math.min(10, int(setup.ally_levels?.[allyId], 1)));
+    if (!isUlt && hasExplicitAllyLv) {
+      const unlockLv = Number(skills[skillIndex]?.unlock_lv) || (skillIndex === 0 ? 1 : skillIndex === 1 ? 3 : 5);
+      if (level < unlockLv) return "ally_skill_locked";
+    }
     const skillLevel = (idx: number): number => {
       if (idx === 0) return level >= 9 ? 4 : level >= 6 ? 3 : level >= 2 ? 2 : 1;
       if (idx === 1) return level >= 9 ? 4 : level >= 6 ? 3 : level >= 3 ? 2 : 1;
@@ -1560,11 +1573,19 @@ export function simulateBattle(
     const scale = isUlt ? ultScale : skillScale;
     const scaled = (value: unknown): number => Math.round((Number(value) || 0) * scale);
 
+    const applyBonus3 = () => {
+      if (skillIndex === 2 && sympathyTier >= 5) {
+        dealBossDamage(6, true, false);
+        gainHeroBlock(4);
+      }
+    };
+
     if (skillId === "liza_shield") {
       hero.block += Math.max(0, int(skill.block, 11));
       hero.reflect_turns = Math.max(hero.reflect_turns, 1);
       hero.reflect_pct = Math.max(hero.reflect_pct, 0.5);
       dealBossDamage(Math.max(0, int(skill.dmg, 5)), true, false);
+      applyBonus3();
       return null;
     }
     if (skillId === "liza_table") {
@@ -1572,17 +1593,20 @@ export function simulateBattle(
       boss.atk_bonus = 0;
       boss.weak_turns = Math.max(boss.weak_turns, int(skill.weak, 2));
       dealBossDamage(Math.max(0, int(skill.dmg, 7)), true, false);
+      applyBonus3();
       return null;
     }
     if (skillId === "rita_bat") {
       const damage = !boss.is_creep && boss.rating >= 8 ? int(skill.dmg_high, 21) : int(skill.dmg, 15);
       dealBossDamage(Math.max(0, damage), true, false);
       boss.weak_turns = Math.max(boss.weak_turns, int(skill.weak, 2));
+      applyBonus3();
       return null;
     }
     if (skillId === "rita_carbonara") {
       healHero(Math.max(0, int(skill.heal, 14)));
       cleanseCommonDebuffs();
+      applyBonus3();
       return null;
     }
 
@@ -1725,7 +1749,18 @@ export function simulateBattle(
         hero.energy_penalty_next = Math.max(hero.energy_penalty_next, int(move.drain, 1));
       }
       if (kind === "drain" && Number(move.heal) > 0) {
-        boss.hp = Math.min(boss.max_hp, boss.hp + Math.max(0, int(move.heal)));
+        const rawHeal = Math.max(0, int(move.heal));
+        const actualHeal = boss.frost_turns > 0 ? Math.max(1, Math.round(rawHeal * 0.5)) : rawHeal;
+        boss.hp = Math.min(boss.max_hp, boss.hp + actualHeal);
+      }
+      if (kind === "lock_ally_cd") {
+        const lockTurns = Math.max(1, int(move.turns, 2));
+        for (const allyState of Object.values(state.allies)) {
+          allyState.unavailable_turns = Math.max(allyState.unavailable_turns || 0, lockTurns);
+        }
+      }
+      if (kind === "lock") {
+        hero.hand_penalty_next = Math.max(hero.hand_penalty_next, 1);
       }
     }
     const hadOffense = Number(move.dmg) > 0 || blockGain > 0 || Number(move.atk_up) > 0;
@@ -1848,21 +1883,25 @@ export function simulateBattle(
         ally.unavailable_turns -= 1;
       }
     }
-    if (difficulty >= 4 && state.turns === 2) {
+    if (difficulty >= 4 && state.turns >= 2) {
       const envPool = ["ally_freeze", "boss_fury", "energy_drain", "poison_mist", "cursed_aegis"] as const;
-      const picked = envPool[Math.min(envPool.length - 1, Math.floor(roll() * envPool.length))];
-      (state as Record<string, any>).active_env_mod = picked;
-      const firstReady = Object.values(state.allies).find((a) => !a.incapacitated && a.unavailable_turns <= 0);
-      if (picked === "ally_freeze" && firstReady) {
-        firstReady.unavailable_turns = 1;
-      } else if (picked === "boss_fury" && boss.hp > 0) {
-        boss.atk_bonus = Math.min(10, boss.atk_bonus + 2);
-      } else if (picked === "energy_drain") {
-        hero.energy = Math.max(0, hero.energy - 1);
-      } else if (picked === "poison_mist") {
-        hero.poison = Math.max(0, hero.poison + 2);
-      } else if (boss.hp > 0) {
-        boss.block += 8;
+      const picked = state.turns === 2
+        ? envPool[Math.min(envPool.length - 1, Math.floor(roll() * envPool.length))]
+        : ((state as Record<string, any>).active_env_mod as (typeof envPool)[number] | undefined);
+      if (picked) {
+        (state as Record<string, any>).active_env_mod = picked;
+        const firstReady = Object.values(state.allies).find((a) => !a.incapacitated && a.unavailable_turns <= 0);
+        if (picked === "ally_freeze" && firstReady && (state.turns === 2 || state.turns % 3 === 2)) {
+          firstReady.unavailable_turns = 1;
+        } else if (picked === "boss_fury" && boss.hp > 0) {
+          boss.atk_bonus = Math.min(10, boss.atk_bonus + (state.turns === 2 ? 2 : 1));
+        } else if (picked === "energy_drain" && (state.turns === 2 || state.turns % 2 === 0)) {
+          hero.energy = Math.max(0, hero.energy - 1);
+        } else if (picked === "poison_mist") {
+          hero.poison = Math.max(0, hero.poison + (state.turns === 2 ? 2 : 1));
+        } else if (picked === "cursed_aegis" && boss.hp > 0) {
+          boss.block += state.turns === 2 ? 8 : 4;
+        }
       }
     }
     if (hero.crit_buff_turns > 0) hero.crit_buff_turns -= 1;
@@ -1986,6 +2025,14 @@ export function simulateBattle(
       const allyError = resolveAllyAction(String(action.ally || ""), String(action.skill || ""));
       if (allyError) return unsupported(allyError);
       if (rollError) return unsupported("rng_rolls_missing");
+      continue;
+    }
+    if (action.type === "swap") {
+      const targetHero = String(action.hero || "").trim();
+      if (!targetHero) return unsupported("swap_hero_required");
+      if (sState.swap_used_turn === state.turns) return unsupported("swap_already_used");
+      if (!rotateTeamHero(false, targetHero)) return unsupported("swap_unavailable");
+      sState.swap_used_turn = state.turns;
       continue;
     }
     if (action.type !== "play") return unsupported("action_not_supported");
@@ -2172,6 +2219,7 @@ export function simulateBattle(
       ...(setup.act_id ? { act_id: String(setup.act_id) } : {}),
       ...(setup.secret_boss_id ? { secret_boss_id: String(setup.secret_boss_id) } : {}),
       ...(boss.id === "super_ex" ? { super_stage: Math.max(1, Number((state as Record<string, any>).super_stage || 1)) } : {}),
+      ...((state as Record<string, any>).active_env_mod ? { active_env_mod: (state as Record<string, any>).active_env_mod } : {}),
     },
   };
 }

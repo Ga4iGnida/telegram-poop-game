@@ -24,10 +24,11 @@ export function allowRate(key: string, maxCalls: number, windowMs: number): bool
     bucket = { hits: [], windowMs };
     buckets.set(key, bucket);
   } else {
-    bucket.windowMs = windowMs;
+    bucket.windowMs = Math.max(bucket.windowMs, windowMs);
   }
-  bucket.hits = bucket.hits.filter((t) => now - t < windowMs);
-  if (bucket.hits.length >= maxCalls) return false;
+  bucket.hits = bucket.hits.filter((t) => now - t < bucket.windowMs);
+  const recentHits = bucket.hits.filter((t) => now - t < windowMs);
+  if (recentHits.length >= maxCalls) return false;
   bucket.hits.push(now);
   return true;
 }

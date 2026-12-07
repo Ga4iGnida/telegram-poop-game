@@ -8,8 +8,27 @@ import { apiError, json, readJson, safeInt } from "../lib/http";
 import { allowRate } from "../lib/rate-limit";
 import { extractToken, gameUser, hasMaintenanceAccess, maintenanceState, resolveEventId } from "./common";
 
-const HIT_FEED: Array<Record<string, any>> = [];
-let HIT_SEQ = 0;
+interface EventFeedBucket {
+  seq: number;
+  hits: Array<Record<string, any>>;
+  lastSavedAt: number;
+}
+
+const HIT_FEEDS = new Map<string, EventFeedBucket>();
+
+function getEventFeed(eventId: string): EventFeedBucket {
+  const key = String(eventId || "").slice(0, 64);
+  let bucket = HIT_FEEDS.get(key);
+  if (!bucket) {
+    bucket = { seq: 0, hits: [], lastSavedAt: 0 };
+    HIT_FEEDS.set(key, bucket);
+  }
+  return bucket;
+}
+
+function raidFeedSettingsKey(eventId: string): string {
+  return `raid_hit_feed:${String(eventId || "").slice(0, 64)}`;
+}
 
 function raidFeedStub(env: Env, eventId?: string): any {
   try {
@@ -103,22 +122,20 @@ export async function handleRaidSync(req: Request, env: Env): Promise<Response> 
 
   const battleId = String(data.battle_id || "").trim().slice(0, 64);
   const raidBattle = battleId
-    ? await first<{ damage: number }>(
+    ? await first<{ damage: number; status: string }>(
         env,
-        `SELECT damage FROM game_battles WHERE user_id = ? AND battle_id = ? AND mode = 'raid' LIMIT 1`,
+        `SELECT damage, status FROM game_battles WHERE user_id = ? AND battle_id = ? AND mode = 'raid' LIMIT 1`,
         user.uid,
         battleId,
       )
-    : await first<{ damage: number }>(
+    : await first<{ damage: number; status: string }>(
         env,
-        `SELECT damage FROM game_battles WHERE user_id = ? AND run_id = ? AND mode = 'raid' ORDER BY updated_at DESC LIMIT 1`,
+        `SELECT damage, status FROM game_battles WHERE user_id = ? AND run_id = ? AND mode = 'raid' ORDER BY updated_at DESC LIMIT 1`,
         user.uid,
         runId,
       );
   const isVerified = Boolean(raidBattle);
-  const runDamage = isVerified
-    ? safeInt(raidBattle!.damage, 0, 5_000_000, 0)
-    : safeInt(data.run_damage, 0, 5_000_000, 0);
+  const runDamage = isVerified ? safeInt(raidBattle!.damage, 0, 5_000_000, 0) : 0;
 
   const res = await syncRaidDamage(env, {
     eventId,
@@ -133,6 +150,32 @@ export async function handleRaidSync(req: Request, env: Env): Promise<Response> 
     extraCards,
   });
 
+  let metaRewards: Record<string, any> | null = null;
+  if (isVerified && Boolean(data.run_finished) && res.delta > 0) {
+    const { awardRunRewards } = await import("../db/meta");
+    const { claimRunReward } = await import("../db/scores");
+    const claimed = await claimRunReward(env, user.uid, runId, `raid:${battleId || runId}`);
+    if (claimed) {
+      metaRewards = await awardRunRewards(env, {
+        user_id: user.uid,
+        damage: runDamage,
+        turns: 1,
+        mode: "raid",
+        won: true,
+        stage: 1,
+        endless_wave: 0,
+        battle_won: true,
+        enemy_kind: "boss",
+        combat_metrics_from_log: false,
+        starter_lv1: false,
+        fork_tug_pct: 0,
+        run_id: runId,
+        run_total: runDamage,
+        difficulty: 0,
+      });
+    }
+  }
+
   return json({
     ok: true,
     verification: isVerified ? "verified" : "unverified",
@@ -145,7 +188,7 @@ export async function handleRaidSync(req: Request, env: Env): Promise<Response> 
     today_contribution: res.todayContribution,
     delta: res.delta,
     participant: res.participant,
-    meta_rewards: null,
+    meta_rewards: metaRewards,
     ally_rewards: null,
     leaderboard: await getRaidLeaderboard(env, eventId, 50),
   });
@@ -195,7 +238,8 @@ export async function handleRaidHit(req: Request, env: Env): Promise<Response> {
   const prof = await getOrCreateMetaProfile(env, user.uid);
   if (!prof.story_cleared_tanya) return apiError(403, "act1_locked");
   const dmg = safeInt(data.dmg, 0, 99999, 0);
-  if (dmg <= 0) return json({ ok: true, seq: HIT_SEQ });
+  const bucket = getEventFeed(eventId);
+  if (dmg <= 0) return json({ ok: true, seq: bucket.seq });
   const entry = {
     user_id: user.uid,
     display_name: user.displayName.slice(0, 32),
@@ -222,19 +266,24 @@ export async function handleRaidHit(req: Request, env: Env): Promise<Response> {
       // Fall back to the in-memory/Settings feed if the object is unavailable.
     }
   }
-  HIT_SEQ += 1;
-  HIT_FEED.push({ ...entry, seq: HIT_SEQ });
-  while (HIT_FEED.length > 80) HIT_FEED.shift();
-  try {
-    await run(
-      env,
-      "INSERT INTO settings (key, value) VALUES ('raid_hit_feed', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-      JSON.stringify(HIT_FEED.slice(-10)),
-    );
-  } catch {
-    // Non-fatal: in-memory feed still works if settings table write is skipped.
+  bucket.seq += 1;
+  bucket.hits.push({ ...entry, seq: bucket.seq });
+  while (bucket.hits.length > 80) bucket.hits.shift();
+  const nowMs = Date.now();
+  if (nowMs - bucket.lastSavedAt >= 5000) {
+    bucket.lastSavedAt = nowMs;
+    try {
+      await run(
+        env,
+        "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        raidFeedSettingsKey(eventId),
+        JSON.stringify(bucket.hits.slice(-10)),
+      );
+    } catch {
+      // Non-fatal: in-memory feed still works if settings table write is skipped.
+    }
   }
-  return json({ ok: true, seq: HIT_SEQ });
+  return json({ ok: true, seq: bucket.seq });
 }
 
 export async function handleRaidFeed(req: Request, env: Env): Promise<Response> {
@@ -245,8 +294,9 @@ export async function handleRaidFeed(req: Request, env: Env): Promise<Response> 
   const user = await gameUser(env, extractToken(req, url));
   let since = Number(url.searchParams.get("since") || 0);
   if (!Number.isFinite(since)) since = 0;
-  let feed = HIT_FEED;
-  let latestSeq = HIT_SEQ;
+  const bucket = getEventFeed(eventId);
+  let feed = bucket.hits;
+  let latestSeq = bucket.seq;
   let fromDo = false;
   const stub = raidFeedStub(env, eventId);
   if (stub) {
@@ -265,21 +315,25 @@ export async function handleRaidFeed(req: Request, env: Env): Promise<Response> 
     }
   }
   if (!fromDo) {
-    if (!HIT_FEED.length) {
+    if (!bucket.hits.length) {
       try {
-        const row = await first<{ value: string }>(env, "SELECT value FROM settings WHERE key = 'raid_hit_feed'");
+        const row = await first<{ value: string }>(
+          env,
+          "SELECT value FROM settings WHERE key = ?",
+          raidFeedSettingsKey(eventId),
+        );
         const saved = jparse<Array<Record<string, any>>>(row?.value, []);
         if (Array.isArray(saved) && saved.length) {
-          HIT_FEED.push(...saved);
-          HIT_SEQ = Math.max(HIT_SEQ, ...saved.map((h) => Number(h.seq || 0)));
-          latestSeq = HIT_SEQ;
+          bucket.hits.push(...saved);
+          bucket.seq = Math.max(bucket.seq, ...saved.map((h) => Number(h.seq || 0)));
+          latestSeq = bucket.seq;
         }
       } catch {
         // ignore cold-start hydration error
       }
     }
-    feed = HIT_FEED;
-    latestSeq = HIT_SEQ;
+    feed = bucket.hits;
+    latestSeq = bucket.seq;
   }
   const now = Date.now() / 1000;
   const hits = feed
@@ -348,6 +402,37 @@ export async function handleSoloFinish(req: Request, env: Env): Promise<Response
   const cfg = baseGameConfig();
   const eventCfg: any = (cfg.raid_events || []).find((e: any) => (e.id || e.event_id) === r.eventId) || {};
   const solo = eventCfg.solo_config || {};
+  const battleId = String(r.data.battle_id || "").trim().slice(0, 64);
+  const runId = String(r.data.run_id || "").trim().slice(0, 64);
+  const verifiedBattle = battleId
+    ? await first<{ damage: number }>(
+        env,
+        `SELECT damage FROM game_battles WHERE user_id = ? AND battle_id = ? AND mode = 'raid' AND status = 'finished' AND winner = 'hero' LIMIT 1`,
+        r.uid,
+        battleId,
+      )
+    : runId
+      ? await first<{ damage: number }>(
+          env,
+          `SELECT damage FROM game_battles WHERE user_id = ? AND run_id = ? AND mode = 'raid' AND status = 'finished' AND winner = 'hero' ORDER BY updated_at DESC LIMIT 1`,
+          r.uid,
+          runId,
+        )
+      : null;
+
+  if (verifiedBattle) {
+    const res = await finishRaidSoloRun(env, r.uid, r.eventId, true, true);
+    const tugriki = res.awarded ? Number(solo.clear_tugriki || 0) : 0;
+    return json({
+      ok: true,
+      verification: "verified",
+      verified: true,
+      reward_blocked: null,
+      rewards: res.awarded ? { tugriki } : null,
+      completions_count: res.completions_count,
+    });
+  }
+
   const prior = await getRaidSoloRun(env, r.uid, r.eventId);
   const state = prior?.run_state || {};
   const proven = Number(state.phase_index) === 5 && typeof state.boss_hp === "number" && state.boss_hp === 0;

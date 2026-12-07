@@ -277,13 +277,27 @@ describe("http api", () => {
     const state = await (await authed(env, "/api/game/raid/state", tok)).json() as any;
     expect(state.raid.event_id).toBe("sonya_syphilis");
     expect(state.participant.user_id).toBe(42);
+    // Unverified sync (no game_battles row) must not add world raid damage.
+    const unverified = await post(env, "/api/game/raid/sync", {
+      token: tok, event_id: "sonya_syphilis", run_damage: 1000, run_id: "raid-unverified", kents_killed: 1, run_finished: false,
+    });
+    expect(unverified.status).toBe(200);
+    const unverifiedData = await unverified.json() as any;
+    expect(unverifiedData.delta).toBe(0);
+    expect(unverifiedData.verified).toBe(false);
+    expect(unverifiedData.raid.current_hp).toBe(5_000_000);
+
+    // Verified sync (with game_battles row) applies damage.
+    env.__db.prepare(
+      "INSERT INTO game_battles (user_id, battle_id, run_id, mode, stage, difficulty, hero, rng_seed, setup_json, state_version, snapshot_json, status, winner, damage, turns) VALUES (?, ?, ?, 'raid', 1, 0, 'tanya', 0, '{}', 1, '{}', 'finished', 'hero', ?, 1)",
+    ).run(42, "b-raid-1", "raid-1", 1000);
     const sync = await post(env, "/api/game/raid/sync", {
-      token: tok, event_id: "sonya_syphilis", run_damage: 1000, run_id: "raid-1", kents_killed: 1, run_finished: false,
+      token: tok, event_id: "sonya_syphilis", run_damage: 1000, run_id: "raid-1", battle_id: "b-raid-1", kents_killed: 1, run_finished: false,
     });
     expect(sync.status).toBe(200);
     const data = await sync.json() as any;
     expect(data.delta).toBe(1000);
-    expect(data.verified).toBe(false);
+    expect(data.verified).toBe(true);
     expect(data.raid.current_hp).toBe(4_999_000);
     expect(data.participant.verification_status).toBe("unverified");
     // Lowering the cumulative damage within the same run must not add damage.
@@ -820,19 +834,24 @@ describe("http api", () => {
     const raid = (body: Record<string, unknown>) =>
       post(e, "/api/game/raid/sync", { token: tok, event_id: "sonya_syphilis", ...body });
 
-    const first = await (await raid({ run_damage: 5_000_000, run_id: "farm-1" })).json() as any;
-    const second = await (await raid({ run_damage: 5_000_000, run_id: "farm-2" })).json() as any;
+    const insertBattle = e.__db.prepare(
+      "INSERT INTO game_battles (user_id, battle_id, run_id, mode, stage, difficulty, hero, rng_seed, setup_json, state_version, snapshot_json, status, winner, damage, turns) VALUES (?, ?, ?, 'raid', 1, 0, 'tanya', 0, '{}', 1, '{}', 'finished', 'hero', ?, 1)",
+    );
+    insertBattle.run(75, "b-farm-1", "farm-1", 5_000_000);
+    insertBattle.run(75, "b-farm-2", "farm-2", 5_000_000);
+    const first = await (await raid({ run_damage: 5_000_000, run_id: "farm-1", battle_id: "b-farm-1" })).json() as any;
+    const second = await (await raid({ run_damage: 5_000_000, run_id: "farm-2", battle_id: "b-farm-2" })).json() as any;
     expect(first.delta).toBeGreaterThan(0);
     expect(first.delta).toBeLessThan(250_000);
     expect(second.delta).toBeLessThan(250_000);
     expect(first.raid.current_hp - second.raid.current_hp).toBe(second.delta);
     expect(second.meta_rewards).toBeNull();
-    expect(second.reward_blocked).toBe("unverified");
 
     unlockAct1(e, 76);
     const tok2 = await token(e, 76);
+    insertBattle.run(76, "b-normal-1", "normal-1", 10_000);
     const normal = await (await post(e, "/api/game/raid/sync", {
-      token: tok2, event_id: "sonya_syphilis", run_damage: 10_000, run_id: "normal-1",
+      token: tok2, event_id: "sonya_syphilis", run_damage: 10_000, run_id: "normal-1", battle_id: "b-normal-1",
     })).json() as any;
     expect(normal.delta).toBe(10_000);
   });
@@ -857,7 +876,10 @@ describe("http api", () => {
     const e = createTestEnv();
     unlockAct1(e, 78);
     const tok = await token(e, 78);
-    const r = await post(e, "/api/game/raid/sync", { event_id: "sonya_syphilis", run_damage: 500, run_id: "bearer-1" }, tok);
+    e.__db.prepare(
+      "INSERT INTO game_battles (user_id, battle_id, run_id, mode, stage, difficulty, hero, rng_seed, setup_json, state_version, snapshot_json, status, winner, damage, turns) VALUES (?, ?, ?, 'raid', 1, 0, 'tanya', 0, '{}', 1, '{}', 'finished', 'hero', ?, 1)",
+    ).run(78, "b-bearer-1", "bearer-1", 500);
+    const r = await post(e, "/api/game/raid/sync", { event_id: "sonya_syphilis", run_damage: 500, run_id: "bearer-1", battle_id: "b-bearer-1" }, tok);
     expect(r.status).toBe(200);
     expect((await r.json() as any).delta).toBe(500);
   });

@@ -31,6 +31,19 @@ function rand(): number {
   return randInt(0x100000000) / 0x100000000;
 }
 
+const STARTER_CARD_IDS = Object.keys(CARDS).filter((id) => CARDS[id]?.starter);
+
+export async function seedStarterCards(env: Env, userId: number): Promise<void> {
+  if (!STARTER_CARD_IDS.length) return;
+  const uid = Number(userId);
+  const values = STARTER_CARD_IDS.map(() => "(?, ?, 1)").join(", ");
+  await run(
+    env,
+    `INSERT OR IGNORE INTO player_cards (user_id, card_id, level) VALUES ${values}`,
+    ...STARTER_CARD_IDS.flatMap((id) => [uid, id]),
+  );
+}
+
 export async function getPlayerCards(env: Env, userId: number): Promise<Record<string, number>> {
   const uid = Number(userId);
   const rows = await all<{ card_id: string; level: number }>(
@@ -42,17 +55,8 @@ export async function getPlayerCards(env: Env, userId: number): Promise<Record<s
   for (const r of rows) {
     owned[String(r.card_id)] = Math.max(1, Math.min(MAX_CARD_LEVEL, Math.trunc(Number(r.level) || 1)));
   }
-  if (rows.length) return owned;
-
-  const starters = Object.keys(CARDS).filter((id) => CARDS[id]?.starter);
-  if (starters.length) {
-    const values = starters.map(() => "(?, ?, 1)").join(", ");
-    await run(
-      env,
-      `INSERT OR IGNORE INTO player_cards (user_id, card_id, level) VALUES ${values}`,
-      ...starters.flatMap((id) => [uid, id]),
-    );
-    for (const id of starters) owned[id] = 1;
+  if (!rows.length) {
+    for (const id of STARTER_CARD_IDS) owned[id] = 1;
   }
   return owned;
 }
@@ -605,7 +609,7 @@ export async function openCaseBanner(
 
   const overallOdds = (banner.odds ?? {}) as Record<string, number>;
   const softPity = Number(banner.leg_soft_pity);
-  const hardPity = Number(banner.leg_hard_pity);
+  const hardPity = Number(banner.pity_leg || banner.leg_hard_pity);
   const cardsPerCase = Math.trunc(Number(banner.cards_count ?? 3));
   const rateUp = new Set<string>(Array.isArray(banner.rate_up_cards) ? banner.rate_up_cards.map(String) : []);
   const rank: Record<string, number> = { common: 0, rare: 1, epic: 2, legendary: 3 };

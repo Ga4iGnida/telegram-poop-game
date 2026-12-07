@@ -68,7 +68,7 @@ async function finishBattle(env: TestEnv, tok: string, runId: string, battleId: 
   // Boss shields/phase changes can make the deterministic bat/pohui loop take
   // longer than 80 actions; keep a finite but generous cap so the test does not
   // flake on a valid RNG sequence.
-  for (let i = 0; i < 400; i += 1) {
+  for (let i = 0; i < 800; i += 1) {
     const action = await post(env, "/api/game/battle/action", {
       token: tok,
       run_id: runId,
@@ -89,7 +89,7 @@ async function finishBattle(env: TestEnv, tok: string, runId: string, battleId: 
       if (action.body?.error === "not_enough_energy" || action.body?.error === "card_not_in_hand" || action.body?.error === "card_on_cooldown") {
         let playedAlt = false;
         if (action.body?.error === "card_not_in_hand") {
-          for (const fallback of ["pohui", "chair_pgvgv", "fact", "idi_v_pen", "u_tanya_chair", "u_tanya_cutlets", "leg_grandma_bat"]) {
+          for (const fallback of ["leg_grandma_bat", "tarelochnitsa", "steal_plates", "chair_pgvgv", "fact", "idi_v_pen", "u_tanya_chair", "u_tanya_cutlets", "balms_6", "pohui"]) {
             const alt = await post(env, "/api/game/battle/action", {
               token: tok, run_id: runId, battle_id: battleId,
               action_id: `${battleId}-alt-${fallback}-${i}`, expected_state_version: version, action: { type: "play", card: fallback },

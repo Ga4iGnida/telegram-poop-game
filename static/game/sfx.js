@@ -20,11 +20,24 @@ window.GameSFX = (() => {
   let unlocked = false;
   let mutedByVideo = false;
 
-  const MENU_TRACK_URL = "/game/assets/music/menu_theme.mp3";
-  let menuTrackBuffer = null;
-  let menuTrackSrc = null;
-  let menuTrackLoading = false;
-  let menuTrackFailed = false;
+  const MOOD_TRACK_URLS = {
+    menu: "/game/assets/music/bgm_menu.mp3",
+    story: "/game/assets/music/bgm_story.mp3",
+    archive: "/game/assets/music/bgm_archive.mp3",
+    battle: "/game/assets/music/bgm_battle.mp3",
+    boss: "/game/assets/music/bgm_boss.mp3",
+    act2: "/game/assets/music/bgm_boss.mp3",
+    phase2: "/game/assets/music/bgm_boss_p2.mp3",
+    endless: "/game/assets/music/bgm_endless.mp3",
+    raid: "/game/assets/music/bgm_raid.mp3",
+    victory: "/game/assets/music/bgm_victory.mp3",
+    defeat: "/game/assets/music/bgm_defeat.mp3",
+  };
+  const trackBuffers = Object.create(null);
+  const trackLoading = Object.create(null);
+  const trackFailed = Object.create(null);
+  let activeTrackSrc = null;
+  let activeTrackMood = null;
 
   function loadAudioPrefs() {
     try {
@@ -299,7 +312,7 @@ window.GameSFX = (() => {
 
   function scheduleMusicStep(ac, s, when, stepDur) {
     if (!masterEnabled || musicVolume <= 0 || document.hidden || !musicGainNode) return;
-    if (menuTrackSrc) return; // меню-трек владеет музыкальным автобусом
+    if (activeTrackSrc) return; // трек владеет музыкальным автобусом
     const cfg = moodCfg();
     const bar = cfg.bars[Math.floor(s / 8) % cfg.bars.length];
     const sub = s % 8;
@@ -339,41 +352,49 @@ window.GameSFX = (() => {
 
   // Меню-трек: один буферный источник через musicGainNode (громкость/мьют/видимость бесплатно).
   function startMenuTrack() {
-    if (menuTrackSrc || !menuTrackBuffer || musicMood !== "menu") return;
+    const mood = musicMood;
+    const buf = trackBuffers[mood];
+    if (!buf) return;
+    if (activeTrackSrc && activeTrackMood === mood) return;
+    stopMenuTrack();
     const ac = ctx;
     if (!ac || !musicGainNode) return;
     try {
       const src = ac.createBufferSource();
-      src.buffer = menuTrackBuffer;
+      src.buffer = buf;
       src.loop = true;
       src.connect(musicGainNode);
       src.start();
-      menuTrackSrc = src;
+      activeTrackSrc = src;
+      activeTrackMood = mood;
     } catch (_) {
-      menuTrackSrc = null;
+      activeTrackSrc = null;
+      activeTrackMood = null;
     }
   }
 
   function stopMenuTrack() {
-    if (!menuTrackSrc) return;
+    if (!activeTrackSrc) return;
     try {
-      menuTrackSrc.stop();
-      menuTrackSrc.disconnect();
+      activeTrackSrc.stop();
+      activeTrackSrc.disconnect();
     } catch (_) {}
-    menuTrackSrc = null;
+    activeTrackSrc = null;
+    activeTrackMood = null;
   }
 
-  function ensureMenuTrack() {
-    if (menuTrackBuffer || menuTrackLoading || menuTrackFailed) return;
+  function ensureMenuTrack(mood = musicMood) {
+    const url = MOOD_TRACK_URLS[mood];
+    if (!url || trackBuffers[mood] || trackLoading[mood] || trackFailed[mood]) return;
     const ac = ctx;
-    if (!ac) return; // ещё не было жеста: unlockAudio() загрузит позже
+    if (!ac) return;
     if (typeof ac.decodeAudioData !== "function" || typeof fetch !== "function") {
-      menuTrackFailed = true;
+      trackFailed[mood] = true;
       return;
     }
-    menuTrackLoading = true;
+    trackLoading[mood] = true;
     Promise.resolve()
-      .then(() => fetch(MENU_TRACK_URL))
+      .then(() => fetch(url))
       .then((res) => {
         if (res && res.ok === false) throw new Error("http");
         if (!res || typeof res.arrayBuffer !== "function") throw new Error("fetch");
@@ -381,13 +402,13 @@ window.GameSFX = (() => {
       })
       .then((buf) => ac.decodeAudioData(buf))
       .then((decoded) => {
-        menuTrackBuffer = decoded;
-        menuTrackLoading = false;
-        if (musicMood === "menu") startMenuTrack();
+        trackBuffers[mood] = decoded;
+        trackLoading[mood] = false;
+        if (musicMood === mood) startMenuTrack();
       })
       .catch(() => {
-        menuTrackLoading = false;
-        menuTrackFailed = true; // оффлайн/headless: остаётся старый чиптюн-меню
+        trackLoading[mood] = false;
+        trackFailed[mood] = true;
       });
   }
 
@@ -474,8 +495,8 @@ window.GameSFX = (() => {
       const next = MOODS[mood] ? mood : "menu";
       if (next === musicMood) return;
       musicMood = next;
-      if (musicMood === "menu") {
-        ensureMenuTrack();
+      ensureMenuTrack(musicMood);
+      if (trackBuffers[musicMood]) {
         startMenuTrack();
       } else {
         stopMenuTrack();

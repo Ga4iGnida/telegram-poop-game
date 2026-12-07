@@ -320,8 +320,11 @@ function renderStoryChronicle() {
   }
 
   if (act.id === firstAct.id) addSimpleCard(story.prologue, "prologue");
-  if (act.order === 2 && story.interludes && story.interludes.act2) {
-    addSimpleCard(story.interludes.act2);
+  if (act.order === 2 && story.interludes && (story.interludes.act2_liza || story.interludes.act2)) {
+    addSimpleCard(story.interludes.act2_liza || story.interludes.act2);
+  }
+  if (act.order === 3 && story.interludes && story.interludes.act3_rita) {
+    addSimpleCard(story.interludes.act3_rita);
   }
 
   const caseRows = getCaseProgress().rows;
@@ -387,6 +390,10 @@ function renderStoryChronicle() {
     const raw = JSON.parse(localStorage.getItem("dymok_special_cleared") || "[]");
     if (Array.isArray(raw)) specialCleared = new Set(raw.map(String));
   } catch (_) {}
+  const srvSpecial = (META && META.profile && META.profile.stats && META.profile.stats.special_boss_clears) || {};
+  const srvSecret = (META && META.profile && META.profile.stats && META.profile.stats.secret_boss_clears) || {};
+  Object.keys(srvSpecial).forEach((k) => { if (Number(srvSpecial[k]) > 0) specialCleared.add(String(k)); });
+  Object.keys(srvSecret).forEach((k) => { if (Number(srvSecret[k]) > 0) specialCleared.add(String(k)); });
   if (act.id >= 2) {
     const specialList = act.id === 2 ? (CONFIG.act2_liza_bosses || [])
       : act.id === 3 ? (CONFIG.act3_rita_bosses || [])
@@ -428,7 +435,31 @@ function renderStoryChronicle() {
   if (tgMsgs.length) {
     const chatCard = document.createElement("div");
     chatCard.className = "story-chapter-card";
-    chatCard.innerHTML = `<div class="story-chapter-head"><strong>TELEGRAM-ЧАТ КОМПАНИИ</strong><span class="rating-chip">Сюжет</span></div>${renderTelegramChatHtml(tgMsgs)}`;
+    chatCard.innerHTML = `<div class="story-chapter-head"><strong>TELEGRAM-ЧАТ КОМПАНИИ</strong><span class="rating-chip">Сюжет</span></div>${renderTelegramChatHtml(tgMsgs)}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+        <button class="btn-small" type="button" data-tg-react="2">Поддержать (+2)</button>
+        <button class="btn-small" type="button" data-tg-react="-1">Подколоть (-1)</button>
+      </div>`;
+    chatCard.querySelectorAll("[data-tg-react]").forEach((btn) => {
+      btn.onclick = async () => {
+        if (!TOKEN) return;
+        const delta = Number(btn.getAttribute("data-tg-react") || 0);
+        const heroId = (META && META.profile && META.profile.active_hero) || "tanya";
+        const toId = heroId === "liza" ? "rita" : "liza";
+        try {
+          const r = await fetch("/api/game/meta/relations/event", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${TOKEN}` },
+            body: JSON.stringify({ token: TOKEN, from_id: heroId, to_id: toId, delta, flag_key: `tg_chat:act${act.id}` }),
+          });
+          const d = await r.json();
+          if (d && d.ok && d.relations && META) {
+            META.relations = d.relations;
+            if (typeof renderStoryChronicle === "function") renderStoryChronicle();
+          }
+        } catch (_) {}
+      };
+    });
     list.appendChild(chatCard);
   }
   const actComics = (story.comic_frames && (story.comic_frames[`act${act.id}`] || (act.id >= 5 ? story.comic_frames.afterword : null))) || [];

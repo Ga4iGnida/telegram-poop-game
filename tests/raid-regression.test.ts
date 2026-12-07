@@ -102,4 +102,64 @@ describe("raid regression", () => {
     });
     expect(cleared!.run_state.boss_hp).toBe(0);
   });
+
+  it("verifies solo finish & world raid sync against server game_battles and blocks unverified rewards", async () => {
+    const env = createTestEnv();
+    const { default: worker } = await import("../src/index");
+    const { signGameToken } = await import("../src/lib/token");
+    const { getOrCreateMetaProfile } = await import("../src/db/meta");
+    const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined } as unknown as ExecutionContext;
+    const tok = await signGameToken({ uid: 77, un: "u77", fn: "U77" }, env.BOT_TOKEN);
+    await getOrCreateMetaProfile(env, 77);
+    env.__db.prepare("UPDATE player_meta SET story_cleared_tanya = 1 WHERE user_id = 77").run();
+
+    // 1. Unverified solo finish remains provisional and blocks rewards
+    const tok76 = await signGameToken({ uid: 76, un: "u76", fn: "U76" }, env.BOT_TOKEN);
+    await getOrCreateMetaProfile(env, 76);
+    env.__db.prepare("UPDATE player_meta SET story_cleared_tanya = 1 WHERE user_id = 76").run();
+    await startRaidSoloRun(env, 76, "sonya_syphilis");
+    const unverifiedRes = await worker.fetch(new Request("https://example.test/api/game/raid/solo/finish", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${tok76}` },
+      body: JSON.stringify({ token: tok76, event_id: "sonya_syphilis", won: true }),
+    }), env, ctx);
+    expect(unverifiedRes.status).toBe(200);
+    const unverifiedBody = await unverifiedRes.json() as any;
+    expect(unverifiedBody.verification).toBe("provisional");
+    expect(unverifiedBody.reward_blocked).toBe("unverified");
+    expect(unverifiedBody.rewards).toBeNull();
+
+    // 2. Verified solo finish with finished won game_battles row unlocks clear_tugriki once
+    env.__db.prepare(`
+      INSERT INTO game_battles (battle_id, user_id, run_id, mode, stage, difficulty, hero, rng_seed, setup_json, state_version, snapshot_json, status, winner, damage, turns)
+      VALUES ('raid-solo-b1', 77, 'raid-solo-r1', 'raid', 1, 0, 'tanya', 1, '{}', 1, '{}', 'finished', 'hero', 5000, 5)
+    `).run();
+    const verifiedRes = await worker.fetch(new Request("https://example.test/api/game/raid/solo/finish", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${tok}` },
+      body: JSON.stringify({ token: tok, event_id: "sonya_syphilis", battle_id: "raid-solo-b1", run_id: "raid-solo-r1", won: true }),
+    }), env, ctx);
+    expect(verifiedRes.status).toBe(200);
+    const verifiedBody = await verifiedRes.json() as any;
+    expect(verifiedBody.verification).toBe("verified");
+    expect(verifiedBody.verified).toBe(true);
+    expect(verifiedBody.reward_blocked).toBeNull();
+    expect(verifiedBody.rewards?.tugriki).toBeGreaterThan(0);
+
+    // 3. World raid sync with verified game_battles ignores forged higher client run_damage
+    env.__db.prepare(`
+      INSERT INTO game_battles (battle_id, user_id, run_id, mode, stage, difficulty, hero, rng_seed, setup_json, state_version, snapshot_json, status, winner, damage, turns)
+      VALUES ('raid-world-b1', 77, 'raid-world-r1', 'raid', 1, 0, 'tanya', 1, '{}', 1, '{}', 'finished', 'hero', 1200, 4)
+    `).run();
+    const syncRes = await worker.fetch(new Request("https://example.test/api/game/raid/sync", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${tok}` },
+      body: JSON.stringify({ token: tok, event_id: "sonya_syphilis", battle_id: "raid-world-b1", run_id: "raid-world-r1", run_damage: 999999, run_finished: true }),
+    }), env, ctx);
+    expect(syncRes.status).toBe(200);
+    const syncBody = await syncRes.json() as any;
+    expect(syncBody.verification).toBe("verified");
+    expect(syncBody.reward_blocked).toBeNull();
+    expect(syncBody.delta).toBe(1200);
+  });
 });

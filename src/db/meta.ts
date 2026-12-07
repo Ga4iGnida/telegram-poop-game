@@ -3,6 +3,7 @@ import type { AnyObj, PlayerMeta } from "../types";
 import { baseGameConfig } from "../game/config";
 import { actForStage, finalCampaignStage, lastStageOfAct } from "../game/campaign";
 import { all, batch, first, jparse, run, stmt } from "./client";
+import { seedStarterCards } from "./shop";
 import { claimRunReward } from "./scores";
 import { recordCampaignProgress } from "./campaign";
 
@@ -103,7 +104,7 @@ const DEFAULT_OWNED_COSMETICS = Object.values(DEFAULT_COSMETICS);
 const EXTRA_ACHIEVEMENTS: AnyObj[] = [
   { id: "ach_hardmode_1", cat: "story", name: "Слово «нет» знаешь?", desc: "Пройти сюжет на ступени сложности +1.", metric: "hardmode_best_tier", target: 1, reward_tugriki: 250, reward_cases: 1, reward_cosmetic: null },
   { id: "ach_hardmode_5", cat: "story", name: "Сюжет на нервах", desc: "Дойти до ступени сложности +5 в сюжете.", metric: "hardmode_best_tier", target: 5, reward_tugriki: 500, reward_cases: 2, reward_cosmetic: "title_don" },
-  { id: "ach_hardmode_10", cat: "story", name: "Предел подъезда", desc: "Пройти сюжет на максимальной ступени +10.", metric: "hardmode_best_tier", target: 10, reward_tugriki: 1000, reward_cases: 3, reward_cosmetic: "frame_toxic" },
+  { id: "ach_hardmode_10", cat: "story", name: "Предел подъезда", desc: "Пройти сюжет на максимальной ступени +5.", metric: "hardmode_best_tier", target: 5, reward_tugriki: 1000, reward_cases: 3, reward_cosmetic: "frame_toxic" },
   { id: "ach_ap_12", cat: "story", name: "Шкала собрана", desc: "Собрать все 12 AP на ступенях сложности сюжета.", metric: "hardmode_ap", target: 12, reward_tugriki: 800, reward_cases: 0, reward_cosmetic: "frame_neon_hookah" },
   { id: "ach_dmg_250k", cat: "combat", name: "Урон на весь двор", desc: "Нанести 250 000 чистого урона за всё время.", metric: "total_damage", target: 250000, reward_tugriki: 400, reward_cases: 1, reward_cosmetic: null },
   { id: "ach_synergy_100", cat: "combat", name: "Комбинатор с опта", desc: "Активировать 100 парных синергий карт.", metric: "synergies_triggered", target: 100, reward_tugriki: 300, reward_cases: 1, reward_cosmetic: null },
@@ -150,7 +151,7 @@ function damageToXp(damage: number, mode: string): number {
 function xpToNextLevel(level: number): number {
   if (level >= MAX_PROFILE_LEVEL) return 0;
   const lv = Math.max(1, int(level));
-  const raw = 600.0 + 300.0 * lv + 90.0 * Math.pow(lv, 1.68);
+  const raw = 600.0 + 300.0 * lv + 90.0 * Math.pow(lv, 1.35);
   return Math.max(500, Math.round(raw / 50.0) * 50);
 }
 
@@ -209,6 +210,7 @@ export async function getOrCreateMetaProfile(env: Env, userId: number): Promise<
   if (!row) {
     // FTUE: a brand-new profile starts with one free standard case so the shop is not dead on launch.
     await run(env, "INSERT OR IGNORE INTO player_meta (user_id, stats) VALUES (?, '{\"free_standard_cases\":1}')", uid);
+    await seedStarterCards(env, uid);
     row = await first<Record<string, unknown>>(env, select, uid);
   }
   const lv = Math.max(1, int(row?.level ?? 1, 1));
@@ -645,26 +647,35 @@ export async function handleCosmeticAction(
     if (item.achievement_only) return { ok: false, error: "Открывается за достижение" };
     if (item.event_top) return { ok: false, error: `Эксклюзив Топ-${item.event_top} по итогам ивента` };
     const price = int(item.price);
-    if (prof.tugriki < price) return { ok: false, error: `Нужно ${price} Тугриков` };
-    // Append/select atomically: a stale snapshot from a concurrent purchase must not drop items.
-    const changes = await run(
-      env,
-      `UPDATE player_meta SET tugriki=tugriki-?,
-         tugriki_paid=MAX(0, COALESCE(tugriki_paid, 0) - ?),
-         owned_cosmetics=json_set(COALESCE(owned_cosmetics,'[]'), '$[#]', ?),
-         selected_cosmetics=json_set(COALESCE(selected_cosmetics,'{}'), ?, ?),
-         updated_at=CURRENT_TIMESTAMP
-       WHERE user_id=? AND tugriki >= ? AND instr(COALESCE(owned_cosmetics,'[]'), ?)=0`,
-      price,
-      price,
-      cid,
-      slotPath,
-      cid,
-      uid,
-      price,
-      JSON.stringify(cid),
-    );
-    if (changes !== 1) return { ok: false, error: "Не удалось купить предмет" };
+    const isPremium = Boolean(item.premium || item.paid_only);
+    if (isPremium) {
+      if (int(prof.tugriki_paid) < price) return { ok: false, error: `Нужно ${price} премиум-Тугриков` };
+      const changes = await run(
+        env,
+        `UPDATE player_meta SET tugriki=tugriki-?,
+           tugriki_paid=tugriki_paid-?,
+           owned_cosmetics=json_set(COALESCE(owned_cosmetics,'[]'), '$[#]', ?),
+           selected_cosmetics=json_set(COALESCE(selected_cosmetics,'{}'), ?, ?),
+           updated_at=CURRENT_TIMESTAMP
+         WHERE user_id=? AND tugriki >= ? AND COALESCE(tugriki_paid, 0) >= ? AND instr(COALESCE(owned_cosmetics,'[]'), ?)=0`,
+        price, price, cid, slotPath, cid, uid, price, price, JSON.stringify(cid),
+      );
+      if (changes !== 1) return { ok: false, error: "Не удалось купить предмет" };
+    } else {
+      if (prof.tugriki < price) return { ok: false, error: `Нужно ${price} Тугриков` };
+      // Append/select atomically: a stale snapshot from a concurrent purchase must not drop items.
+      const changes = await run(
+        env,
+        `UPDATE player_meta SET tugriki=tugriki-?,
+           tugriki_paid=MAX(0, COALESCE(tugriki_paid, 0) - ?),
+           owned_cosmetics=json_set(COALESCE(owned_cosmetics,'[]'), '$[#]', ?),
+           selected_cosmetics=json_set(COALESCE(selected_cosmetics,'{}'), ?, ?),
+           updated_at=CURRENT_TIMESTAMP
+         WHERE user_id=? AND tugriki >= ? AND instr(COALESCE(owned_cosmetics,'[]'), ?)=0`,
+        price, price, cid, slotPath, cid, uid, price, JSON.stringify(cid),
+      );
+      if (changes !== 1) return { ok: false, error: "Не удалось купить предмет" };
+    }
   } else {
     await run(
       env,
@@ -906,8 +917,6 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   if (battleWon && (mode === "event_active" || mode === "event_archive")) allyXp = 30;
   else if (battleWon && enemyKind === "boss") allyXp = 20;
   else if (battleWon) allyXp = 5;
-  // shortcut: reading allies then writing them is not atomic; combat XP is small and
-  // allies are per-user, so concurrent run posts are the only (rare) lost-update case.
   const updatedAllies = allyXp ? await awardAllyXp(env, uid, prof.active_allies, allyXp) : null;
 
   const inc: Record<string, number> = { total_damage: Math.max(0, damage) };
@@ -1266,21 +1275,37 @@ export async function awardAllyXp(
   const allies = await getPlayerAllies(env, uid);
   if (gain <= 0) return allies;
   const targets = [...new Set((allyIds || []).map(String).filter((aid) => ALLY_IDS.has(aid)))].slice(0, 2);
-  const statements: D1PreparedStatement[] = [];
+  if (!targets.length) return allies;
+
+  const incStatements: D1PreparedStatement[] = targets.map((aid) =>
+    stmt(env, "UPDATE player_allies SET xp = xp + ? WHERE user_id = ? AND ally_id = ?", gain, uid, aid),
+  );
+  await batch(env, incStatements);
+
+  const updated = await getPlayerAllies(env, uid);
+  const lvlStatements: D1PreparedStatement[] = [];
   for (const aid of targets) {
-    const cur = allies[aid] as AnyObj;
-    let lv = int(cur.level, 1);
-    let xp = int(cur.xp) + gain;
+    const cur = updated[aid] as AnyObj;
+    const origLv = int(cur.level, 1);
+    let lv = origLv;
+    let xp = int(cur.xp);
+    let consumed = 0;
     while (lv < MAX_ALLY_LEVEL) {
       const req = allyXpToNext(lv);
       if (xp < req) break;
       xp -= req;
+      consumed += req;
       lv += 1;
     }
-    if (lv >= MAX_ALLY_LEVEL) xp = 0;
-    statements.push(stmt(env, "UPDATE player_allies SET level=?, xp=? WHERE user_id=? AND ally_id=?", lv, xp, uid, aid));
+    if (lv !== origLv) {
+      if (lv >= MAX_ALLY_LEVEL) {
+        lvlStatements.push(stmt(env, "UPDATE player_allies SET level = ?, xp = 0 WHERE user_id = ? AND ally_id = ? AND level = ?", MAX_ALLY_LEVEL, uid, aid, origLv));
+      } else {
+        lvlStatements.push(stmt(env, "UPDATE player_allies SET level = ?, xp = MAX(0, xp - ?) WHERE user_id = ? AND ally_id = ? AND level = ?", lv, consumed, uid, aid, origLv));
+      }
+    }
   }
-  if (statements.length) await batch(env, statements);
+  if (lvlStatements.length) await batch(env, lvlStatements);
   return getPlayerAllies(env, uid);
 }
 

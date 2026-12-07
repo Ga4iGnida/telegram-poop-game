@@ -2005,7 +2005,8 @@ function getAllyEffectiveKit(allyId) {
   const ally = (CONFIG && CONFIG.allies && CONFIG.allies[allyId]) || {};
   const metaAlly = (META && META.allies && META.allies[allyId]) || { level: 1 };
   const lv = Math.max(1, Math.min(10, metaAlly.level || 1));
-  const unlockedCount = Math.min((ally.skills || []).length, Math.min(4, lv));
+  const skills = Array.isArray(ally.skills) ? ally.skills : [];
+  const unlockedCount = skills.filter((s, idx) => lv >= (Number(s?.unlock_lv) || (idx === 0 ? 1 : idx === 1 ? 3 : 5))).length || 1;
   const skillLv = (idx) => {
     // Lv 1: S1=1; Lv 2: S1=2,S2=1; Lv 3: S2=2,S3=1; Lv 4: S3=2,S4=1; Lv 5: S4=2
     if (idx === 0) return lv >= 9 ? 4 : lv >= 6 ? 3 : lv >= 2 ? 2 : 1;
@@ -3402,7 +3403,12 @@ function openRewardScreen(defeatedEnemy, earned, opts = {}) {
       .some((s) => s && ((s.a === c.id && deck.has(s.b)) || (s.b === c.id && deck.has(s.a)))));
   };
   const pickRewardCards = (count) => {
-    const avail = cardRewardPool().slice();
+    const deckCounts = {};
+    for (const cid of (state.deck || [])) deckCounts[cid] = (deckCounts[cid] || 0) + 1;
+    const avail = cardRewardPool().filter((c) => {
+      const maxCopies = Number(c.cooldown) > 0 ? 1 : 2;
+      return (deckCounts[c.id] || 0) < maxCopies;
+    });
     const out = [];
     const takeWeighted = (pool) => {
       const total = pool.reduce((s, c) => s + CARD_REWARD_WEIGHTS[c.rarity], 0);
@@ -4182,7 +4188,7 @@ function finishCombatAction() {
 }
 
 function recordCombatAction(action) {
-  if (!COMBAT_CAPTURE || COMBAT_CAPTURE.actions.length >= 300) return;
+  if (!COMBAT_CAPTURE || COMBAT_CAPTURE.actions.length >= 1000) return;
   const entry = { ...action, rolls: [], tutorial: Boolean(typeof tutActive !== "undefined" && tutActive) };
   COMBAT_CAPTURE.actions.push(entry);
 }
@@ -4320,7 +4326,7 @@ async function finishSoloRaid(won) {
       const resp = await fetch("/api/game/raid/solo/finish", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: TOKEN, run_id: state.runId, event_id: r.eventId, won: !!won, damage: runDmg })
+        body: JSON.stringify({ token: TOKEN, run_id: state.runId, battle_id: state.serverBattleId || "", event_id: r.eventId, won: !!won, damage: runDmg })
       });
       result = await resp.json();
     } catch (_) {}
@@ -4483,13 +4489,16 @@ async function finishRun(won) {
     }
   }
   if (state.legacyRun || (scoreResult && scoreResult.verification === "legacy")) {
-    $("end-desc").textContent += " Legacy-забег: verified-рейтинг и награды недоступны.";
+    $("end-desc").textContent += " Офлайн-забег: рейтинг и награды недоступны.";
   }
   markEndResult(won);
   if (won && CONFIG.story) {
     if (isSpecialRun) {
       const aftermath = state.boss && state.boss.aftermath;
-      if (aftermath && Array.isArray(aftermath.lines) && aftermath.lines.length) {
+      const isAct5Victory = state.boss && state.boss.id === "super_ex" && typeof STORY !== "undefined" && STORY && STORY.epilogue;
+      if (isAct5Victory) {
+        openStoryScene(STORY.epilogue, "К ИТОГАМ!");
+      } else if (aftermath && Array.isArray(aftermath.lines) && aftermath.lines.length) {
         openStoryScene(aftermath, "К ИТОГАМ!");
       }
       return;
@@ -5469,11 +5478,28 @@ function triggerSceneLunge(selector, cls = "vfx-melee-lunge") {
   } catch (_) {}
 }
 
+window.swapTeamHero = async function swapTeamHero(targetHero) {
+  if (!state || !Array.isArray(state.teamRoster) || state.teamRoster.length < 2) return;
+  if (!targetHero || targetHero === state.heroId) return;
+  if (Array.isArray(state.injuredHeroes) && state.injuredHeroes.includes(targetHero)) return;
+  if (state.serverBattleId && TOKEN && typeof sendServerBattleAction === "function") {
+    const res = await sendServerBattleAction({ type: "swap", hero: targetHero });
+    if (res && res.ok && res.snapshot) {
+      applyTrustedBattleSnapshot(res);
+      if (typeof renderBattle === "function") renderBattle();
+      return;
+    }
+  }
+  state.heroId = targetHero;
+  if (typeof renderBattle === "function") renderBattle();
+};
+
 window.startSpecialBossBattle = function startSpecialBossBattle(bossDef, opts = {}) {
   if (!bossDef || !CONFIG) return;
   let heroId = opts.heroId || bossDef.hero_id || getActiveHeroId("story");
   if (heroId === "zhenya") heroId = "jenya";
-  let teamRoster = Array.isArray(opts.teamRoster || bossDef.team_roster) ? (opts.teamRoster || bossDef.team_roster).map((h) => h === "zhenya" ? "jenya" : h) : null;
+  const rawRoster = opts.teamRoster || bossDef.team_roster || bossDef.team;
+  let teamRoster = Array.isArray(rawRoster) ? rawRoster.map((h) => h === "zhenya" ? "jenya" : h) : null;
   if (heroId === "trio") {
     heroId = "jenya";
     if (!teamRoster) teamRoster = ["jenya", "artem", "ruslan"];

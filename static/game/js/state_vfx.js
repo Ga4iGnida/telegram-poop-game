@@ -2406,9 +2406,7 @@ function stvfxReadStates(t) {
   if (!t) return out;
   const num = (v) => Math.max(0, Number(v) || 0);
   if (num(t.poison) > 0) out.poison = Math.round(num(t.poison));
-  const bt = t.burnTurns;
-  // shortcut: старая форма ожога (без burnTurns) считается активной, пока burn>0
-  if (num(t.burn) > 0 && (bt === undefined || bt === null || num(bt) > 0)) out.burn = Math.round(num(t.burn));
+  if (num(t.burn) > 0 && num(t.burnTurns) > 0) out.burn = Math.round(num(t.burn));
   if (num(t.frostTurns) > 0) out.frost = Math.round(num(t.frostTurns));
   if (t.stunned) out.stun = 0;
   const vuln = num(t.vulnerableTurns) || num(t.vulnTurns);

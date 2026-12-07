@@ -6,6 +6,7 @@ import {
   getDailyShop,
   getPityStates,
   getPlayerCards,
+  seedStarterCards,
   openCaseBanner,
   rerollDailyShop,
 } from "../src/db/shop";
@@ -49,10 +50,11 @@ describe("player cards", () => {
     expect(starterIds).toHaveLength(7);
     expect(Object.keys(owned).sort()).toEqual([...starterIds].sort());
     expect(Object.values(owned)).toEqual(starterIds.map(() => 1));
-    expect(cardCount(env, UID)).toBe(7);
+    expect(cardCount(env, UID)).toBe(0);
 
-    const again = await getPlayerCards(env, UID);
-    expect(again).toEqual(owned);
+    await seedStarterCards(env, UID);
+    const seeded = await getPlayerCards(env, UID);
+    expect(seeded).toEqual(owned);
     expect(cardCount(env, UID)).toBe(7);
   });
 
@@ -228,6 +230,7 @@ describe("daily shop", () => {
   it("rejects buying with insufficient tugriki and grants nothing", async () => {
     const env = createTestEnv();
     setMeta(env, UID, 0);
+    await seedStarterCards(env, UID);
     const shop = await getDailyShop(env, UID);
     const price = shop.slots[0].price;
 
@@ -466,6 +469,7 @@ describe("case banners", () => {
   it("rolls back a failed purchase batch and retries the same id cleanly", async () => {
     const env = createTestEnv();
     setMeta(env, UID, 1000);
+    await seedStarterCards(env, UID);
     await getPlayerCards(env, UID);
     const purchaseId = "case-test-retry-0002";
     env.__db.exec(

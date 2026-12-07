@@ -49,7 +49,7 @@ describe("GDD v1.0 sympathy combat scaling", () => {
       },
       deck: [], hand: [], draw_pile: [], discard_pile: [],
       card_levels: {}, items: [],
-      ally_levels: { liza: 3 },
+      ally_levels: { liza: 5 },
     };
 
     const low = simulateBattle({ ...base, ally_sympathy_mult: { liza: 0.75 } } as any, [
@@ -60,5 +60,24 @@ describe("GDD v1.0 sympathy combat scaling", () => {
     ]);
 
     expect(Number(low.snapshot?.hero.hp || 0)).toBeLessThan(Number(high.snapshot?.hero.hp || 0));
+  });
+
+  it("triggers bonus3 (+6 dmg, +4 block) on 3rd skill at tier 5 (bratany) and not at tier 4", () => {
+    const base = {
+      seed: 1,
+      hero: { id: "tanya", hp: 80, max_hp: 80, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      boss: { id: "vanya", hp: 100, max_hp: 100, block: 0, atk: 5, moves: [{ type: "attack", dmg: 5 }], mechanic: null, phase2: null },
+      deck: [], hand: [], draw_pile: [], discard_pile: [],
+      card_levels: {}, items: [],
+      ally_levels: { liza: 5 },
+    };
+    const tier4 = simulateBattle({ ...base, ally_sympathy_tier: { liza: 4 }, ally_sympathy_mult: { liza: 1.15 } } as any, [
+      { action: { type: "ally", ally: "liza", skill: "liza_candle" }, rolls: [0.5] },
+    ]);
+    const tier5 = simulateBattle({ ...base, ally_sympathy_tier: { liza: 5 }, ally_sympathy_mult: { liza: 1.25 } } as any, [
+      { action: { type: "ally", ally: "liza", skill: "liza_candle" }, rolls: [0.5] },
+    ]);
+    expect(Number(tier5.damage) - Number(tier4.damage)).toBe(6);
+    expect(Number(tier5.snapshot?.hero.block || 0) - Number(tier4.snapshot?.hero.block || 0)).toBe(4);
   });
 });

@@ -300,6 +300,10 @@ export async function validateCombatSetup(
       if (actId === "act4" && !pStats.act3_cleared && !unlocked.includes("jenya")) return { ok: false, reason: "act_locked" };
       if (actId === "act5" && !pStats.act4_cleared) return { ok: false, reason: "act_locked" };
     }
+    const expectedSpecialStage: Record<string, number> = { act2: 9, act3: 10, act4: 11, act5: 12 };
+    if (actId && expectedSpecialStage[actId] && ctx.stage !== expectedSpecialStage[actId]) {
+      return { ok: false, reason: "stage_mismatch" };
+    }
 
     const actPools: Record<string, AnyObj[]> = {
       act2: (config.act2_liza_bosses as AnyObj[]) || [],
@@ -341,6 +345,21 @@ export async function validateCombatSetup(
       if (Number(p2.shield) > 0) p2.shield = Math.round(Number(p2.shield) * hmHp);
       (setup.boss as AnyObj).phase2 = p2;
     }
+    // Enforce server-authoritative solo_mode & team_roster for special bosses.
+    const expectedRoster = Array.isArray(specialBoss.team_roster)
+      ? specialBoss.team_roster.map(String)
+      : Array.isArray(specialBoss.team)
+        ? specialBoss.team.map(String)
+        : null;
+    if (expectedRoster && expectedRoster.length > 0) {
+      (setup as AnyObj).team_roster = expectedRoster;
+      (setup as AnyObj).solo_mode = false;
+    } else if (specialBoss.solo_mode !== undefined) {
+      (setup as AnyObj).solo_mode = Boolean(specialBoss.solo_mode);
+    }
+    // Do not trust client-supplied sympathy multipliers; clamp to neutral unless overridden by server.
+    (setup as AnyObj).ally_sympathy_mult = 1;
+    (setup as AnyObj).ally_sympathy_tier = "neutral";
     return {
       ok: true,
       encounter: {

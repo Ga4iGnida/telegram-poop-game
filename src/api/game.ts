@@ -1,6 +1,6 @@
 ﻿import type { Env } from "../env";
 import { ANALYTICS_EVENTS, analyticsDay, getAnalyticsReport, getTodayAnalytics, recordAnalyticsEvent } from "../db/analytics";
-import { all, jparse, run } from "../db/client";
+import { all, first, jparse, run } from "../db/client";
 import { getGameOverrides, isAdmin } from "../db/settings";
 import { getGameDeck, getGameLeaderboard, getGameLeaderboardMeta, getEndlessLeaderboard, getPlayerGameStats, getGameRun, saveGameDeck, saveGameRun, clearGameRun, claimRunReward, saveBattleLog, acquireScoreLock, releaseScoreLock } from "../db/scores";
 import { recordVerifiedBattle, getVerifiedBattleResult } from "../db/verified-scores";
@@ -83,7 +83,8 @@ function applyHardmodeScore(score: number, tier: number): number {
 
 function unlockedHardmodeTier(stats: Record<string, any> | null | undefined): number {
   const best = Number(stats?.hardmode_best_tier ?? -1);
-  return stats?.act2_cleared || stats?.act5_cleared || best >= 0 ? Math.min(5, Math.max(0, best + 1)) : 0;
+  if (stats?.act2_cleared || stats?.act5_cleared) return Math.min(5, Math.max(1, best + 1));
+  return best >= 0 ? Math.min(5, Math.max(0, best + 1)) : 0;
 }
 
 export async function getGameConfigJson(_env: Env, overrides: Record<string, any>, eventId: string): Promise<string> {
@@ -442,6 +443,14 @@ export async function handleRunStart(req: Request, env: Env): Promise<Response> 
     && (((body.setup as any).act_id && String((body.setup as any).act_id) !== "act1" && String((body.setup as any).act_id) !== "1")
       || (body.setup as any).secret_boss_id),
   );
+  if (mode === "story" && specialGate) {
+    const reqAct = String((body.setup as any)?.act_id || "");
+    const st = (runProfile.stats || {}) as Record<string, any>;
+    if (reqAct === "act2" && !runProfile.story_cleared_tanya) return apiError(403, "act_locked");
+    if (reqAct === "act3" && !st.act2_cleared) return apiError(403, "act_locked");
+    if (reqAct === "act4" && !st.act3_cleared) return apiError(403, "act_locked");
+    if (reqAct === "act5" && !st.act4_cleared) return apiError(403, "act_locked");
+  }
   if (mode === "story" && stage > 1 && !specialGate) {
     const prior = await getPlayerGameStats(env, user.uid);
     const priorMaxStage = Math.max(0, Number(prior?.max_stage || 0));
@@ -733,10 +742,15 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
       if (!encounter) return unavailable("encounter_unverified");
       const battleWon = Boolean(combatShadow.battle_won);
       const enemyKind = encounter.kind === "endless" ? "endless" : encounter.kind;
-      const clearedStage = mode === "story" && battleWon && encounter.kind === "boss"
+      const setupObj = (body.setup && typeof body.setup === "object" ? body.setup : {}) as Record<string, any>;
+      const isSpecialNonFinal = Boolean(
+        setupObj.secret_boss_id
+        || (setupObj.act_id && setupObj.act_id !== "act1" && setupObj.act_id !== "1" && setupObj.act_id !== "act5"),
+      );
+      const clearedStage = mode === "story" && battleWon && encounter.kind === "boss" && !isSpecialNonFinal
         ? stage
         : 0;
-      const finalWon = mode === "story" && stage >= finalStage && battleWon && encounter.kind === "boss" && !finalAlreadyCleared;
+      const finalWon = mode === "story" && stage >= finalStage && battleWon && encounter.kind === "boss" && !finalAlreadyCleared && !isSpecialNonFinal;
       ledger = await recordVerifiedBattle(env, {
         userId: user.uid,
         username: user.username,
@@ -879,6 +893,28 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
           const snapAct = String((finished?.battle?.snapshot as Record<string, any> | undefined)?.act_id || "");
           const snapBoss = String(finished?.battle?.snapshot?.boss?.id || "");
           const snapSecret = String((finished?.battle?.snapshot as Record<string, any> | undefined)?.secret_boss_id || "");
+          if (snapSecret) {
+            const pRow = await first<{ stats: string }>(env, "SELECT stats FROM player_meta WHERE user_id = ?", user.uid);
+            const pStats = jparse<Record<string, any>>(pRow?.stats, {});
+            const scMap = (pStats.secret_boss_clears && typeof pStats.secret_boss_clears === "object" ? pStats.secret_boss_clears : {}) as Record<string, number>;
+            const firstSecret = !scMap[snapSecret];
+            scMap[snapSecret] = Number(scMap[snapSecret] || 0) + 1;
+            pStats.secret_boss_clears = scMap;
+            await run(
+              env,
+              `UPDATE player_meta SET tugriki = tugriki + ?, stats = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`,
+              firstSecret ? 60 : 0,
+              JSON.stringify(pStats),
+              user.uid,
+            );
+          } else if (snapBoss && (snapAct === "act2" || snapAct === "act3" || snapAct === "act4" || snapAct === "act5")) {
+            const pRow = await first<{ stats: string }>(env, "SELECT stats FROM player_meta WHERE user_id = ?", user.uid);
+            const pStats = jparse<Record<string, any>>(pRow?.stats, {});
+            const spMap = (pStats.special_boss_clears && typeof pStats.special_boss_clears === "object" ? pStats.special_boss_clears : {}) as Record<string, number>;
+            spMap[snapBoss] = Number(spMap[snapBoss] || 0) + 1;
+            pStats.special_boss_clears = spMap;
+            await run(env, `UPDATE player_meta SET stats = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`, JSON.stringify(pStats), user.uid);
+          }
           let clearedAct = 0;
           if (snapAct === "act5" && snapBoss === "super_ex") clearedAct = 5;
           else if (snapAct === "act4" && snapBoss === "act4_common_entity") clearedAct = 4;
@@ -895,6 +931,19 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
                 unlocked: true,
                 cleared: true,
               });
+            }
+          }
+          // Auto-shift sympathy on verified boss/secret clear (idempotent per boss+ally).
+          const winHero = String(finished?.battle?.snapshot?.hero?.id || prevProfile.active_hero || "tanya");
+          const winAllies = Object.keys((finished?.battle?.snapshot?.allies || {}) as Record<string, unknown>);
+          if (winAllies.length && (snapBoss || snapSecret)) {
+            const { adjustRelation } = await import("../db/relations");
+            const delta = snapSecret ? 1 : 3;
+            const keyBase = snapSecret ? `secret:${snapSecret}` : `boss:${snapBoss}`;
+            for (const allyId of winAllies) {
+              if (allyId && allyId !== winHero) {
+                await adjustRelation(env, user.uid, winHero, allyId, delta, `win:${keyBase}:${winHero}:${allyId}`);
+              }
             }
           }
         }

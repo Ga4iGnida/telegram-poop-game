@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -460,24 +460,31 @@ describe("GDD v1.0 Finale real behavior wiring", () => {
     expect(afterAct2.unlocked_heroes).toContain("rita");
 
     // 6. Real HTTP POST /api/game/run/start -> /battle/action -> POST /api/game/score at HM+5 grants hardmode5_trophy
-    env.__db.prepare("UPDATE player_meta SET story_cleared_tanya = 1, stats = json_set(stats, '$.hardmode_best_tier', 5) WHERE user_id = 801").run();
-    const hm5Stage = cfg.act2_liza_bosses[0]; // liza_ex_1 (205 HP -> 410 on HM+5)
+    const tok802 = await signGameToken({ uid: 802, un: "u802", fn: "U802" }, env.BOT_TOKEN);
+    await getOrCreateMetaProfile(env, 802);
+    env.__db.prepare("UPDATE player_meta SET story_cleared_tanya = 1, stats = json_set(stats, '$.hardmode_best_tier', 5, '$.act4_cleared', 1) WHERE user_id = 802").run();
+    env.__db.prepare("INSERT OR REPLACE INTO game_scores (user_id, username, display_name, max_stage) VALUES (802, 'u802', 'U802', 11)").run();
+    const hm5Stage = cfg.act5_super_ex; // Canonical Act V final boss on HM+5
     const hm5Hp = Math.round(hm5Stage.hp * cfg.hardmode.tiers[5].hp_mult);
     const hm5Dmg = Number(cfg.hardmode.tiers[5].dmg_mult || 1.6);
-    const hm5Deck = ["chair_pgvgv", "chair_pgvgv", "fact", "fact", "idi_v_pen", "idi_v_pen", "tarelochnitsa", "tarelochnitsa", "u_tanya_chair", "u_tanya_cutlets", "leg_biysk_queen"];
+    const hm5Deck = ["chair_pgvgv", "chair_pgvgv", "fact", "fact", "idi_v_pen", "idi_v_pen", "tarelochnitsa", "tarelochnitsa", "u_tanya_chair", "u_tanya_cutlets", "leg_grandma_bat"];
     for (const cid of new Set(hm5Deck)) {
       env.__db.prepare("INSERT OR REPLACE INTO player_cards (user_id, card_id, level) VALUES (801, ?, 10)").run(cid);
+      env.__db.prepare("INSERT OR REPLACE INTO player_cards (user_id, card_id, level) VALUES (802, ?, 10)").run(cid);
     }
-    const profBeforeHm5 = await getOrCreateMetaProfile(env, 801);
+    for (const aid of ["liza", "rita", "jenya", "artem", "ruslan"]) {
+      env.__db.prepare("INSERT OR REPLACE INTO player_allies (user_id, ally_id, level, xp) VALUES (802, ?, 5, 0)").run(aid);
+    }
+    const profBeforeHm5 = await getOrCreateMetaProfile(env, 802);
     const closedCountHm5 = Object.values((profBeforeHm5.stats.story_stage_clears || {}) as Record<string, any>).filter((n) => Number(n) > 0).length;
     const hm5HeroHp = 88 + Math.min(24, closedCountHm5 * 2);
     const hm5Start = await worker.fetch(new Request("https://example.test/api/game/run/start", {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${tok}` },
+      headers: { "content-type": "application/json", authorization: `Bearer ${tok802}` },
       body: JSON.stringify({
-        token: tok, run_id: "r-http-hm5", battle_id: "b-http-hm5", mode: "story", stage: 12, difficulty: 5, hero_id: "tanya",
+        token: tok802, run_id: "r-http-hm5", battle_id: "b-http-hm5", mode: "story", stage: 12, difficulty: 5, hero_id: "tanya",
         setup: {
-          seed: 1, act_id: "act2",
+          seed: 1, act_id: "act5", team_roster: ["tanya", "liza", "rita", "jenya", "ruslan", "artem"],
           hero: { id: "tanya", hp: hm5HeroHp, max_hp: hm5HeroHp, energy: 99, energy_per_turn: 5, block: 0, rage: 0 },
           boss: {
             id: hm5Stage.id, name: hm5Stage.name, hp: hm5Hp, max_hp: hm5Hp, block: 0, atk: 0, stage: 12,
@@ -486,10 +493,17 @@ describe("GDD v1.0 Finale real behavior wiring", () => {
             phase2: hm5Stage.phase2 ? {
               ...hm5Stage.phase2,
               shield: Math.round((hm5Stage.phase2.shield || 0) * cfg.hardmode.tiers[5].hp_mult),
+              extra_move: hm5Stage.phase2.extra_move ? {
+                ...hm5Stage.phase2.extra_move,
+                dmg: hm5Stage.phase2.extra_move.dmg > 0 ? Math.max(1, Math.round(hm5Stage.phase2.extra_move.dmg * Number(cfg.hardmode.tiers[5].dmg_mult || 1.6))) : 0,
+              } : undefined,
             } : null,
           },
           deck: hm5Deck, hand: hm5Deck.slice(0, 4), draw_pile: hm5Deck.slice(4), discard_pile: [],
           card_levels: Object.fromEntries(hm5Deck.map((c) => [c, 10])),
+          items: ["bronezhilet_chopa", "tolstyy_pled", "kassovyy_shchit", "termos_s_kofe"],
+          ally_levels: { liza: 5, rita: 5, jenya: 5, artem: 5, ruslan: 5 },
+          ally_charge: { liza: 3, rita: 3, jenya: 3, artem: 3, ruslan: 3 },
         },
       }),
     }), env, ctx);
@@ -503,9 +517,9 @@ describe("GDD v1.0 Finale real behavior wiring", () => {
       hmStep += 1;
       const res = await worker.fetch(new Request("https://example.test/api/game/battle/action", {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${tok}` },
+        headers: { "content-type": "application/json", authorization: `Bearer ${tok802}` },
         body: JSON.stringify({
-          token: tok, run_id: "r-http-hm5", battle_id: "b-http-hm5",
+          token: tok802, run_id: "r-http-hm5", battle_id: "b-http-hm5",
           action_id: `hm5-${hmStep}`, expected_state_version: hmVer, action,
         }),
       }), env, ctx);
@@ -516,9 +530,21 @@ describe("GDD v1.0 Finale real behavior wiring", () => {
       hmLast = body;
       return body;
     };
+    let fakeNow = Date.now();
+    const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => (fakeNow += 1000));
+    try {
     for (let g = 0; g < 80 && hmSnap && hmSnap.boss?.hp > 0 && hmSnap.hero?.hp > 0; g += 1) {
       let done = false;
-      while (hmSnap && hmSnap.boss?.hp > 0 && hmSnap.hero?.hp > 0) {
+      const allies = hmSnap.allies || {};
+      if (allies.liza && !allies.liza.incapacitated && Number(allies.liza.unavailable_turns || 0) <= 0 && (Number(allies.liza.cd || 0) <= 0 || Number(allies.liza.charge || 0) >= 3)) {
+        const aRes = await sendHm5({ type: "ally", ally: "liza", skill: "liza_shield" });
+        if (aRes.status && aRes.status !== "active") { done = true; }
+      }
+      if (!done && allies.rita && !allies.rita.incapacitated && Number(allies.rita.unavailable_turns || 0) <= 0 && (Number(allies.rita.cd || 0) <= 0 || Number(allies.rita.charge || 0) >= 3)) {
+        const aRes = await sendHm5({ type: "ally", ally: "rita", skill: "rita_carbonara" });
+        if (aRes.status && aRes.status !== "active") { done = true; }
+      }
+      while (!done && hmSnap && hmSnap.boss?.hp > 0 && hmSnap.hero?.hp > 0) {
         if (Number(hmSnap.hero?.rage || 0) >= 100) {
           const u = await sendHm5({ type: "ult" });
           if (u.status && u.status !== "active") { done = true; break; }
@@ -534,21 +560,24 @@ describe("GDD v1.0 Finale real behavior wiring", () => {
       const endR = await sendHm5({ type: "end" });
       if (endR.status && endR.status !== "active") break;
     }
+    } finally {
+      nowSpy.mockRestore();
+    }
     expect(hmSnap?.boss?.hp).toBe(0);
     const hmTurns = Math.max(1, Number(hmLast?.turns ?? 0) + 1);
     const hmDmgDone = Number(hmLast?.damage ?? hm5Hp);
     const hm5Score = await worker.fetch(new Request("https://example.test/api/game/score", {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${tok}` },
+      headers: { "content-type": "application/json", authorization: `Bearer ${tok802}` },
       body: JSON.stringify({
-        token: tok, run_id: "r-http-hm5", battle_id: "b-http-hm5", mode: "story", stage: 12, difficulty: 5,
+        token: tok802, run_id: "r-http-hm5", battle_id: "b-http-hm5", mode: "story", stage: 12, difficulty: 5,
         won: true, battle_won: true, enemy_kind: "boss", turns: hmTurns, battle_turns: hmTurns, damage: hmDmgDone, battle_damage: hmDmgDone, score: 100,
       }),
     }), env, ctx);
     expect(hm5Score.status).toBe(200);
     const hm5ScoreBody = await hm5Score.json() as any;
     expect(hm5ScoreBody.accepted).toBe(true);
-    const prof5 = await getOrCreateMetaProfile(env, 801);
+    const prof5 = await getOrCreateMetaProfile(env, 802);
     expect(prof5.stats.hardmode5_trophy).toBe(true);
 
     // 7. Hardmode config tiers[].mods <-> modifiers[] synchronization (zero dead IDs)

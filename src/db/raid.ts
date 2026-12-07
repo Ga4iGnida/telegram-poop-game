@@ -135,16 +135,15 @@ function parseKentOrder(env: Env, raw: unknown, eventId: string): number[] {
 
 function kentLimit(env: Env, eventId: string): number {
   const n = kentCount(env, eventId);
-  // shortcut: Vlad keeps the legacy cap of 19 counted kents (one short of 20); other events use 2n+9.
-  return n === 5 ? 19 : 2 * n + 9;
+  return n === 5 ? 20 : 2 * n + 9;
 }
 
 /** How many kents the server's boss HP progression has unlocked (5% of max HP per kent). */
 function kentBracket(eventMaxHp: number, currentHp: number): number {
   const max = Math.max(1, Math.trunc(Number(eventMaxHp) || 0));
   const cur = Math.max(0, Math.min(max, Math.trunc(Number(currentHp) || 0)));
-  if (cur <= 0) return 19;
-  return Math.min(19, Math.floor((max - cur) / Math.max(1, max * 0.05)));
+  if (cur <= 0) return 20;
+  return Math.min(20, Math.floor((max - cur) / Math.max(1, max * 0.05)));
 }
 
 /**
@@ -242,7 +241,7 @@ export async function getRaidEvent(env: Env, eventId?: string | null): Promise<R
       event_id: String(row.event_id),
       active: Boolean(row.active),
       title: row.title || "Бывший из общего чата",
-      boss_name: row.boss_name || "Созвон-Босс",
+      boss_name: row.boss_name || "Влад (Созвон)",
       max_hp: Number(row.max_hp || 500000),
       current_hp: Math.max(0, row.current_hp == null ? 500000 : Number(row.current_hp)),
       status: row.status || (row.active ? "active" : "archived"),
@@ -256,7 +255,7 @@ export async function getRaidEvent(env: Env, eventId?: string | null): Promise<R
     event_id: eid,
     active: true,
     title: cfg.title || "Бывший из общего чата",
-    boss_name: boss.name || "Созвон-Босс",
+    boss_name: boss.name || "Влад (Созвон)",
     max_hp: 500000,
     current_hp: 500000,
     status: "active",

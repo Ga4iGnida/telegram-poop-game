@@ -345,7 +345,7 @@ describe("server combat simulator", () => {
     const cleanse = simulateBattle(setup({
       boss: { id: "vanya", hp: 100, max_hp: 100, block: 0, atk: 0, moves: [{ type: "attack", dmg: 0 }] },
       hero: { id: "tanya", hp: 50, max_hp: 84, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
-      ally_levels: { rita: 1 },
+      ally_levels: { rita: 3 },
     }), [{ action: { type: "ally", ally: "rita", skill: "rita_carbonara" }, rolls: [] }]);
     expect(cleanse.supported).toBe(false);
     expect(cleanse.reason).toBe("battle_not_finished");
@@ -1038,5 +1038,45 @@ describe("GDD v1.0 Phase 1 combat mechanics", () => {
     ]);
     expect(res.snapshot?.hero.hp).toBeGreaterThan(0);
     expect(res.snapshot?.boss.hp).toBeGreaterThan(0);
+  });
+
+  it("supports voluntary team_roster swap action once per turn and swaps unique cards", () => {
+    const res = simulateBattle({
+      seed: 1,
+      team_roster: ["tanya", "liza", "rita"],
+      hero: { id: "tanya", hp: 84, max_hp: 84, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      boss: { id: "super_ex", hp: 200, max_hp: 200, block: 0, atk: 10, moves: [{ type: "attack", dmg: 10 }], mechanic: null, phase2: null },
+      deck: ["u_tanya_chair", "chair_pgvgv"],
+      hand: ["u_tanya_chair", "chair_pgvgv"],
+      draw_pile: [],
+      discard_pile: [],
+      card_levels: { u_tanya_chair: 1, chair_pgvgv: 1 },
+      items: [],
+    } as any, [
+      { action: { type: "swap", hero: "rita" }, rolls: [], has_rolls: true },
+    ]);
+    expect(res.reason).toBe("battle_not_finished");
+    expect(res.snapshot?.hero.id).toBe("rita");
+    expect(res.snapshot?.hand).toContain("u_rita_novel");
+    expect(res.snapshot?.hand).not.toContain("u_tanya_chair");
+    expect((res.snapshot?.allies as any)?.tanya).toBeTruthy();
+
+    const doubleSwap = simulateBattle({
+      seed: 1,
+      team_roster: ["tanya", "liza", "rita"],
+      hero: { id: "tanya", hp: 84, max_hp: 84, energy: 3, energy_per_turn: 3, block: 0, rage: 0 },
+      boss: { id: "super_ex", hp: 200, max_hp: 200, block: 0, atk: 10, moves: [{ type: "attack", dmg: 10 }], mechanic: null, phase2: null },
+      deck: ["u_tanya_chair"],
+      hand: ["u_tanya_chair"],
+      draw_pile: [],
+      discard_pile: [],
+      card_levels: { u_tanya_chair: 1 },
+      items: [],
+    } as any, [
+      { action: { type: "swap", hero: "rita" }, rolls: [], has_rolls: true },
+      { action: { type: "swap", hero: "liza" }, rolls: [], has_rolls: true },
+    ]);
+    expect(doubleSwap.supported).toBe(false);
+    expect(doubleSwap.reason).toBe("swap_already_used");
   });
 });
