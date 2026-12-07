@@ -269,8 +269,8 @@ describe("award run rewards", () => {
       endless_wave: 5,
     });
     expect(rew.gained_tugriki).toBe(116); // 5*15*0.75 = 56 + boss chest 60
-    expect(rew.ally_xp).toBe(20);
-    expect(rew.allies.liza).toMatchObject({ level: 1, xp: 20 });
+    expect(rew.ally_xp).toBe(35);
+    expect(rew.allies.liza).toMatchObject({ level: 2, xp: 5 });
 
     const prof = await getOrCreateMetaProfile(env, 512);
     expect(prof.stats.max_endless_wave).toBe(5);

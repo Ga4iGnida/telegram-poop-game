@@ -2298,9 +2298,11 @@ async function executeAllySkill(allyId, skillId) {
     }
 
     const sk = (ally.skills || []).find((s) => s.id === skillId) || {};
+    const skIdx = (ally.skills || []).findIndex((s) => s.id === skillId);
+    const skScale = 1 + ((skIdx >= 0 ? kitLv.skillLv(skIdx) : 1) - 1) * 0.20;
     if (skillId === "liza_shield") {
-      const blk = sk.block ?? 11;
-      const dmgVal = sk.dmg ?? 5;
+      const blk = Math.round((sk.block ?? 11) * skScale);
+      const dmgVal = Math.round((sk.dmg ?? 5) * skScale);
       addHeroBlock(blk);
       h.reflectTurns = 1;
       const dealt = dealDamageToBoss(dmgVal, { pierce: true, direct: false, applyDepression: false });
@@ -2312,7 +2314,7 @@ async function executeAllySkill(allyId, skillId) {
       b.block = 0;
       b.atkBonus = 0;
       b.weakTurns = Math.max(b.weakTurns, 2);
-      const dmgVal = sk.dmg ?? 7;
+      const dmgVal = Math.round((sk.dmg ?? 7) * skScale);
       const dealt = dealDamageToBoss(dmgVal, { pierce: true, direct: false, applyDepression: false });
       sfx("ally", "liza");
       sfx("debuff");
@@ -2321,7 +2323,7 @@ async function executeAllySkill(allyId, skillId) {
       cutinEffect = `Сняла броню/ярость, -${dealt} HP и -35% АТК!${ultNote}`;
       msg = `Лиза: «Где табличка?! А минусы будут?!» (снята броня/ярость, -${dealt} HP, враг ослаблен)${ultNote}`;
     } else if (skillId === "rita_bat") {
-      const base = (!b.isCreep && b.rating >= 8) ? (sk.dmg_high ?? 21) : (sk.dmg ?? 15);
+      const base = Math.round(((!b.isCreep && b.rating >= 8) ? (sk.dmg_high ?? 21) : (sk.dmg ?? 15)) * skScale);
       const dealt = dealDamageToBoss(base, { pierce: true, direct: false, applyDepression: false });
       b.weakTurns = Math.max(b.weakTurns, 2);
       sfx("ally", "rita");
@@ -2331,7 +2333,7 @@ async function executeAllySkill(allyId, skillId) {
       cutinEffect = `-${dealt} HP сквозь броню и -35% АТК врага!${ultNote}`;
       msg = `Рита с битой от бабушки! -${dealt} HP сквозь броню + враг ослаблен!${ultNote}`;
     } else if (skillId === "rita_carbonara") {
-      const healed = healHero(sk.heal ?? 14);
+      const healed = healHero(Math.round((sk.heal ?? 14) * skScale));
       sfx("ally", "rita");
       h.poison = 0;
       h.burn = 0;
@@ -4311,7 +4313,17 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
         }
       }
       if (data.meta_rewards && data.meta_rewards.allies && META) {
+        const prevAllies = META.allies || {};
         META.allies = data.meta_rewards.allies;
+        for (const [aid, row] of Object.entries(META.allies)) {
+          const oldLv = Number((prevAllies[aid] && prevAllies[aid].level) || 1);
+          const newLv = Number((row && row.level) || 1);
+          if (newLv > oldLv) {
+            const nm = (CONFIG && CONFIG.allies && CONFIG.allies[aid] && CONFIG.allies[aid].name) || aid;
+            logMsg(`${nm} повысила уровень до ${newLv}!`);
+            if (typeof showToast === "function") showToast(`${nm}: новый уровень ${newLv}!`);
+          }
+        }
         if (state && typeof renderBattle === "function") renderBattle();
       }
       const allyXp = Number((data.meta_rewards && data.meta_rewards.ally_xp) || 0);

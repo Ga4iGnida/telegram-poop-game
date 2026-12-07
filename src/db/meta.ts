@@ -926,9 +926,9 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   }
 
   let allyXp = 0;
-  if (battleWon && (mode === "event_active" || mode === "event_archive")) allyXp = 30;
-  else if (battleWon && enemyKind === "boss") allyXp = 20;
-  else if (battleWon) allyXp = 5;
+  if (battleWon && (mode === "event_active" || mode === "event_archive")) allyXp = 45;
+  else if (battleWon && enemyKind === "boss") allyXp = 35;
+  else if (battleWon) allyXp = 15;
   let updatedAllies = null;
   if (allyXp) {
     try {
