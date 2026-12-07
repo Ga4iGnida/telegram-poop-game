@@ -2239,9 +2239,14 @@ function renderMenuProfile() {
 }
 
 function isMenuNewbie() {
-  const clearedAct1 = Boolean(META && META.profile && META.profile.story_cleared_tanya);
+  const st = (META && META.profile && META.profile.stats) || {};
+  const clearedAct1 = Boolean(META && META.profile && META.profile.story_cleared_tanya)
+    || Boolean(st.act1_cleared)
+    || Number(st.story_wins || 0) > 0
+    || Boolean(st.story_stage_clears && Number(st.story_stage_clears["8"]) > 0);
   const wins = (PLAYER && PLAYER.stats && PLAYER.stats.wins_count) || 0;
-  return !clearedAct1 && wins === 0;
+  const maxStage = (PLAYER && PLAYER.stats && Number(PLAYER.stats.max_stage)) || 0;
+  return !clearedAct1 && wins === 0 && maxStage < 8;
 }
 
 function applyMenuDisclosure() {

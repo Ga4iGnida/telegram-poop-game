@@ -429,11 +429,11 @@ export async function handleRunStart(req: Request, env: Env): Promise<Response> 
   }
   const hero = String(body.hero_id || "tanya").trim().slice(0, 32);
   const heroes = (baseGameConfig().heroes || {}) as Record<string, unknown>;
-  if ((mode !== "story" && mode !== "endless") || stage < 1 || stage > maxStage || !heroes[hero]) {
+  if ((mode !== "story" && mode !== "endless" && mode !== "raid") || stage < 1 || stage > maxStage || !heroes[hero]) {
     return apiError(400, "out_of_scope");
   }
-  // Hardmode has its own progression gate; endless never carries a hardmode tier.
-  if (mode === "endless" && difficulty !== 0) return apiError(400, "out_of_scope");
+  // Hardmode has its own progression gate; endless and raid never carry a hardmode tier.
+  if ((mode === "endless" || mode === "raid") && difficulty !== 0) return apiError(400, "out_of_scope");
   const runProfile = await getOrCreateMetaProfile(env, user.uid);
   if (mode === "story" && difficulty > 0 && difficulty > unlockedHardmodeTier(runProfile.stats)) {
     return apiError(400, "hardmode_locked");
@@ -459,6 +459,21 @@ export async function handleRunStart(req: Request, env: Env): Promise<Response> 
   }
   const battleId = String(body.battle_id || crypto.randomUUID()).trim().slice(0, 64);
   if (!battleId) return apiError(400, "bad_battle_id");
+  if (mode === "story") {
+    const bossId = String((body.setup as Record<string, any> | undefined)?.boss?.id || "").trim().slice(0, 64);
+    if (bossId) {
+      const encounterKey = `story:${stage}:${wave}:${bossId}`;
+      const clearedSlot = await first<{ battle_id: string }>(
+        env,
+        "SELECT battle_id FROM game_battle_results WHERE user_id = ? AND run_id = ? AND encounter_key = ? AND battle_id != ? LIMIT 1",
+        user.uid,
+        runId,
+        encounterKey,
+        battleId,
+      );
+      if (clearedSlot) return apiError(409, "encounter_already_cleared");
+    }
+  }
   let session: Awaited<ReturnType<typeof startBattle>> | null = null;
   let consumedCombatState: RunCombatState | null = null;
   if (body.setup && typeof body.setup === "object" && !Array.isArray(body.setup)) {
@@ -519,6 +534,26 @@ export async function handleRunStart(req: Request, env: Env): Promise<Response> 
           }
         : endlessRun.combat_state_json;
       consumedCombatState = applyRunCombatState(setup, activeState);
+    }
+    if (mode === "story") {
+      setup.hero.block = 0;
+      setup.hero.rage = 0;
+      const maxHp = Math.max(1, Number(setup.hero.max_hp) || 1);
+      const prevBattle = await first<{ snapshot_json: string }>(
+        env,
+        "SELECT snapshot_json FROM game_battles WHERE user_id = ? AND run_id = ? AND mode = 'story' AND status = 'finished' ORDER BY updated_at DESC LIMIT 1",
+        user.uid,
+        runId,
+      );
+      if (!prevBattle) {
+        setup.items = [];
+        setup.hero.hp = maxHp;
+      } else {
+        const prevSnap = jparse<Record<string, any> | null>(prevBattle.snapshot_json, null);
+        setup.items = Array.isArray(prevSnap?.items) ? prevSnap.items.slice() : [];
+        const prevHp = Math.trunc(Number(prevSnap?.hero?.hp));
+        setup.hero.hp = Number.isFinite(prevHp) && prevHp > 0 ? Math.min(maxHp, prevHp) : maxHp;
+      }
     }
     if (endlessRouteNode) {
       const claim = await claimEndlessBattle(env, {
@@ -774,6 +809,9 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
             : Number(finished.battle.endless_wave || 0))
           : 0,
         endlessWaveTrusted: mode === "endless" && Number(finished.battle.endless_cycle) > 0,
+        encounterKey: mode === "story"
+          ? `story:${stage}:${Number(finished.battle.wave || 0)}:${encounter.id}`
+          : undefined,
       });
     } else {
       // A retry may arrive after the combat ticket was consumed and the body is
@@ -870,25 +908,31 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
 
     let metaRewards: Record<string, any> | null = null;
     if (rewardDamage > 0 || rewardWon) {
-      const claimed = await claimRunReward(env, user.uid, runId, `verified:${postedBattleId}`);
+      const claimKey = `verified:${postedBattleId}`;
+      const claimed = await claimRunReward(env, user.uid, runId, claimKey);
       if (claimed) {
-        metaRewards = await awardRunRewards(env, {
-          user_id: user.uid,
-          damage: rewardDamage,
-          turns: Math.max(1, Number(ledger.turns || 1)),
-          mode,
-          won: rewardWon,
-          stage: mode === "endless" ? 1 : stage,
-          endless_wave: endlessWave,
-          battle_won: battleWon,
-          enemy_kind: enemyKind,
-          combat_metrics_from_log: false,
-          starter_lv1: false,
-          fork_tug_pct: 0,
-          run_id: runId,
-          run_total: ledger.damage,
-          difficulty: mode === "story" ? difficulty : 0,
-        });
+        try {
+          metaRewards = await awardRunRewards(env, {
+            user_id: user.uid,
+            damage: rewardDamage,
+            turns: Math.max(1, Number(ledger.turns || 1)),
+            mode,
+            won: rewardWon,
+            stage: mode === "endless" ? 1 : stage,
+            endless_wave: endlessWave,
+            battle_won: battleWon,
+            enemy_kind: enemyKind,
+            combat_metrics_from_log: false,
+            starter_lv1: false,
+            fork_tug_pct: 0,
+            run_id: runId,
+            run_total: ledger.damage,
+            difficulty: mode === "story" ? difficulty : 0,
+          });
+        } catch (err) {
+          await run(env, "DELETE FROM game_run_reward_claims WHERE user_id = ? AND run_id = ? AND claim_key = ?", user.uid, runId, claimKey);
+          throw err;
+        }
         if (mode === "story" && battleWon) {
           const snapAct = String((finished?.battle?.snapshot as Record<string, any> | undefined)?.act_id || "");
           const snapBoss = String(finished?.battle?.snapshot?.boss?.id || "");

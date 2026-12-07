@@ -22,7 +22,9 @@ function actionFromBody(raw: unknown): CombatAction | null {
   const type = String(row.type || "");
   if (type === "play") {
     const card = String(row.card || "").trim().slice(0, 64);
-    return card ? { type: "play", card } : null;
+    if (!card) return null;
+    const targetSummonId = typeof row.target_summon_id === "string" ? row.target_summon_id.trim().slice(0, 64) : "";
+    return targetSummonId ? { type: "play", card, target_summon_id: targetSummonId } : { type: "play", card };
   }
   if (type === "ult") return { type: "ult" };
   if (type === "end") return { type: "end" };
@@ -30,6 +32,10 @@ function actionFromBody(raw: unknown): CombatAction | null {
     const ally = String(row.ally || "").trim().slice(0, 32);
     const skill = String(row.skill || "").trim().slice(0, 64);
     return ally && skill ? { type: "ally", ally, skill } : null;
+  }
+  if (type === "swap") {
+    const hero = String(row.hero || "").trim().slice(0, 32);
+    return hero ? { type: "swap", hero } : null;
   }
   return null;
 }

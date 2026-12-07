@@ -95,6 +95,46 @@ export async function handleMetaApi(req: Request, env: Env): Promise<Response | 
       const res = await setActiveLoadout(env, uid, String(data.hero_id || ""), Array.isArray(data.allies) ? data.allies.map(String) : []);
       return json(res, { status: res.ok ? 200 : 400 });
     }
+    if (p === "/api/game/meta/relations/event") {
+      const allowedHeroes = new Set(["tanya", "liza", "rita", "jenya", "artem", "ruslan"]);
+      const fromId = String(data.from_id || "").trim().slice(0, 32);
+      const toId = String(data.to_id || "").trim().slice(0, 32);
+      const rawDelta = Math.trunc(Number(data.delta) || 0);
+      const rawFlag = typeof data.flag_key === "string" ? data.flag_key.trim().slice(0, 64) : "";
+      if (!allowedHeroes.has(fromId) || !allowedHeroes.has(toId) || fromId === toId || !rawFlag) {
+        return json({ ok: false, error: "unknown_relation_event" }, { status: 400 });
+      }
+      const chatMatch = /^tg_chat:act([1-5])$/.exec(rawFlag);
+      const matrixMatch = /^matrix_choice:([a-z]+):([a-z]+)$/.exec(rawFlag);
+      let serverDelta = 0;
+      if (chatMatch) {
+        if (rawDelta === 0 || Math.abs(rawDelta) > 5) {
+          return json({ ok: false, error: "unknown_relation_event" }, { status: 400 });
+        }
+        const actNum = Number(chatMatch[1]);
+        if (actNum >= 2) {
+          const prof = await getOrCreateMetaProfile(env, uid);
+          const st = (prof.stats || {}) as Record<string, any>;
+          if ((actNum === 2 && !prof.story_cleared_tanya)
+            || (actNum === 3 && !st.act2_cleared)
+            || (actNum === 4 && !st.act3_cleared)
+            || (actNum === 5 && !st.act4_cleared)) {
+            return json({ ok: false, error: "act_locked" }, { status: 403 });
+          }
+        }
+        serverDelta = rawDelta;
+      } else if (matrixMatch && matrixMatch[1] === fromId && matrixMatch[2] === toId) {
+        if (rawDelta !== 1 && rawDelta !== -1) {
+          return json({ ok: false, error: "unknown_relation_event" }, { status: 400 });
+        }
+        serverDelta = rawDelta;
+      } else {
+        return json({ ok: false, error: "unknown_relation_event" }, { status: 400 });
+      }
+      const res = await adjustRelation(env, uid, fromId, toId, serverDelta, rawFlag);
+      if (!res.ok) return json(res, { status: 400 });
+      return json({ ok: true, applied: res.applied, row: res.row, relations: await getPlayerRelations(env, uid) });
+    }
   }
 
   if (req.method === "POST" && p.startsWith("/api/game/shop/")) {
@@ -110,15 +150,6 @@ export async function handleMetaApi(req: Request, env: Env): Promise<Response | 
     if (p === "/api/game/shop/daily/reroll") {
       const res = await rerollDailyShop(env, uid);
       return json(res, { status: res.ok ? 200 : 400 });
-    }
-    if (p === "/api/game/meta/relations/event") {
-      const fromId = String(data.from_id || "").trim().slice(0, 32);
-      const toId = String(data.to_id || "").trim().slice(0, 32);
-      const delta = Math.max(-50, Math.min(50, Math.trunc(Number(data.delta) || 0)));
-      const flagKey = data.flag_key ? String(data.flag_key).trim().slice(0, 64) : undefined;
-      const res = await adjustRelation(env, uid, fromId, toId, delta, flagKey);
-      if (!res.ok) return json(res, { status: 400 });
-      return json({ ok: true, applied: res.applied, row: res.row, relations: await getPlayerRelations(env, uid) });
     }
     if (p === "/api/game/shop/case/open") {
       const count = Number(data.count) === 5 ? 5 : 1;

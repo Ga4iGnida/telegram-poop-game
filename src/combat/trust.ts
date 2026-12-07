@@ -210,7 +210,7 @@ export async function validateCombatSetup(
     const wanted = int(setup.card_levels?.[cardId] || 1);
     if (wanted < 1 || wanted > level) return { ok: false, reason: "card_level_invalid" };
     const count = (cardCounts.get(cardId) || 0) + 1;
-    const maxCopies = Number(card?.cooldown) > 0 ? 1 : 2;
+    const maxCopies = Number(card?.cooldown) > 0 ? 1 : 5;
     if (count > maxCopies) return { ok: false, reason: "card_copies_invalid" };
     cardCounts.set(cardId, count);
   }
@@ -262,21 +262,49 @@ export async function validateCombatSetup(
   setup.ally_levels = serverAllyLevels;
 
   if (ctx.mode === "endless") {
-    const endlessId = String(setup.boss.id || "");
-    if (!endlessId) return { ok: false, reason: "encounter_mismatch" };
+    const bossId = String(setup.boss.id || "");
+    if (!bossId) return { ok: false, reason: "encounter_mismatch" };
     if (setup.boss.atk !== 0) return { ok: false, reason: "boss_atk_invalid" };
     if (!Number.isFinite(setup.boss.max_hp) || setup.boss.max_hp < 10 || setup.boss.max_hp > 500_000) {
       return { ok: false, reason: "boss_max_hp_mismatch" };
     }
-    const endlessMoves = Array.isArray(setup.boss.moves) ? setup.boss.moves : [];
-    if (!endlessMoves.length || endlessMoves.length > 12) return { ok: false, reason: "boss_moves_mismatch" };
-    for (const move of endlessMoves) {
+    const moves = Array.isArray(setup.boss.moves) ? setup.boss.moves : [];
+    if (!moves.length || moves.length > 12) return { ok: false, reason: "boss_moves_mismatch" };
+    for (const move of moves) {
       if (Number(move.dmg) < 0 || Number(move.dmg) > 500) return { ok: false, reason: "boss_move_mismatch" };
       if (Number(move.block) < 0 || Number(move.block) > 2_000) return { ok: false, reason: "boss_move_mismatch" };
     }
     return {
       ok: true,
-      encounter: { id: endlessId, kind: "endless", stage: ctx.stage },
+      encounter: { id: bossId, kind: "endless", stage: ctx.stage },
+    };
+  }
+  if (ctx.mode === "raid") {
+    const bossId = String(setup.boss.id || "");
+    if (!bossId) return { ok: false, reason: "encounter_mismatch" };
+    if (setup.boss.atk !== 0) return { ok: false, reason: "boss_atk_invalid" };
+    const raidEv = (config.raid_event && typeof config.raid_event === "object" ? config.raid_event : {}) as AnyObj;
+    const kents = Array.isArray(raidEv.kents) ? (raidEv.kents as AnyObj[]) : [];
+    const matchedKent = kents.find((k) => String(k.id || "") === bossId);
+    const isMainBoss = bossId === String(raidEv.id || "") || bossId === "raid_boss" || bossId.startsWith("sonya") || Boolean(setup.boss.is_creep === false);
+    if (!matchedKent && !isMainBoss) return { ok: false, reason: "encounter_mismatch" };
+    const minHp = matchedKent ? Math.max(10, int(matchedKent.hp || matchedKent.max_hp || 40)) : 1000;
+    if (!Number.isFinite(setup.boss.max_hp) || setup.boss.max_hp < minHp || setup.boss.max_hp > 5_000_000) {
+      return { ok: false, reason: "boss_max_hp_mismatch" };
+    }
+    const moves = Array.isArray(setup.boss.moves) ? setup.boss.moves : [];
+    if (!moves.length || moves.length > 12) return { ok: false, reason: "boss_moves_mismatch" };
+    let hasDamageMove = false;
+    for (const move of moves) {
+      const dmg = Number(move.dmg);
+      if (dmg < 0 || dmg > 500) return { ok: false, reason: "boss_move_mismatch" };
+      if (dmg > 0) hasDamageMove = true;
+      if (Number(move.block) < 0 || Number(move.block) > 2_000) return { ok: false, reason: "boss_move_mismatch" };
+    }
+    if (!hasDamageMove) return { ok: false, reason: "boss_moves_mismatch" };
+    return {
+      ok: true,
+      encounter: { id: bossId, kind: "boss", stage: 1 },
     };
   }
   if (ctx.mode === "raid") {

@@ -124,9 +124,10 @@ export async function handleRaidSync(req: Request, env: Env): Promise<Response> 
   const raidBattle = battleId
     ? await first<{ damage: number; status: string }>(
         env,
-        `SELECT damage, status FROM game_battles WHERE user_id = ? AND battle_id = ? AND mode = 'raid' LIMIT 1`,
+        `SELECT damage, status FROM game_battles WHERE user_id = ? AND battle_id = ? AND run_id = ? AND mode = 'raid' LIMIT 1`,
         user.uid,
         battleId,
+        runId,
       )
     : await first<{ damage: number; status: string }>(
         env,
@@ -154,25 +155,32 @@ export async function handleRaidSync(req: Request, env: Env): Promise<Response> 
   if (isVerified && Boolean(data.run_finished) && res.delta > 0) {
     const { awardRunRewards } = await import("../db/meta");
     const { claimRunReward } = await import("../db/scores");
-    const claimed = await claimRunReward(env, user.uid, runId, `raid:${battleId || runId}`);
+    const claimKey = `raid:${battleId || runId}`;
+    const claimed = await claimRunReward(env, user.uid, runId, claimKey);
     if (claimed) {
-      metaRewards = await awardRunRewards(env, {
-        user_id: user.uid,
-        damage: runDamage,
-        turns: 1,
-        mode: "raid",
-        won: true,
-        stage: 1,
-        endless_wave: 0,
-        battle_won: true,
-        enemy_kind: "boss",
-        combat_metrics_from_log: false,
-        starter_lv1: false,
-        fork_tug_pct: 0,
-        run_id: runId,
-        run_total: runDamage,
-        difficulty: 0,
-      });
+      try {
+        metaRewards = await awardRunRewards(env, {
+          user_id: user.uid,
+          damage: runDamage,
+          turns: 1,
+          mode: "raid",
+          won: true,
+          stage: 1,
+          endless_wave: 0,
+          battle_won: true,
+          enemy_kind: "boss",
+          combat_metrics_from_log: false,
+          starter_lv1: false,
+          fork_tug_pct: 0,
+          run_id: runId,
+          run_total: runDamage,
+          difficulty: 0,
+        });
+      } catch (err) {
+        const { run: dbRun } = await import("../db/client");
+        await dbRun(env, "DELETE FROM game_run_reward_claims WHERE user_id = ? AND run_id = ? AND claim_key = ?", user.uid, runId, claimKey);
+        throw err;
+      }
     }
   }
 

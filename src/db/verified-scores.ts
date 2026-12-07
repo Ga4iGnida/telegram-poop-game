@@ -21,6 +21,8 @@ export interface VerifiedBattleInput {
   endlessWave?: number;
   /** True only when the caller derived the wave from the server-owned route. */
   endlessWaveTrusted?: boolean;
+  /** Server-derived encounter slot key (e.g. story:stage:wave:bossId) to prevent replay scoring. */
+  encounterKey?: string;
 }
 
 export interface VerifiedRunTotals {
@@ -109,12 +111,13 @@ export async function recordVerifiedBattle(env: Env, args: VerifiedBattleInput):
   const battleId = clean(args.battleId, 96);
   if (!userId || !runId || !battleId) return null;
 
+  const encounterKey = clean(args.encounterKey, 96);
   const inserted = await run(
     env,
     `INSERT OR IGNORE INTO game_battle_results
        (user_id, run_id, battle_id, mode, stage, difficulty, enemy_kind,
-        damage, turns, score, won, final_won, cleared_stage, act)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        damage, turns, score, won, final_won, cleared_stage, act, encounter_key)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     userId,
     runId,
     battleId,
@@ -129,6 +132,7 @@ export async function recordVerifiedBattle(env: Env, args: VerifiedBattleInput):
     args.finalWon ? 1 : 0,
     Math.max(0, Math.min(12, int(args.clearedStage))),
     int(args.act) === 2 ? 2 : 1,
+    encounterKey,
   );
   const existing = await first<{ applied: number }>(
     env,

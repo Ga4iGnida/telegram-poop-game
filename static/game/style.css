@@ -6355,10 +6355,24 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
 
 /* Swipe up on a hand card plays it. pan-x keeps finger scrolling of the hand;
    vertical movement is claimed by the gesture. */
+#screen-battle .hand-cards {
+  max-height: 21vh;
+  padding: 4px 2px;
+  gap: 5px;
+  contain: layout style paint;
+}
 #screen-battle .hand-cards .play-card {
   touch-action: pan-x;
   -webkit-user-select: none;
   user-select: none;
+  max-height: 126px;
+  padding: 4px;
+  contain: layout style paint;
+}
+#screen-battle .hand-cards .play-card .card-art {
+  height: 32px;
+  max-height: 36px;
+  min-height: 0;
 }
 #screen-battle .hand-cards .play-card img {
   -webkit-user-drag: none;
@@ -6407,14 +6421,7 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
 .tut-coach-head .poster-tag { margin-bottom: 0; }
 .tut-title { min-width: 0; }
 
-/* --- 5. Панели: плотнее фон, мягкий блюр, скролл-аффорданс ------------------ */
-@supports ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
-  .hero-card-panel, .boss-zone, .hero-stats-box, .modal-box, .story-chapter-card,
-  .daily-quests-box, .db-loadout-box, .case-banner-card, .tut-coach {
-    -webkit-backdrop-filter: blur(2px);
-    backdrop-filter: blur(2px);
-  }
-}
+/* --- 5. Панели: плотнее фон, без GPU-блюра для высокого FPS на мобильных --- */
 
 .screen, .scroll-list, #events-hub-body {
   overscroll-behavior: contain;
@@ -6971,7 +6978,8 @@ body[data-biome="raid"] { background-image: linear-gradient(rgba(28, 6, 10, 0.54
   }
   #screen-battle .status-row { min-height: calc(20px * var(--fs)); }
   /* Освободившуюся высоту отдаём руке: карты не висят внизу пустым блоком. */
-  .hand-container > .hand-cards { flex: 1 1 auto; min-height: 0; }
+  .hand-container > .hand-cards { flex: 1 1 auto; min-height: 0; max-height: 22vh; contain: layout style paint; }
+  #screen-battle .hand-cards .play-card { contain: layout style paint; }
   #screen-battle .hand-cards .play-card .card-art {
     height: auto;
     flex: 1 1 20px;

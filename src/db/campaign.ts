@@ -182,7 +182,9 @@ export async function getCampaignProgress(
       stats: profile.stats,
     }
     : await first<MetaRow>(env, META_SQL, uid);
-  const stats = jparse<AnyObj>(meta?.stats, {});
+  const stats: AnyObj = meta?.stats && typeof meta.stats === "object" && !Array.isArray(meta.stats)
+    ? (meta.stats as AnyObj)
+    : jparse<AnyObj>(meta?.stats, {});
   const seen = stageSet(stats.story_stage_seen);
   const clears = stageSet(stats.story_stage_clears);
   const storyCleared = Boolean(meta?.story_cleared_tanya);

@@ -504,7 +504,12 @@ function renderStoryChronicle() {
     const toId = (tEl && tEl.value) || "liza";
     if (fromId === toId) { if (typeof showToast === "function") showToast("Выбери двух разных героев."); return; }
     if (typeof metaApiPost === "function") {
-      const res = await metaApiPost("/api/game/meta/relations/event", { from_id: fromId, to_id: toId, delta });
+      const res = await metaApiPost("/api/game/meta/relations/event", {
+        from_id: fromId,
+        to_id: toId,
+        delta,
+        flag_key: `matrix_choice:${fromId}:${toId}`,
+      });
       if (res && res.ok && Array.isArray(res.relations)) {
         if (META) META.relations = res.relations;
         renderStoryChronicle();
@@ -1018,6 +1023,7 @@ function openEnemyModal(enemy, overrideStage = null, isCreepFlag = null) {
 }
 
 let dossierTab = "main";
+let dossierActFilter = "all";
 
 // Case files are derived from server-side story_stage_seen / story_stage_clears.
 // No extra table: the dossier is a readable layer over already-earned progress.
@@ -1130,6 +1136,27 @@ function getCaseProgress() {
   (campaign && Array.isArray(campaign.acts) ? campaign.acts : []).forEach((act) => {
     (act.chapters || []).forEach((chapter) => addRow(chapter.stage, null));
   });
+  const specialClears = metaStats.special_boss_clears || {};
+  const specialCampaignBosses = [
+    ...((CONFIG && CONFIG.act2_liza_bosses) || []),
+    ...((CONFIG && CONFIG.act3_rita_bosses) || []),
+    ...((CONFIG && CONFIG.act4_bosses) || []),
+    ...((CONFIG && CONFIG.act5_super_ex) ? [CONFIG.act5_super_ex] : []),
+  ];
+  specialCampaignBosses.forEach((sb, idx) => {
+    if (!sb || !sb.id || !sb.name) return;
+    const isClosed = Boolean(Number(specialClears[sb.id]) > 0);
+    rows.push({
+      stage: 100 + idx,
+      chapterId: `chapter_${sb.id}`,
+      title: sb.name,
+      clueSeen: sb.subtitle || sb.trait || "",
+      clueClear: sb.bio || sb.subtitle || "",
+      hasCase: true,
+      seen: isClosed,
+      closed: isClosed,
+    });
+  });
   const cases = rows.filter((row) => row.hasCase);
   const closed = cases.filter((row) => row.closed).length;
   const seenCount = cases.filter((row) => row.seen || row.closed).length;
@@ -1230,7 +1257,35 @@ function renderDossier() {
     tb.setAttribute("aria-selected", selected ? "true" : "false");
   });
   list.innerHTML = "";
-  if (dossierTab === "main") list.insertAdjacentHTML("beforeend", renderCaseArchiveCard());
+  if (dossierTab === "main") {
+    list.insertAdjacentHTML("beforeend", renderCaseArchiveCard());
+    const secretClears = (META && META.profile && META.profile.stats && META.profile.stats.secret_boss_clears) || {};
+    const hasSecretClear = (CONFIG.secret_bosses || []).some((sb) => sb && Number(secretClears[sb.id]) > 0);
+    const actFilters = [
+      ["all", "Все"],
+      ["act1", "Акт I"],
+      ["act2", "Акт II"],
+      ["act3", "Акт III"],
+      ["act4", "Акт IV"],
+      ["act5", "Акт V"],
+      ...(hasSecretClear ? [["secret", "Секретные"]] : []),
+    ];
+    const filterBar = document.createElement("div");
+    filterBar.className = "dossier-act-filters";
+    filterBar.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;";
+    actFilters.forEach(([key, label]) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `db-filter-btn${dossierActFilter === key ? " active" : ""}`;
+      btn.textContent = label;
+      btn.onclick = () => {
+        dossierActFilter = key;
+        renderDossier();
+      };
+      filterBar.appendChild(btn);
+    });
+    list.appendChild(filterBar);
+  }
   if ((dossierTab === "raid" || dossierTab === "archive")) {
     const rev = dossierTab === "archive"
       ? ((CONFIG.raid_events || []).find((e) => e.id === "vlad_husband") || null)
@@ -1343,38 +1398,93 @@ function renderDossier() {
       window.GameSFX.click();
       openEnemyModal(b, b.stage, false);
     };
-    if (b.creeps && b.creeps.length) {
-      const meta = div.children[1] || div;
-      const crRow = document.createElement("div");
-      crRow.className = "dossier-creeps-row";
-      b.creeps.forEach((cr) => {
-        const btn = document.createElement("button");
-        btn.className = "dossier-creep-btn";
-        btn.innerHTML = `<img src="${cr.avatar}" alt="${escHtml(cr.name)}" /><span>${escHtml(cr.name)}</span>`;
-        btn.onclick = (e) => {
+    if (dossierActFilter === "all" || (dossierActFilter === "act1" && Number(b.stage) <= 8) || (dossierActFilter === "act2" && Number(b.stage) > 8)) {
+      const extraRow = document.createElement("div");
+      extraRow.className = "dossier-creeps-row";
+      let hasExtras = false;
+      if (b.creeps && b.creeps.length) {
+        hasExtras = true;
+        b.creeps.forEach((cr) => {
+          const btn = document.createElement("button");
+          btn.className = "dossier-creep-btn";
+          btn.innerHTML = `<img src="${cr.avatar}" alt="${escHtml(cr.name)}" /><span>${escHtml(cr.name)}</span>`;
+          btn.onclick = (e) => {
+            if (e && e.stopPropagation) e.stopPropagation();
+            window.GameSFX.click();
+            openEnemyModal(cr, b.stage, true);
+          };
+          extraRow.appendChild(btn);
+        });
+      }
+      if (b.phase2) {
+        hasExtras = true;
+        const p2Btn = document.createElement("button");
+        p2Btn.className = "dossier-creep-btn";
+        p2Btn.type = "button";
+        p2Btn.innerHTML = `<img src="${escHtml(b.phase2.art || b.avatar || "/game/assets/card_back.jpg")}" onerror="this.src='/game/assets/card_back.jpg'" alt="Фаза 2" /><span>Фаза 2: ${escHtml(b.phase2.title || "Ярость")}</span>`;
+        p2Btn.onclick = (e) => {
           if (e && e.stopPropagation) e.stopPropagation();
           window.GameSFX.click();
-          openEnemyModal(cr, b.stage, true);
+          openEnemyModal({
+            ...b,
+            name: `${b.name} — Фаза 2`,
+            avatar: b.phase2.art || b.avatar,
+            subtitle: b.phase2.title || "Фаза 2",
+            trait: b.phase2.desc || b.trait || "",
+          }, b.stage, false);
         };
-        crRow.appendChild(btn);
+        extraRow.appendChild(p2Btn);
+      }
+      const summons = [
+        ...(Array.isArray(b.start_summons) ? b.start_summons : []),
+        ...(Array.isArray(b.summons) ? b.summons : []),
+        ...((b.moves || []).map((m) => m && m.summon).filter(Boolean)),
+      ];
+      const seenSum = new Set();
+      summons.forEach((sm) => {
+        if (!sm || !sm.id || seenSum.has(sm.id)) return;
+        seenSum.add(sm.id);
+        hasExtras = true;
+        const sBtn = document.createElement("button");
+        sBtn.className = "dossier-creep-btn";
+        sBtn.type = "button";
+        sBtn.innerHTML = `<img src="${escHtml(sm.art || sm.avatar || "/game/assets/card_back.jpg")}" onerror="this.src='/game/assets/card_back.jpg'" alt="${escHtml(sm.name || "Суммон")}" /><span>Суммон: ${escHtml(sm.name || sm.id)}</span>`;
+        sBtn.onclick = (e) => {
+          if (e && e.stopPropagation) e.stopPropagation();
+          window.GameSFX.click();
+          openEnemyModal({
+            id: sm.id,
+            name: sm.name || sm.id,
+            avatar: sm.art || sm.avatar || "/game/assets/card_back.jpg",
+            max_hp: Number(sm.max_hp || sm.hp || 20),
+            trait: `Призыв · Атака ${Number(sm.atk || 0)}`,
+            moves: [],
+          }, b.stage, true);
+        };
+        extraRow.appendChild(sBtn);
       });
-      meta.appendChild(crRow);
+      if (hasExtras) {
+        const meta = div.children[1] || div;
+        meta.appendChild(extraRow);
+      }
+      const caseBlock = renderCaseBlock(b.stage);
+      const meta = div.children[1];
+      if (caseBlock && meta && typeof meta.insertAdjacentHTML === "function") {
+        meta.insertAdjacentHTML("beforeend", caseBlock);
+      }
+      list.appendChild(div);
     }
-    const caseBlock = renderCaseBlock(b.stage);
-    const meta = div.children[1];
-    if (caseBlock && meta && typeof meta.insertAdjacentHTML === "function") {
-      meta.insertAdjacentHTML("beforeend", caseBlock);
-    }
-    list.appendChild(div);
   });
+  const secretClearsMap = (META && META.profile && META.profile.stats && META.profile.stats.secret_boss_clears) || {};
   const specialGroups = [
-    ["Акт II · Лиза", CONFIG.act2_liza_bosses || []],
-    ["Акт III · Рита", CONFIG.act3_rita_bosses || []],
-    ["Акт IV · Парни и Общий босс", CONFIG.act4_bosses || []],
-    ["Акт V · Финал шестёрки", CONFIG.act5_super_ex ? [CONFIG.act5_super_ex] : []],
-    ["Постгейм · Секретные боссы", CONFIG.secret_bosses || []],
+    ["act2", "Акт II · Лиза", CONFIG.act2_liza_bosses || []],
+    ["act3", "Акт III · Рита", CONFIG.act3_rita_bosses || []],
+    ["act4", "Акт IV · Парни и Общий босс", CONFIG.act4_bosses || []],
+    ["act5", "Акт V · Финал шестёрки", CONFIG.act5_super_ex ? [CONFIG.act5_super_ex] : []],
+    ["secret", "Постгейм · Секретные боссы", (CONFIG.secret_bosses || []).filter((sb) => sb && Number(secretClearsMap[sb.id]) > 0)],
   ];
-  specialGroups.forEach(([label, group]) => {
+  specialGroups.forEach(([actKey, label, group]) => {
+    if (dossierActFilter !== "all" && dossierActFilter !== actKey) return;
     group.forEach((sb, idx) => {
       if (!sb || !sb.name) return;
       const p2Text = sb.phase2 ? `Фаза 2 (${Math.round((Number(sb.phase2.hp_pct || 0.5)) * 100)}% HP): ${sb.phase2.title || "Усиление"}${sb.phase2.desc ? ` — ${sb.phase2.desc}` : ""}` : "";
@@ -1386,38 +1496,71 @@ function renderDossier() {
         <div class="dossier-meta">
           <div><strong>${escHtml(sb.name)}</strong><span class="rating-chip">${escHtml(label)}</span></div>
           <div style="color:#d8b870;margin:2px 0;">${escHtml(sb.subtitle || "")}</div>
+          ${sb.bio ? `<div class="muted">${escHtml(sb.bio)}</div>` : ""}
           <div class="muted">Герой: ${escHtml(String(sb.hero_id || "Шестёрка").toUpperCase())} · HP: ${Number(sb.hp) || 200}</div>
           ${mechText ? `<div class="muted">${escHtml(mechText)}</div>` : ""}
           ${p2Text ? `<div class="muted">${escHtml(p2Text)}</div>` : ""}
         </div>
       `;
-      if (sb.phase2) {
+      {
         const meta = div.querySelector(".dossier-meta");
         const phRow = document.createElement("div");
         phRow.className = "dossier-creeps-row";
-        const p2Btn = document.createElement("button");
-        p2Btn.className = "dossier-creep-btn";
-        p2Btn.type = "button";
-        p2Btn.innerHTML = `<img src="${escHtml(sb.phase2.art || sb.avatar || "/game/assets/card_back.jpg")}" onerror="this.src='/game/assets/card_back.jpg'" alt="Фаза 2" /><span>Фаза 2: ${escHtml(sb.phase2.title || "Ярость")}</span>`;
-        p2Btn.onclick = (e) => {
-          if (e && e.stopPropagation) e.stopPropagation();
-          window.GameSFX.click();
-          openEnemyModal({
-            id: sb.id,
-            name: `${sb.name} — Фаза 2`,
-            rating: sb.rating || 10,
-            avatar: sb.phase2.art || sb.avatar || "/game/assets/card_back.jpg",
-            subtitle: sb.phase2.title || "Фаза 2",
-            max_hp: Number(sb.hp) || 200,
-            trait: sb.phase2.desc || sb.subtitle || "",
-            bio: sb.bio || "",
-            moves: sb.phase2.extra_move ? [...(sb.moves || []), sb.phase2.extra_move] : (sb.moves || []),
-            phase2: sb.phase2,
-            mechanics: sb.mechanic ? [sb.mechanic] : [],
-          }, idx + 1, false);
-        };
-        phRow.appendChild(p2Btn);
-        if (meta) meta.appendChild(phRow);
+        let hasExtras = false;
+        if (sb.phase2) {
+          hasExtras = true;
+          const p2Btn = document.createElement("button");
+          p2Btn.className = "dossier-creep-btn";
+          p2Btn.type = "button";
+          p2Btn.innerHTML = `<img src="${escHtml(sb.phase2.art || sb.avatar || "/game/assets/card_back.jpg")}" onerror="this.src='/game/assets/card_back.jpg'" alt="Фаза 2" /><span>Фаза 2: ${escHtml(sb.phase2.title || "Ярость")}</span>`;
+          p2Btn.onclick = (e) => {
+            if (e && e.stopPropagation) e.stopPropagation();
+            window.GameSFX.click();
+            openEnemyModal({
+              id: sb.id,
+              name: `${sb.name} — Фаза 2`,
+              rating: sb.rating || 10,
+              avatar: sb.phase2.art || sb.avatar || "/game/assets/card_back.jpg",
+              subtitle: sb.phase2.title || "Фаза 2",
+              max_hp: Number(sb.hp) || 200,
+              trait: sb.phase2.desc || sb.subtitle || "",
+              bio: sb.bio || "",
+              moves: sb.phase2.extra_move ? [...(sb.moves || []), sb.phase2.extra_move] : (sb.moves || []),
+              phase2: sb.phase2,
+              mechanics: sb.mechanic ? [sb.mechanic] : [],
+            }, idx + 1, false);
+          };
+          phRow.appendChild(p2Btn);
+        }
+        const summons = [
+          ...(Array.isArray(sb.start_summons) ? sb.start_summons : []),
+          ...(Array.isArray(sb.summons) ? sb.summons : []),
+          ...((sb.moves || []).map((m) => m && m.summon).filter(Boolean)),
+        ];
+        const seenSum = new Set();
+        summons.forEach((sm) => {
+          if (!sm || !sm.id || seenSum.has(sm.id)) return;
+          seenSum.add(sm.id);
+          hasExtras = true;
+          const sBtn = document.createElement("button");
+          sBtn.className = "dossier-creep-btn";
+          sBtn.type = "button";
+          sBtn.innerHTML = `<img src="${escHtml(sm.art || sm.avatar || "/game/assets/card_back.jpg")}" onerror="this.src='/game/assets/card_back.jpg'" alt="${escHtml(sm.name || "Суммон")}" /><span>Суммон: ${escHtml(sm.name || sm.id)}</span>`;
+          sBtn.onclick = (e) => {
+            if (e && e.stopPropagation) e.stopPropagation();
+            window.GameSFX.click();
+            openEnemyModal({
+              id: sm.id,
+              name: sm.name || sm.id,
+              avatar: sm.art || sm.avatar || "/game/assets/card_back.jpg",
+              max_hp: Number(sm.max_hp || sm.hp || 20),
+              trait: `Призыв · Атака ${Number(sm.atk || 0)}`,
+              moves: [],
+            }, idx + 1, true);
+          };
+          phRow.appendChild(sBtn);
+        });
+        if (hasExtras && meta) meta.appendChild(phRow);
       }
       div.onclick = () => {
         window.GameSFX.click();

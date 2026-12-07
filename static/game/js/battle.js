@@ -3417,8 +3417,11 @@ function openRewardScreen(defeatedEnemy, earned, opts = {}) {
     const deckCounts = {};
     for (const cid of (state.deck || [])) deckCounts[cid] = (deckCounts[cid] || 0) + 1;
     const avail = cardRewardPool().filter((c) => {
-      const maxCopies = Number(c.cooldown) > 0 ? 1 : 2;
-      return (deckCounts[c.id] || 0) < maxCopies;
+      if (Number(c.cooldown) > 0) return (deckCounts[c.id] || 0) < 1;
+      const copies = deckCounts[c.id] || 0;
+      if (copies < 2) return true;
+      const chance = copies === 2 ? 0.10 : copies === 3 ? 0.05 : Math.max(0.01, 0.05 / Math.pow(2, copies - 3));
+      return combatRandom() < chance;
     });
     const out = [];
     const takeWeighted = (pool) => {
@@ -3691,10 +3694,9 @@ function useLocalCombatFallback() {
 
 function combatCaptureScope() {
   return Boolean(state
-    && (state.mode === "story" || state.mode === "endless")
+    && (state.mode === "story" || state.mode === "endless" || state.mode === "raid")
     && !state.legacyRun
-    && Number(state.battleTurn) <= 1
-    && !state.raid);
+    && Number(state.battleTurn) <= 1);
 }
 
 function ensureCombatCapture() {
@@ -3866,8 +3868,8 @@ function ensureCombatCapture() {
       token: TOKEN,
       run_id: runId,
       battle_id: battleId,
-      mode: state.mode === "endless" ? "endless" : "story",
-      stage: state.mode === "endless" ? 1 : Number(state.stageIndex) + 1,
+      mode: state.mode === "endless" ? "endless" : (state.mode === "raid" ? "raid" : "story"),
+      stage: (state.mode === "endless" || state.mode === "raid") ? 1 : Number(state.stageIndex) + 1,
       difficulty: Number(state.difficulty ?? window.HARDMODE_TIER ?? 0),
       wave_index: Math.max(0, Number(state.waveIndex) || 0),
       endless_wave: Math.max(1, Number(state.endlessWave) || 1),
@@ -5591,13 +5593,11 @@ window.swapTeamHero = async function swapTeamHero(targetHero) {
   if (!state || !Array.isArray(state.teamRoster) || state.teamRoster.length < 2) return;
   if (!targetHero || targetHero === state.heroId) return;
   if (Array.isArray(state.injuredHeroes) && state.injuredHeroes.includes(targetHero)) return;
-  if (state.serverBattleId && TOKEN && typeof sendServerBattleAction === "function") {
-    const res = await sendServerBattleAction({ type: "swap", hero: targetHero });
-    if (res && res.ok && res.snapshot) {
-      applyTrustedBattleSnapshot(res);
-      if (typeof renderBattle === "function") renderBattle();
-      return;
-    }
+  ensureCombatCapture();
+  if (COMBAT_CAPTURE && COMBAT_CAPTURE.serverBattle) {
+    if (!(await beginServerAction({ type: "swap", hero: targetHero }))) return;
+    if (typeof renderBattle === "function") renderBattle();
+    return;
   }
   state.heroId = targetHero;
   if (typeof renderBattle === "function") renderBattle();

@@ -213,6 +213,18 @@ export async function getOrCreateMetaProfile(env: Env, userId: number): Promise<
     await seedStarterCards(env, uid);
     row = await first<Record<string, unknown>>(env, select, uid);
   }
+  let storyCleared = Boolean(row?.story_cleared_tanya);
+  if (!storyCleared) {
+    const scoreRow = await first<{ wins_count: number; max_stage: number }>(
+      env,
+      "SELECT wins_count, max_stage FROM game_scores WHERE user_id = ? LIMIT 1",
+      uid,
+    );
+    if (scoreRow && (Number(scoreRow.wins_count) > 0 || Number(scoreRow.max_stage) >= 8)) {
+      storyCleared = true;
+      await run(env, "UPDATE player_meta SET story_cleared_tanya = 1, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", uid);
+    }
+  }
   const lv = Math.max(1, int(row?.level ?? 1, 1));
   const xp = Math.max(0, int(row?.xp));
   return {
@@ -223,7 +235,7 @@ export async function getOrCreateMetaProfile(env: Env, userId: number): Promise<
     tugriki: Math.max(0, int(row?.tugriki)),
     tugriki_paid: Math.max(0, Math.min(int(row?.tugriki), int(row?.tugriki_paid))),
     unlocked_heroes: jval<string[]>(row?.unlocked_heroes, ["tanya"]),
-    story_cleared_tanya: Boolean(row?.story_cleared_tanya),
+    story_cleared_tanya: storyCleared,
     active_hero: String(row?.active_hero || "tanya"),
     active_allies: jval<string[]>(row?.active_allies, ["liza", "rita"]),
     selected_cosmetics: { ...DEFAULT_COSMETICS, ...jval<Record<string, string>>(row?.selected_cosmetics, {}) },
@@ -831,7 +843,7 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   if (mode === "event_archive" && won && winMetric) stats[winMetric] = int(stats[winMetric]) + 1;
 
   // Act I opens Act II; the boss kill of the act's final stage counts too.
-  const act1Clear = mode === "story" && stage >= act1LastStage && (won || (battleWon && enemyKind === "boss"));
+  const act1Clear = mode === "story" && stage >= act1LastStage && (won || battleWon);
   if (act1Clear && difficulty > 0) stats.hardmode_act1_cleared = 1;
   const finalBossCleared = mode === "story" && stage >= finalStage && (won || (battleWon && enemyKind === "boss"));
   if (finalBossCleared && difficulty > 0) stats.hardmode_act2_cleared = 1;
@@ -917,7 +929,14 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   if (battleWon && (mode === "event_active" || mode === "event_archive")) allyXp = 30;
   else if (battleWon && enemyKind === "boss") allyXp = 20;
   else if (battleWon) allyXp = 5;
-  const updatedAllies = allyXp ? await awardAllyXp(env, uid, prof.active_allies, allyXp) : null;
+  let updatedAllies = null;
+  if (allyXp) {
+    try {
+      updatedAllies = await awardAllyXp(env, uid, prof.active_allies, allyXp);
+    } catch {
+      // Secondary progression: never fail the already-saved run rewards.
+    }
+  }
 
   const inc: Record<string, number> = { total_damage: Math.max(0, damage) };
   inc.tugriki_earned = gainedTugriki + firstClearBonus + bonusTugriki;
@@ -936,7 +955,11 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   }
   if (mode === "event_active" && eventId === "sonya_syphilis") inc.sonya_runs = 1;
   if (mode === "event_archive" && won && winMetric) inc[winMetric] = 1;
-  await syncAchievementMetrics(env, uid, inc, mx);
+  try {
+    await syncAchievementMetrics(env, uid, inc, mx);
+  } catch {
+    // Secondary progression: never fail the already-saved run rewards.
+  }
 
   return {
     gained_xp: gainedXp,
@@ -1440,14 +1463,50 @@ export async function claimAchievement(
   if (!ach) return { ok: false, error: "Достижение не найдено" };
   const target = int(ach.target);
 
-  // Atomic claim: exactly one concurrent request can flip claimed 0 -> 1 and get the reward.
-  const changes = await run(
-    env,
-    "UPDATE player_achievements SET claimed=1 WHERE user_id=? AND achievement_id=? AND claimed=0 AND progress>=?",
-    uid,
-    achId,
-    target,
-  );
+  const rewardTugriki = int(ach.reward_tugriki);
+  const rewardCases = int(ach.reward_cases);
+  const rawCosmetic = ach.reward_cosmetic ? String(ach.reward_cosmetic) : "";
+  const cosmeticId = rawCosmetic && cosmeticSlot(rawCosmetic) ? rawCosmetic : "";
+
+  // Atomic batch: reward payout + claim flag flip execute together so a failed
+  // write cannot leave the achievement marked claimed without delivering rewards.
+  await ensureMetaRow(env, uid);
+  const results = await batch(env, [
+    stmt(
+      env,
+      `UPDATE player_meta SET
+         tugriki = MAX(0, tugriki + ?),
+         stats = json_set(COALESCE(stats, '{}'), '$.free_standard_cases',
+           CAST(COALESCE(json_extract(stats, '$.free_standard_cases'), 0) + ? AS INTEGER)),
+         owned_cosmetics = CASE
+           WHEN ? != '' AND instr(COALESCE(owned_cosmetics, '[]'), ?) = 0
+           THEN json_set(COALESCE(owned_cosmetics, '[]'), '$[#]', ?)
+           ELSE owned_cosmetics END,
+         updated_at = CURRENT_TIMESTAMP
+       WHERE user_id = ?
+         AND EXISTS (
+           SELECT 1 FROM player_achievements
+           WHERE user_id = ? AND achievement_id = ? AND claimed = 0 AND progress >= ?
+         )`,
+      rewardTugriki,
+      rewardCases,
+      cosmeticId,
+      JSON.stringify(cosmeticId),
+      cosmeticId,
+      uid,
+      uid,
+      achId,
+      target,
+    ),
+    stmt(
+      env,
+      "UPDATE player_achievements SET claimed=1 WHERE user_id=? AND achievement_id=? AND claimed=0 AND progress>=?",
+      uid,
+      achId,
+      target,
+    ),
+  ]);
+  const changes = Number((results[1] as any)?.meta?.changes || 0);
   if (changes !== 1) {
     const row = await first<{ progress: number; claimed: number }>(
       env,
@@ -1458,34 +1517,6 @@ export async function claimAchievement(
     if (row?.claimed) return { ok: false, error: "Награда уже забрана" };
     return { ok: false, error: "Условие ещё не выполнено" };
   }
-
-  const rewardTugriki = int(ach.reward_tugriki);
-  const rewardCases = int(ach.reward_cases);
-  const rawCosmetic = ach.reward_cosmetic ? String(ach.reward_cosmetic) : "";
-  const cosmeticId = rawCosmetic && cosmeticSlot(rawCosmetic) ? rawCosmetic : "";
-
-  // One targeted UPDATE applies the whole reward: concurrent purchases/stats writes
-  // are preserved, and a failed write cannot leave the claim flag paid but rewardless.
-  await ensureMetaRow(env, uid);
-  await run(
-    env,
-    `UPDATE player_meta SET
-       tugriki = MAX(0, tugriki + ?),
-       stats = json_set(COALESCE(stats, '{}'), '$.free_standard_cases',
-         CAST(COALESCE(json_extract(stats, '$.free_standard_cases'), 0) + ? AS INTEGER)),
-       owned_cosmetics = CASE
-         WHEN ? != '' AND instr(COALESCE(owned_cosmetics, '[]'), ?) = 0
-         THEN json_set(COALESCE(owned_cosmetics, '[]'), '$[#]', ?)
-         ELSE owned_cosmetics END,
-       updated_at = CURRENT_TIMESTAMP
-     WHERE user_id = ?`,
-    rewardTugriki,
-    rewardCases,
-    cosmeticId,
-    JSON.stringify(cosmeticId),
-    cosmeticId,
-    uid,
-  );
   return {
     ok: true,
     profile: await getOrCreateMetaProfile(env, uid),

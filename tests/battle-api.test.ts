@@ -268,7 +268,12 @@ describe("server-authoritative battle API", () => {
     for (const [seq, nextAction] of [
       { type: "play", card: "chair_pgvgv" },
       { type: "play", card: "chair_pgvgv" },
-      { type: "ult" },
+      { type: "end" },
+      { type: "play", card: "chair_pgvgv" },
+      { type: "play", card: "chair_pgvgv" },
+      { type: "end" },
+      { type: "play", card: "chair_pgvgv" },
+      { type: "play", card: "chair_pgvgv" },
     ].entries()) {
       action = await (await post(env, "/api/game/battle/action", {
         token: tok, run_id: "run-final", battle_id: "battle-final", action_id: `a-${seq + 1}`, expected_state_version: version,
@@ -392,7 +397,12 @@ describe("server-authoritative battle API", () => {
     for (const [seq, nextAction] of [
       { type: "play", card: "chair_pgvgv" },
       { type: "play", card: "chair_pgvgv" },
-      { type: "ult" },
+      { type: "end" },
+      { type: "play", card: "chair_pgvgv" },
+      { type: "play", card: "chair_pgvgv" },
+      { type: "end" },
+      { type: "play", card: "chair_pgvgv" },
+      { type: "play", card: "chair_pgvgv" },
     ].entries()) {
       action = await (await post(env, "/api/game/battle/action", {
         token: tok, run_id: "run-score-server", battle_id: "battle-score-server",

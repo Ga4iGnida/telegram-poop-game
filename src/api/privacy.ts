@@ -30,6 +30,12 @@ const USER_TABLES = [
   "game_run_locks",
   "game_shop_purchases",
   "game_payment_orders",
+  "game_endless_runs",
+  "game_endless_nodes",
+  "game_endless_events",
+  "player_relations",
+  "player_campaign_progress",
+  "content_flags",
 ] as const;
 
 async function privacyUser(req: Request, env: Env, body: Record<string, any> | null): Promise<{ uid: number; username: string } | Response> {

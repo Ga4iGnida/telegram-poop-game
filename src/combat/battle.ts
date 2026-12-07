@@ -164,7 +164,7 @@ export function sanitizeStartSetup(setup: CombatSetup): CombatSetup {
     seed: 0,
     hero: {
       ...hero,
-      block: boundedNumber(hero.block, 0, 100),
+      block: 0,
       rage: boundedNumber(hero.rage, 0, 100),
       combo: 0,
       crit_next: 0,

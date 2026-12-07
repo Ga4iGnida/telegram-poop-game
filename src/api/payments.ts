@@ -1,7 +1,7 @@
 import type { Env } from "../env";
 import { createPaymentOrder, deliverPaymentOrder, getPaymentOrder, listPaymentOrders, refundPaymentOrder } from "../db/payments";
 import { paymentProduct, PAYMENT_PRODUCTS } from "../payments/catalog";
-import { apiError, json, readJson } from "../lib/http";
+import { apiError, json, readJson, readTextLimited } from "../lib/http";
 import { allowRate } from "../lib/rate-limit";
 import { tgApi } from "../lib/telegram";
 import { extractToken, gameUser, hasMaintenanceAccess, maintenanceState } from "./common";
@@ -41,8 +41,9 @@ async function internalAuthorized(req: Request, env: Env, raw: string): Promise<
 }
 
 async function signedBody(req: Request, env: Env): Promise<{ ok: true; body: Record<string, any> } | { ok: false; response: Response }> {
-  const raw = await req.text();
-  if (raw.length > 8192) return { ok: false, response: apiError(413, "payload_too_large") };
+  const rawRes = await readTextLimited(req, 8192);
+  if (!rawRes.ok) return rawRes;
+  const raw = rawRes.text;
   if (!(await internalAuthorized(req, env, raw))) return { ok: false, response: apiError(403, "forbidden") };
   try {
     const body = JSON.parse(raw);

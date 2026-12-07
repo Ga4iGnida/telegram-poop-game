@@ -28,10 +28,10 @@ export function redirect(location: string, status = 302): Response {
   return new Response(null, { status, headers: { location, ...SECURITY_HEADERS } });
 }
 
-export async function readJson<T = Record<string, unknown>>(
+export async function readTextLimited(
   req: Request,
   maxBytes: number,
-): Promise<{ ok: true; data: T } | { ok: false; response: Response }> {
+): Promise<{ ok: true; text: string } | { ok: false; response: Response }> {
   const length = Number(req.headers.get("content-length") || 0);
   if (Number.isFinite(length) && length > maxBytes) {
     return { ok: false, response: apiError(413, "payload_too_large") };
@@ -66,7 +66,16 @@ export async function readJson<T = Record<string, unknown>>(
     }
     raw = new TextDecoder().decode(bytes);
   }
-  if (raw.length > maxBytes) return { ok: false, response: apiError(413, "payload_too_large") };
+  return { ok: true, text: raw };
+}
+
+export async function readJson<T = Record<string, unknown>>(
+  req: Request,
+  maxBytes: number,
+): Promise<{ ok: true; data: T } | { ok: false; response: Response }> {
+  const rawRes = await readTextLimited(req, maxBytes);
+  if (!rawRes.ok) return rawRes;
+  const raw = rawRes.text;
   try {
     const data = JSON.parse(raw);
     if (!data || typeof data !== "object" || Array.isArray(data)) {
