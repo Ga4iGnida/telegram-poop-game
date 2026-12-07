@@ -72,8 +72,8 @@
   </script>
   <script src="https://telegram.org/js/games.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="/game/fonts/fonts.css?v=cd5d685b87" />
-  <link rel="stylesheet" href="/game/style.min.css?v=cd5d685b87" />
+  <link rel="stylesheet" href="/game/fonts/fonts.css?v=ed41a1e690" />
+  <link rel="stylesheet" href="/game/style.min.css?v=ed41a1e690" />
 </head>
 <body>
   <div id="crt-overlay" aria-hidden="true"></div>
@@ -476,8 +476,6 @@
             <span id="stage-badge" class="stage-badge">БОЙ 1/12</span>
             <span id="score-badge" class="score-badge">Очки: 0</span>
             <span id="rating-badge" class="rating-badge">1/10</span>
-            <span id="boss-block-badge" class="block-pill hidden"><img src="/game/assets/icons/icon_shield.png" class="px-ico-sm" alt="" /> 0</span>
-            <button id="btn-boss-effects" class="btn-small effects-pill-btn" type="button">Эффекты (0)</button>
           </div>
           <div id="stage-progress-bar" class="stage-progress-bar hidden" aria-label="Прогресс этапа"></div>
           <div id="raid-battle-bar" class="raid-battle-bar hidden">
@@ -489,6 +487,7 @@
           </div>
           <div class="hp-bar-wrap">
             <div id="boss-hp-fill" class="hp-fill hp-boss"></div>
+            <div id="boss-shield-fill" class="hp-shield-fill"></div>
             <span id="boss-hp-text" class="hp-text">60 / 60</span>
           </div>
           <div id="boss-intent" class="intent-box"><img src="/game/assets/icons/icon_sword.png" class="px-ico-sm" alt="" /> Готовится…</div>
@@ -535,12 +534,11 @@
             <div class="hero-bars">
               <div class="hero-name-line">
                 <strong id="battle-hero-name">Таня</strong>
-                <span id="hero-block-badge" class="block-pill hidden" title="Щит — поглощает урон"><img src="/game/assets/icons/icon_shield.png" class="px-ico-sm" alt="" /> 0</span>
                 <span id="energy-badge" class="energy-pill" title="ОД — очки действий на ход"><img src="/game/assets/icons/icon_energy.png" class="px-ico-sm" alt="" /> 3/3</span>
-                <button id="btn-hero-effects" class="btn-small effects-pill-btn" type="button">Баффы (0)</button>
               </div>
               <div class="hp-bar-wrap">
                 <div id="hero-hp-fill" class="hp-fill hp-hero"></div>
+                <div id="hero-shield-fill" class="hp-shield-fill"></div>
                 <span id="hero-hp-text" class="hp-text">90 / 90</span>
               </div>
               <div id="hero-rage-wrap" class="rage-wrap" role="button" tabindex="0" data-kbd="1" aria-label="Открыть описание Ульты" title="Нажми, чтобы увидеть описание Ульты">
@@ -1158,21 +1156,21 @@
     </div>
   </div>
 
-  <script src="/game/sfx.min.js?v=cd5d685b87"></script>
-  <script src="/game/js/state_vfx.min.js?v=cd5d685b87"></script>
-  <script src="/game/js/story_dossier.min.js?v=cd5d685b87"></script>
-  <script src="/game/js/deck.min.js?v=cd5d685b87"></script>
-  <script src="/game/js/raid.min.js?v=cd5d685b87"></script>
-  <script src="/game/js/combat/combat-core.min.js?v=cd5d685b87"></script>
-  <script src="/game/js/combat_dots.min.js?v=cd5d685b87"></script>
-  <script src="/game/js/combat_ults.min.js?v=cd5d685b87"></script>
-  <script src="/game/js/battle.min.js?v=cd5d685b87"></script>
-  <script src="/game/js/live_update.min.js?v=cd5d685b87"></script>
-  <script src="/game/js/events_hub.min.js?v=cd5d685b87"></script>
-  <script src="/game/js/profile_tree.min.js?v=cd5d685b87"></script>
-  <script src="/game/js/shop_cases.min.js?v=cd5d685b87"></script>
-  <script src="/game/js/tutorial_hub.min.js?v=cd5d685b87"></script>
-  <script src="/game/js/result_card.min.js?v=cd5d685b87"></script>
-  <script src="/game/js/boot.min.js?v=cd5d685b87"></script>
+  <script src="/game/sfx.min.js?v=ed41a1e690"></script>
+  <script src="/game/js/state_vfx.min.js?v=ed41a1e690"></script>
+  <script src="/game/js/story_dossier.min.js?v=ed41a1e690"></script>
+  <script src="/game/js/deck.min.js?v=ed41a1e690"></script>
+  <script src="/game/js/raid.min.js?v=ed41a1e690"></script>
+  <script src="/game/js/combat/combat-core.min.js?v=ed41a1e690"></script>
+  <script src="/game/js/combat_dots.min.js?v=ed41a1e690"></script>
+  <script src="/game/js/combat_ults.min.js?v=ed41a1e690"></script>
+  <script src="/game/js/battle.min.js?v=ed41a1e690"></script>
+  <script src="/game/js/live_update.min.js?v=ed41a1e690"></script>
+  <script src="/game/js/events_hub.min.js?v=ed41a1e690"></script>
+  <script src="/game/js/profile_tree.min.js?v=ed41a1e690"></script>
+  <script src="/game/js/shop_cases.min.js?v=ed41a1e690"></script>
+  <script src="/game/js/tutorial_hub.min.js?v=ed41a1e690"></script>
+  <script src="/game/js/result_card.min.js?v=ed41a1e690"></script>
+  <script src="/game/js/boot.min.js?v=ed41a1e690"></script>
 </body>
 </html>

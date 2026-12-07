@@ -587,8 +587,10 @@ function escHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
+const SVG_ICONS = new Set(["burn", "frost", "weak", "vuln", "stun", "combo"]);
 function ico(name, size = "px-ico", alt = "") {
-  return `<img src="/game/assets/icons/icon_${name}.png" class="${size}" alt="${alt}" />`;
+  const ext = SVG_ICONS.has(name) ? "svg" : "png";
+  return `<img src="/game/assets/icons/icon_${name}.${ext}" class="${size}" alt="${alt}" />`;
 }
 
 const screens = {
@@ -2507,10 +2509,10 @@ const STVFX_CSS = `
   75%, 100% { transform: translateY(26px); opacity: 0; }
 }
 
-/* МОРОЗ: ледяной тон + кристаллы инея */
+/* МОРОЗ: мягкий ледяной тон без квадратной рамки + кристаллы инея */
 .stvfx-frost-tint {
-  position: absolute; inset: 0; background: rgba(159, 216, 255, 0.24);
-  box-shadow: inset 0 0 0 2px rgba(207, 239, 255, 0.55);
+  position: absolute; inset: 0;
+  background: radial-gradient(circle at 50% 60%, rgba(159, 216, 255, 0.24), transparent 76%);
 }
 .stvfx-ice {
   position: absolute; width: 2px; height: 2px; background: #cfefff;
@@ -2543,18 +2545,18 @@ const STVFX_CSS = `
 }
 @keyframes stvfx-wf { 0% { opacity: 0.85; } 100% { opacity: 0; } }
 
-/* Кольцо-вспышка ожога на портрете (для onDotFlash) */
-.stvfx-burn-flash { animation: stvfx-burnflash 1s steps(4); }
+/* Кольцо-вспышка ожога на портрете (мягкое свечение без квадрата) */
+.stvfx-burn-flash { animation: stvfx-burnflash 0.85s ease-out; }
 @keyframes stvfx-burnflash {
-  0%, 100% { box-shadow: 3px 3px 0 #000; filter: none; }
-  40% { box-shadow: 0 0 0 4px #ff7a2b, 3px 3px 0 #000; filter: brightness(1.2) saturate(1.4); }
+  0%, 100% { filter: none; }
+  40% { filter: drop-shadow(0 0 10px #ff7a2b) brightness(1.18) saturate(1.3); }
 }
 
-/* Кольцо-вспышка мороза на портрете (kind "frost" в playAnimeFX) */
-.stvfx-frost-flash { animation: stvfx-frostflash 1.1s steps(4); }
+/* Кольцо-вспышка мороза на портрете (мягкое свечение без квадрата) */
+.stvfx-frost-flash { animation: stvfx-frostflash 0.9s ease-out; }
 @keyframes stvfx-frostflash {
-  0%, 100% { box-shadow: 3px 3px 0 #000; filter: none; }
-  45% { box-shadow: 0 0 0 4px #9fd8ff, 3px 3px 0 #000; filter: brightness(1.2) saturate(0.75); }
+  0%, 100% { filter: none; }
+  45% { filter: drop-shadow(0 0 10px #9fd8ff) brightness(1.15) saturate(0.8); }
 }
 
 /* Пиксель-осколок льда (частицы для frost-FX) */

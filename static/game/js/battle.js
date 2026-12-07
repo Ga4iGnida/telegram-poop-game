@@ -944,7 +944,8 @@ function dealDamageToBoss(rawDmg, { pierce = false, direct = true, applyDepressi
   triggerAnim($("hero-portrait-box"), "anime-hero-dash");
   shakeBoss();
   if (isCrit || shownDmg >= 18) {
-    playAnimeFX(isCrit ? "crit" : "heavy", "boss-float-layer", { label: isCrit ? `КРИТ x${critMult}!` : "МОЩНО!", color: isCrit ? "#ffcf5c" : "#ff4733" });
+    const critLabel = Number(critMult.toFixed(2));
+    playAnimeFX(isCrit ? "crit" : "heavy", "boss-float-layer", { label: isCrit ? `КРИТ x${critLabel}!` : "МОЩНО!", color: isCrit ? "#ffcf5c" : "#ff4733" });
     if (isCrit) {
       sfx("crit");
       haptic("light");
@@ -4682,16 +4683,15 @@ function renderBattle() {
   bossAvatarEl.onerror = () => { bossAvatarEl.src = "/game/assets/card_back.jpg"; };
   if (b.hp > 0) $("boss-poop-stamp").classList.add("hidden");
 
-  const bPct = Math.max(0, Math.min(100, (b.hp / b.max_hp) * 100));
+  const bHpCur = Math.max(0, Math.round(Number(b.hp) || 0));
+  const bHpMax = Math.max(1, Math.round(Number(b.max_hp) || 1));
+  const bBlock = Math.max(0, Math.round(Number(b.block) || 0));
+  const bPct = Math.max(0, Math.min(100, (bHpCur / bHpMax) * 100));
   $("boss-hp-fill").style.width = `${bPct}%`;
-  $("boss-hp-text").textContent = `${Math.max(0, Math.round(Number(b.hp) || 0))} / ${Math.max(1, Math.round(Number(b.max_hp) || 1))}`;
-
-  if (b.block > 0) {
-    $("boss-block-badge").innerHTML = `${ico("shield", "px-ico-sm")} ${Math.max(0, Math.round(Number(b.block) || 0))}`;
-    $("boss-block-badge").classList.remove("hidden");
-  } else {
-    $("boss-block-badge").classList.add("hidden");
+  if ($("boss-shield-fill")) {
+    $("boss-shield-fill").style.width = bBlock > 0 ? `${Math.min(100, (bBlock / bHpMax) * 100)}%` : "0%";
   }
+  $("boss-hp-text").textContent = bBlock > 0 ? `${bHpCur}+${bBlock}` : `${bHpCur} / ${bHpMax}`;
 
   const bSt = [];
   const bossChip = (html, tip, cls = "") => `<span class="status-chip ${cls}" title="${escHtml(tip)}" data-battle-tip-title="${escHtml(tip.split(":")[0])}" data-battle-tip="${escHtml(tip)}">${html}</span>`;
@@ -4712,10 +4712,10 @@ function renderBattle() {
   if (b.frostTurns > 0) bSt.push(bossChip(`${ico("shield", "px-ico-sm")} Мороз (${b.frostTurns} х.)`, "Мороз: лечение босса снижено, пока действует эффект."));
   if (Array.isArray(b.mechanics) && b.mechanics.length) {
     b.mechanics.forEach((mc) => {
-      bSt.push(bossChip(`${ico("rage", "px-ico-sm")} ${escHtml(mc.label)}`, `Механика босса: ${mc.label}.`));
+      bSt.push(bossChip(`${ico("rage", "px-ico-sm")} ${escHtml(mc.label)}`, mc.desc || `Механика: ${mc.label}.`));
     });
   } else if (b.mechanic && b.mechanic.label) {
-    bSt.unshift(bossChip(`${ico("rage", "px-ico-sm")} ${escHtml(b.mechanic.label)}`, `Механика босса: ${b.mechanic.label}.`));
+    bSt.unshift(bossChip(`${ico("rage", "px-ico-sm")} ${escHtml(b.mechanic.label)}`, b.mechanic.desc || `Механика: ${b.mechanic.label}.`));
   }
   if (b.antistun && b.stunImmuneTurns > 0) bSt.push(bossChip(`${ico("shield", "px-ico-sm")} Анти-стан`, "Анти-стан: босс не поддаётся оглушению, пока действует эффект."));
   if (b.weakTurns > 0) bSt.push(bossChip(`${ico("shield", "px-ico-sm")} -35% АТК (${b.weakTurns})`, "Слабость: атаки босса ослаблены на 35%. Число в скобках — ходы."));
@@ -4724,17 +4724,17 @@ function renderBattle() {
   if (b.reflectTurns > 0) bSt.push(bossChip(`${ico("shield", "px-ico-sm")} Шипы ${b.phase2Cfg && b.phase2Cfg.reflect ? b.phase2Cfg.reflect : 3}`, "Шипы: атака по боссу возвращает часть урона тебе."));
   if (b.atkBonus !== 0) bSt.push(bossChip(`${ico("sword", "px-ico-sm")} АТК ${b.atkBonus > 0 ? "+" : ""}${b.atkBonus}`, "Бонус к атаке босса: увеличивает урон его ударов."));
   if (b.stunned) bSt.push(bossChip(`${ico("rage", "px-ico-sm")} ОГЛУШЁН`, "Оглушён: босс пропустит следующий ход."));
-  $("boss-statuses").innerHTML = bSt.join("");
+  if ($("boss-statuses")) $("boss-statuses").innerHTML = "";
   if (state) {
     const bossEntries = [];
     if (b.phase2 && b.phase2Cfg) bossEntries.push({ title: `ФАЗА 2: ${b.phase2Cfg.title || ""}`, desc: b.phase2Cfg.desc || "Босс вошёл во вторую фазу.", isHm: false });
     if (b.poison > 0) bossEntries.push({ title: `Яд: ${b.poison}`, desc: "Теряет HP каждый ход.", isHm: false });
     if (b.burn > 0) bossEntries.push({ title: `Ожог: ${b.burn} (${b.burnTurns || 0} х.)`, desc: "Выжигает Щит и HP.", isHm: false });
     if (b.frostTurns > 0) bossEntries.push({ title: `Мороз (${b.frostTurns} х.)`, desc: "Лечение босса снижено.", isHm: false });
-    if (b.weakTurns > 0) bossEntries.push({ title: `Слабость (${b.weakTurns})`, desc: "Урон босса -35%.", isHm: false });
-    if (b.vulnTurns > 0) bossEntries.push({ title: `Уязвимость (${b.vulnTurns})`, desc: "Получает +35% урона.", isHm: false });
+    if (b.weakTurns > 0) bossEntries.push({ title: `Слабость (${b.weakTurns})`, desc: "Урон босса снижен на 35%.", isHm: false });
+    if (b.vulnTurns > 0) bossEntries.push({ title: `Уязвимость (${b.vulnTurns})`, desc: "Босс получает +35% урона.", isHm: false });
     if (b.evadeTurns > 0) bossEntries.push({ title: `Уклонение (${b.evadeTurns})`, desc: "Частично избегает атак.", isHm: false });
-    if (b.reflectTurns > 0) bossEntries.push({ title: "Шипы", desc: "Возвращает урон при прямой атаке.", isHm: false });
+    if (b.reflectTurns > 0) bossEntries.push({ title: "Шипы", desc: "Возвращает часть урона при прямой атаке.", isHm: false });
     if (b.atkBonus !== 0) bossEntries.push({ title: `АТК ${b.atkBonus > 0 ? "+" : ""}${b.atkBonus}`, desc: "Модификатор атаки босса.", isHm: false });
     if (b.stunned) bossEntries.push({ title: "Оглушён", desc: "Пропускает следующий ход.", isHm: false });
     if (Array.isArray(b.mechanics) && b.mechanics.length) {
@@ -4747,20 +4747,20 @@ function renderBattle() {
       bossEntries.push({ title: b.mechanic.label, desc: b.mechanic.desc || b.mechanic.label, isHm: false });
     }
     state._bossEffectsList = bossEntries;
-    if ($("btn-boss-effects")) $("btn-boss-effects").textContent = `Эффекты (${bossEntries.length})`;
   }
   const bOvEl = $("boss-overhead-effects");
   if (bOvEl) {
     const bOv = [];
-    if (b.poison > 0) bOv.push(`<span class="ov-eff-pill is-debuff" title="Яд: ${b.poison}">☠️${b.poison}</span>`);
-    if (b.burn > 0) bOv.push(`<span class="ov-eff-pill is-debuff" title="Ожог: ${b.burn}">🔥${b.burn}</span>`);
-    if (b.frostTurns > 0) bOv.push(`<span class="ov-eff-pill is-debuff" title="Мороз (${b.frostTurns} х.)">❄️${b.frostTurns}</span>`);
-    if (b.weakTurns > 0) bOv.push(`<span class="ov-eff-pill is-debuff" title="Слабость (${b.weakTurns} х.)">⬇️${b.weakTurns}</span>`);
-    if (b.vulnTurns > 0) bOv.push(`<span class="ov-eff-pill is-debuff" title="Уязвимость (${b.vulnTurns} х.)">🎯${b.vulnTurns}</span>`);
-    if (b.evadeTurns > 0) bOv.push(`<span class="ov-eff-pill is-buff" title="Уклонение (${b.evadeTurns} х.)">💨${b.evadeTurns}</span>`);
-    if (b.reflectTurns > 0) bOv.push(`<span class="ov-eff-pill is-buff" title="Шипы (${b.reflectTurns} х.)">🛡️${b.reflectTurns}</span>`);
-    if (b.atkBonus !== 0) bOv.push(`<span class="ov-eff-pill ${b.atkBonus > 0 ? "is-buff" : "is-debuff"}" title="АТК ${b.atkBonus > 0 ? "+" : ""}${b.atkBonus}">⚔️${b.atkBonus > 0 ? "+" : ""}${b.atkBonus}</span>`);
-    if (b.stunned) bOv.push(`<span class="ov-eff-pill is-debuff" title="Оглушён">💫</span>`);
+    if (b.poison > 0) bOv.push(`<span class="ov-eff-pill is-debuff" title="Яд: ${b.poison}">${ico("poison", "px-ico-sm")}${b.poison}</span>`);
+    if (b.burn > 0) bOv.push(`<span class="ov-eff-pill is-debuff" title="Ожог: ${b.burn}">${ico("burn", "px-ico-sm")}${b.burn}</span>`);
+    if (b.frostTurns > 0) bOv.push(`<span class="ov-eff-pill is-debuff" title="Мороз (${b.frostTurns} х.)">${ico("frost", "px-ico-sm")}${b.frostTurns}</span>`);
+    if (b.weakTurns > 0) bOv.push(`<span class="ov-eff-pill is-debuff" title="Слабость (${b.weakTurns} х.)">${ico("weak", "px-ico-sm")}${b.weakTurns}</span>`);
+    if (b.vulnTurns > 0) bOv.push(`<span class="ov-eff-pill is-debuff" title="Уязвимость (${b.vulnTurns} х.)">${ico("vuln", "px-ico-sm")}${b.vulnTurns}</span>`);
+    if (b.evadeTurns > 0) bOv.push(`<span class="ov-eff-pill is-buff" title="Уклонение (${b.evadeTurns} х.)">${ico("energy", "px-ico-sm")}${b.evadeTurns}</span>`);
+    if (b.reflectTurns > 0) bOv.push(`<span class="ov-eff-pill is-buff" title="Шипы (${b.reflectTurns} х.)">${ico("shield", "px-ico-sm")}${b.reflectTurns}</span>`);
+    if (b.atkBonus !== 0) bOv.push(`<span class="ov-eff-pill ${b.atkBonus > 0 ? "is-buff" : "is-debuff"}" title="АТК ${b.atkBonus > 0 ? "+" : ""}${b.atkBonus}">${ico("sword", "px-ico-sm")}${b.atkBonus > 0 ? "+" : ""}${b.atkBonus}</span>`);
+    if (b.stunned) bOv.push(`<span class="ov-eff-pill is-debuff" title="Оглушён">${ico("stun", "px-ico-sm")}</span>`);
+    if (b.mechanic && b.mechanic.label) bOv.push(`<span class="ov-eff-pill is-buff" title="${escHtml(b.mechanic.desc || b.mechanic.label)}">${ico("rage", "px-ico-sm")}</span>`);
     bOvEl.innerHTML = bOv.join("");
     bOvEl.onclick = () => { window.GameSFX.click(); openBattleEffectsModal("boss"); };
   }
@@ -4828,18 +4828,17 @@ function renderBattle() {
     intentEl.classList.remove("is-lethal", "is-danger");
   }
 
-  const hPct = Math.max(0, Math.min(100, (h.hp / h.maxHp) * 100));
+  const hHpCur = Math.max(0, Math.round(Number(h.hp) || 0));
+  const hHpMax = Math.max(1, Math.round(Number(h.maxHp) || 1));
+  const hBlock = Math.max(0, Math.round(Number(h.block) || 0));
+  const hPct = Math.max(0, Math.min(100, (hHpCur / hHpMax) * 100));
   $("hero-hp-fill").style.width = `${hPct}%`;
-  $("hero-hp-text").textContent = `${Math.max(0, Math.round(Number(h.hp) || 0))} / ${Math.max(1, Math.round(Number(h.maxHp) || 1))}`;
+  if ($("hero-shield-fill")) {
+    $("hero-shield-fill").style.width = hBlock > 0 ? `${Math.min(100, (hBlock / hHpMax) * 100)}%` : "0%";
+  }
+  $("hero-hp-text").textContent = hBlock > 0 ? `${hHpCur}+${hBlock}` : `${hHpCur} / ${hHpMax}`;
   const effMaxEnergy = h.maxEnergy + ((state.mode === "raid" && state.raid && state.raid.bonuses && state.raid.bonuses.energy) || 0);
   $("energy-badge").innerHTML = `${ico("energy", "px-ico-sm")} ${h.energy}/${effMaxEnergy}`;
-
-  if (h.block > 0) {
-    $("hero-block-badge").innerHTML = `${ico("shield", "px-ico-sm")} ${Math.max(0, Math.round(Number(h.block) || 0))}`;
-    $("hero-block-badge").classList.remove("hidden");
-  } else {
-    $("hero-block-badge").classList.add("hidden");
-  }
 
   const rageNames = {
     tanya: "Ярость Бийска",
@@ -4873,13 +4872,17 @@ function renderBattle() {
   const synEl = $("hero-synergies");
   if (synEl) {
     const syn = h.synergy || { toxic: 0, attack: 0, guard: 0, combo: 0 };
-    const mkSyn = (lbl, val, title, tipTitle) => `<span class="synergy-chip ${val >= 2 ? "is-primed" : ""}" title="${title}" data-battle-tip-title="${tipTitle || lbl}" data-battle-tip="${title}">${lbl} ${val}/3</span>`;
+    const mkSyn = (lbl, val, title, tipTitle, cls = "") => `<span class="synergy-chip ${cls} ${val >= 2 ? "is-primed" : ""}" title="${title}" data-battle-tip-title="${tipTitle || lbl}" data-battle-tip="${title}">${lbl} ${val}/3</span>`;
+    const comboPill = h.combo > 0
+      ? `<span class="synergy-chip syn-combo is-primed" title="Комбо: +5% урона за карту (кап +20%)" data-battle-tip-title="Комбо" data-battle-tip="Комбо: каждая следующая карта подряд даёт +5% урона, максимум +20%.">КОМБО ×${h.combo}</span>`
+      : "";
     synEl.innerHTML = [
-      mkSyn("ЯД", syn.toxic || 0, "3 яда/контроля = Супер-Яд", "Супер-Яд"),
-      mkSyn("АТК", syn.attack || 0, "3 атаки = Натиск +30% ур., +20% крит, +10% Яр.", "Натиск"),
-      mkSyn("ЩИТ", syn.guard || 0, "3 защиты/поддержки = +8 Щит, +1 ОД", "Щит"),
-      mkSyn("РЕЗ", syn.combo || 0, "3 тактики/суммона = +1 карта, -1 КД напарницам, +2/+4 суммонам", "Резонанс")
-    ].join("");
+      mkSyn("ЯД", syn.toxic || 0, "3 яда/контроля = Супер-Яд", "Супер-Яд", "syn-toxic"),
+      mkSyn("АТК", syn.attack || 0, "3 атаки = Натиск +30% ур., +20% крит, +10% Яр.", "Натиск", "syn-attack"),
+      mkSyn("ЩИТ", syn.guard || 0, "3 защиты/поддержки = +8 Щит, +1 ОД", "Щит", "syn-guard"),
+      mkSyn("РЕЗ", syn.combo || 0, "3 тактики/суммона = +1 карта, -1 КД напарницам, +2/+4 суммонам", "Резонанс", "syn-res"),
+      comboPill,
+    ].filter(Boolean).join("");
   }
 
   const btnUlt = $("btn-ult");
@@ -4900,38 +4903,36 @@ function renderBattle() {
   }
 
   const hSt = [];
-  if (h.combo === 1) hSt.push({ html: `Комбо x1`, tip: "Комбо: играй карты подряд. Со второй карты комбо даёт +5% урона за карту, максимум +20%." });
+  if (h.combo >= 1) hSt.push({ html: `Комбо ×${h.combo}`, tip: "Комбо: играй карты подряд. Со второй карты комбо даёт +5% урона за карту, максимум +20%." });
   if (state.mode === "raid" && state.raid && state.raid.allyIdleDmgPct > 0) {
     hSt.push({ html: `Без подруг +${state.raid.allyIdleDmgPct}%`, tip: "Бонус рейда за игру без напарниц: временно повышает урон." });
   }
-  if (h.berserkReady) hSt.push({ html: `${ico("sword", "px-ico-sm")} Натиск +30%`, tip: "Натиск: следующая атака нанесёт +30% урона. Срабатывает один раз, затем исчезает." });
-  if (h.reflectTurns > 0) hSt.push({ html: `${ico("shield", "px-ico-sm")} Отражение (${h.reflectTurns})`, tip: "Отражение: часть полученного урона возвращается врагу. Число в скобках — сколько ходов осталось." });
-  if (h.poison > 0) hSt.push({ html: `${ico("poison", "px-ico-sm")} Яд ${h.poison}`, tip: "Яд: каждый ход теряешь HP. Складывается, лечится очищением." });
-  if (h.burn > 0) hSt.push({ html: `${ico("rage", "px-ico-sm")} Ожог -${h.burn} (${h.burnTurns || 0} х.)`, tip: "Ожог (Духота): каждый ход теряешь HP, пока действует эффект." });
-  if (h.frostTurns > 0) hSt.push({ html: `${ico("shield", "px-ico-sm")} Мороз -50% хил (${h.frostTurns} х.)`, tip: "Мороз: лечение снижено на 50%, пока действует эффект." });
-  if (h.depressionTurns > 0) hSt.push({ html: `${ico("poop", "px-ico-sm")} Депрессия -25% (${h.depressionTurns})`, tip: "Депрессия: твой урон снижен на 25%, пока действует эффект." });
-  if (h.vulnerableTurns > 0) hSt.push({ html: `${ico("poop", "px-ico-sm")} Слухи (${h.vulnerableTurns})`, tip: "Слухи: по тебе наносят +35% урона, пока действует эффект." });
-  if (h.healCut) hSt.push({ html: `${ico("poison", "px-ico-sm")} Чипсы (-50% хил)`, tip: "Чипсы: всё лечение снижено на 50%." });
-  if (h.cardTax > 0) hSt.push({ html: `${ico("energy", "px-ico-sm")} Налог +1 ОД`, tip: "Налог: следующая карта стоит на 1 ОД больше." });
-  const comboHtml = h.combo >= 2 ? `<span class="status-chip combo-chip" title="+5% урона за карту (кап +20%)" data-battle-tip-title="Комбо" data-battle-tip="Комбо: каждая следующая карта подряд даёт +5% урона, максимум +20%.">КОМБО ×${h.combo}</span>` : "";
-  $("hero-statuses").innerHTML = comboHtml + hSt.map((s) => `<span class="status-chip" title="${escHtml(s.tip)}" data-battle-tip-title="${escHtml(s.html.replace(/<[^>]*>/g, "").trim())}" data-battle-tip="${escHtml(s.tip)}">${s.html}</span>`).join("");
+  if (h.berserkReady) hSt.push({ html: `Натиск +30%`, tip: "Натиск: следующая атака нанесёт +30% урона. Срабатывает один раз, затем исчезает." });
+  if (h.reflectTurns > 0) hSt.push({ html: `Отражение (${h.reflectTurns} х.)`, tip: "Отражение: часть полученного урона возвращается врагу." });
+  if (h.poison > 0) hSt.push({ html: `Яд ${h.poison}`, tip: "Яд: каждый ход теряешь HP. Складывается, лечится очищением." });
+  if (h.burn > 0) hSt.push({ html: `Ожог -${h.burn} (${h.burnTurns || 0} х.)`, tip: "Ожог: каждый ход теряешь HP, пока действует эффект." });
+  if (h.frostTurns > 0) hSt.push({ html: `Мороз -50% хил (${h.frostTurns} х.)`, tip: "Мороз: лечение снижено на 50%, пока действует эффект." });
+  if (h.depressionTurns > 0) hSt.push({ html: `Депрессия -25% (${h.depressionTurns} х.)`, tip: "Депрессия: твой урон снижен на 25%, пока действует эффект." });
+  if (h.vulnerableTurns > 0) hSt.push({ html: `Уязвимость (${h.vulnerableTurns} х.)`, tip: "Уязвимость: по тебе наносят +35% урона, пока действует эффект." });
+  if (h.healCut) hSt.push({ html: `Чипсы (-50% хил)`, tip: "Чипсы: всё лечение снижено на 50%." });
+  if (h.cardTax > 0) hSt.push({ html: `Налог +${h.cardTax} ОД`, tip: "Налог: следующая карта стоит дороже на указанное число ОД." });
+  if ($("hero-statuses")) $("hero-statuses").innerHTML = "";
   if (state) {
-    state._heroEffectsList = hSt.map((s) => ({ title: s.html.replace(/<[^>]*>/g, "").trim(), desc: s.tip, isHm: false }));
-    if ($("btn-hero-effects")) $("btn-hero-effects").textContent = `Баффы (${hSt.length})`;
+    state._heroEffectsList = hSt.map((s) => ({ title: s.html, desc: s.tip, isHm: false }));
   }
   const hOvEl = $("hero-overhead-effects");
   if (hOvEl) {
     const hOv = [];
-    if (h.poison > 0) hOv.push(`<span class="ov-eff-pill is-debuff" title="Яд: ${h.poison}">☠️${h.poison}</span>`);
-    if (h.burn > 0) hOv.push(`<span class="ov-eff-pill is-debuff" title="Ожог: ${h.burn}">🔥${h.burn}</span>`);
-    if (h.frostTurns > 0) hOv.push(`<span class="ov-eff-pill is-debuff" title="Мороз (${h.frostTurns} х.)">❄️${h.frostTurns}</span>`);
-    if (h.depressionTurns > 0) hOv.push(`<span class="ov-eff-pill is-debuff" title="Депрессия (${h.depressionTurns} х.)">😔${h.depressionTurns}</span>`);
-    if (h.vulnerableTurns > 0) hOv.push(`<span class="ov-eff-pill is-debuff" title="Слухи (${h.vulnerableTurns} х.)">🎯${h.vulnerableTurns}</span>`);
-    if (h.healCut) hOv.push(`<span class="ov-eff-pill is-debuff" title="Снижение хила">🚫❤️</span>`);
-    if (h.cardTax > 0) hOv.push(`<span class="ov-eff-pill is-debuff" title="Налог +${h.cardTax} ОД">⚡+${h.cardTax}</span>`);
-    if (h.berserkReady) hOv.push(`<span class="ov-eff-pill is-buff" title="Натиск +30%">⚔️</span>`);
-    if (h.reflectTurns > 0) hOv.push(`<span class="ov-eff-pill is-buff" title="Отражение (${h.reflectTurns} х.)">🛡️${h.reflectTurns}</span>`);
-    if (h.combo >= 2) hOv.push(`<span class="ov-eff-pill is-buff" title="Комбо ×${h.combo}">🔥×${h.combo}</span>`);
+    if (h.poison > 0) hOv.push(`<span class="ov-eff-pill is-debuff" title="Яд: ${h.poison}">${ico("poison", "px-ico-sm")}${h.poison}</span>`);
+    if (h.burn > 0) hOv.push(`<span class="ov-eff-pill is-debuff" title="Ожог: ${h.burn}">${ico("burn", "px-ico-sm")}${h.burn}</span>`);
+    if (h.frostTurns > 0) hOv.push(`<span class="ov-eff-pill is-debuff" title="Мороз (${h.frostTurns} х.)">${ico("frost", "px-ico-sm")}${h.frostTurns}</span>`);
+    if (h.depressionTurns > 0) hOv.push(`<span class="ov-eff-pill is-debuff" title="Депрессия (${h.depressionTurns} х.)">${ico("poop", "px-ico-sm")}${h.depressionTurns}</span>`);
+    if (h.vulnerableTurns > 0) hOv.push(`<span class="ov-eff-pill is-debuff" title="Уязвимость (${h.vulnerableTurns} х.)">${ico("vuln", "px-ico-sm")}${h.vulnerableTurns}</span>`);
+    if (h.healCut) hOv.push(`<span class="ov-eff-pill is-debuff" title="Снижение хила">${ico("weak", "px-ico-sm")}</span>`);
+    if (h.cardTax > 0) hOv.push(`<span class="ov-eff-pill is-debuff" title="Налог +${h.cardTax} ОД">${ico("energy", "px-ico-sm")}+${h.cardTax}</span>`);
+    if (h.berserkReady) hOv.push(`<span class="ov-eff-pill is-buff" title="Натиск +30%">${ico("sword", "px-ico-sm")}</span>`);
+    if (h.reflectTurns > 0) hOv.push(`<span class="ov-eff-pill is-buff" title="Отражение (${h.reflectTurns} х.)">${ico("shield", "px-ico-sm")}${h.reflectTurns}</span>`);
+    if (h.combo >= 2) hOv.push(`<span class="ov-eff-pill is-buff" title="Комбо ×${h.combo}">${ico("combo", "px-ico-sm")}×${h.combo}</span>`);
     hOvEl.innerHTML = hOv.join("");
     hOvEl.onclick = () => { window.GameSFX.click(); openBattleEffectsModal("hero"); };
   }
@@ -5040,7 +5041,10 @@ function renderBattle() {
     if (typeof btn.querySelector === "function") {
       const img = btn.querySelector("img");
       const nameSpan = btn.querySelector(".ally-meta span");
-      if (img && allyCfg.avatar) img.src = allyCfg.avatar;
+      if (img) {
+        img.src = `/game/assets/sprites/${id}_idle.webp`;
+        img.onerror = () => { if (allyCfg.avatar) img.src = allyCfg.avatar; };
+      }
       if (nameSpan) nameSpan.textContent = `${allyCfg.name} (${kit.lv})`;
     }
     if (btn.dataset) btn.dataset.ally = id;
