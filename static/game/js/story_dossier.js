@@ -640,8 +640,15 @@ function renderStoryLine() {
     closeStoryModal(true);
     return;
   }
+  clearInterval(storyTypeTimer);
+  storyTypeTimer = null;
   const ln = storyQueue.lines[storyQueue.idx];
   const total = storyQueue.lines.length;
+  const box = document.querySelector("#modal-story .story-box");
+  box.scrollTop = 0;
+  box.dataset.act = storyQueue.actKey;
+  $("story-playhead").style.width = `${100 * (storyQueue.idx + 1) / total}%`;
+  $("btn-story-back").disabled = storyQueue.idx === 0;
   $("story-stage-tag").textContent = storyQueue.tag || "VHS·94";
   $("story-modal-title").textContent = storyQueue.title || "";
   $("story-progress").textContent = `${storyQueue.idx + 1} / ${total}`;
@@ -663,11 +670,16 @@ function renderStoryLine() {
     $("story-speaker-role").textContent = ln.role || "";
     typeStoryText($("story-dialogue-text"), ln.text || "");
   }
-  if (storyQueue.intercom && !prefersReducedMotion()) {
+  if (ln?.avatar && !prefersReducedMotion()) {
     const portrait = $("story-speaker-avatar");
     portrait.animate?.([{ opacity: 0.3, transform: "translateY(5px)" }, { opacity: 1, transform: "none" }], { duration: 180 });
   }
   const isLast = storyQueue.idx >= total - 1;
+  const intent = $("story-intent");
+  const move = isLast && storyQueue.battleIntro && !storyQueue.intercom
+    ? $("boss-intent")?.textContent?.trim() : "";
+  intent.textContent = move ? "Первый ход врага · " + move : "";
+  intent.classList.toggle("hidden", !move);
   $("btn-story-next").textContent = isLast ? (storyQueue.doneLabel || "В БОЙ!") : "ДАЛЬШЕ →";
 }
 
@@ -679,7 +691,9 @@ function openStoryScene(scene, doneLabel = "В БОЙ!", onDone = null) {
   const lines = scene.lines.slice();
   const actKey = (typeof state !== "undefined" && state && state.actId) ? String(state.actId) : "act1";
   const st = CONFIG && CONFIG.story;
-  if (st && typeof window !== "undefined") {
+  const battleIntro = state?.mode === "story" && typeof screens !== "undefined"
+    && screens.battle?.classList.contains("active");
+  if (st && typeof window !== "undefined" && (battleIntro || scene.intercom)) {
     window.__shownActExtras = window.__shownActExtras || {};
     // The full group chat and comic remain available in the chronicle.
     if (scene.intercom) window.__shownActExtras[actKey] = true;
@@ -687,15 +701,17 @@ function openStoryScene(scene, doneLabel = "В БОЙ!", onDone = null) {
       window.__shownActExtras[actKey] = true;
       const tg = st.tg_chats && st.tg_chats[actKey];
       if (Array.isArray(tg) && tg.length) {
-        lines.push({ type: "tg_chat", messages: tg });
+        lines.unshift({ type: "tg_chat", messages: tg });
       }
       const comics = st.comic_frames && st.comic_frames[actKey];
       if (Array.isArray(comics) && comics[0]) {
-        lines.push({ type: "comic", art: comics[0].art, caption: comics[0].caption });
+        lines.unshift({ type: "comic", art: comics[0].art, caption: comics[0].caption });
       }
     }
   }
   storyQueue = {
+    actKey,
+    battleIntro,
     intercom: Boolean(scene.intercom),
     tag: scene.tag,
     title: scene.title,
@@ -704,8 +720,8 @@ function openStoryScene(scene, doneLabel = "В БОЙ!", onDone = null) {
     doneLabel,
     onDone
   };
+  if (battleIntro || scene.intercom) syncMusicMood("story");
   if (scene.intercom) {
-    syncMusicMood("story");
     sfx("doorCall");
     $("modal-story").classList.add("intercom");
   }
@@ -718,10 +734,8 @@ function closeStoryModal(triggerCallback = true) {
   storyTypeTimer = null;
   const modal = $("modal-story");
   if (modal) modal.classList.add("hidden");
-  if (storyQueue?.intercom) {
-    modal.classList.remove("intercom");
-    syncMusicMood("battle");
-  }
+  if (storyQueue?.intercom) modal.classList.remove("intercom");
+  if (storyQueue?.battleIntro || storyQueue?.intercom) syncMusicMood("battle");
   const cb = storyQueue && storyQueue.onDone;
   storyQueue = null;
   if (triggerCallback && typeof cb === "function") cb();
