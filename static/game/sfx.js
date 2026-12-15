@@ -599,6 +599,16 @@ window.GameSFX = (() => {
       sfxTone(0, 290, 0.06, "triangle", 0.045, 190);
       sfxTone(0.06, 360, 0.08, "triangle", 0.045, 440);
     },
+    doorCall() {
+      // Two short intercom tones, answered by the same interval on unlock.
+      sfxNoise(0, 0.08, 0.035, 1400);
+      sfxTone(0, 659, 0.14, "square", 0.025);
+      sfxTone(0.16, 494, 0.22, "triangle", 0.06);
+    },
+    doorRelease() {
+      sfxNoise(0, 0.065, 0.06, 950);
+      [494, 659, 988].forEach((freq, i) => sfxTone(0.07 + i * 0.085, freq, 0.16, "triangle", 0.055));
+    },
     storyNext() {
       const f = jitter(600, 0.05);
       sfxTone(0, f, 0.035, "square", 0.03, f * 1.15);

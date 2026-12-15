@@ -1005,7 +1005,9 @@ function dealDamageToBoss(rawDmg, { pierce = false, direct = true, applyDepressi
       spawnFloat("hero-float-layer", `+${stripE} ОД`, "shield");
     }
     spawnFloat("boss-float-layer", `ПРОБИТ ЩИТ -${shatterBonus}!`, "crit");
-    playAnimeFX("heavy", "boss-float-layer", { label: "ЩИТ СЛОМАН!", color: "#ffcf5c" });
+    const door = state.mode === "story" && b.id === "creep_vanya_1";
+    playAnimeFX("heavy", "boss-float-layer", { label: door ? "ЗАМОК СБИТ!" : "ЩИТ СЛОМАН!", color: "#ffcf5c" });
+    if (door) sfx("doorRelease");
     flashScreenOverlay("anime-impact-flash", 220);
     sfx("heavyHit");
     logMsg(`Щит ${b.name} пробит! +${shatterBonus} ур. от осколков и +10% Ярости!`);
@@ -3339,6 +3341,10 @@ function openRewardScreen(defeatedEnemy, earned, opts = {}) {
   $("reward-summary").textContent = state.mode === "raid" && state.raid
     ? `Урон за рейд: ${(state.raid.runDamage || 0).toLocaleString("ru-RU")} · Кентов: ${state.raid.kentsKilled || 0}`
     : `+${earned} очков · Текущий счёт: ${state.score}`;
+  if (state.mode === "story" && state.boss?.id === "creep_vanya_1" && defeatedEnemy.isCreep) {
+    if (stampEl) stampEl.textContent = "147 · ДВЕРЬ ОТКРЫТА";
+    $("reward-title").textContent = "Таня: «Теперь свободен».";
+  }
   const rewardCase = $("reward-case");
   if (rewardCase) {
     const closedStage = Number(state.caseClosedNow) || 0;
@@ -3362,6 +3368,7 @@ function openRewardScreen(defeatedEnemy, earned, opts = {}) {
 
   const solo = !!(state.mode === "raid" && state.raid && state.raid.isSolo);
   const restHeal = solo ? Math.max(1, Math.round(state.hero.maxHp * 0.2)) : (defeatedEnemy.isCreep ? 16 : 30);
+  const effectiveHeal = Math.max(0, Math.min(restHeal, state.hero.maxHp - state.hero.hp));
   const restBtn = document.createElement("button");
   restBtn.className = "reward-choice";
   restBtn.innerHTML = solo
@@ -3370,7 +3377,7 @@ function openRewardScreen(defeatedEnemy, earned, opts = {}) {
     <img src="/game/assets/cards/card_carbonara.webp" onerror="this.src='/game/assets/card_back.jpg'" />
     <div>
       <strong>Кухня с Ритой (Отдых)</strong>
-      <div class="muted">Восстанавливает +${restHeal} HP Выдержки перед следующим боем!</div>
+      <div class="muted">${effectiveHeal ? `+${effectiveHeal} HP · ${state.hero.hp} → ${state.hero.hp + effectiveHeal}` : "Здоровье полное. Отдых не добавит HP."}</div>
     </div>
   `;
   restBtn.onclick = () => {
@@ -3670,6 +3677,8 @@ function pickWeightedItems(pool, count) {
 
   sfx("rewardEnter");
   showScreen("reward");
+  // A previous choice near the bottom must not hide the next case clue.
+  $("screen-reward").scrollTop = 0;
   triggerAnim($("reward-stamp"), "stamp-entry");
 }
 
@@ -3730,7 +3739,8 @@ function useLocalCombatFallback() {
   if (serverCaptureFallbackWarned) return;
   serverCaptureFallbackWarned = true;
   if (typeof showToast === "function") {
-    showToast("Серверная проверка недоступна. Результат не попадёт в рейтинг.");
+    showToast(TOKEN ? "Серверная проверка недоступна. Результат не попадёт в рейтинг."
+      : "Гостевой забег · без рейтинга");
   }
 }
 
@@ -5264,7 +5274,10 @@ function renderBattle() {
     $("btn-hand-sort").textContent = sortLabels[uiPrefs.handSort] || "Сорт: Порядок";
   }
   $("btn-end-turn").disabled = state.busy;
-  if (tutActive) positionTutorialUI();
+  if (tutActive) {
+    if (state.mode === "story" && b.id === "creep_vanya_1") renderTutorialStep();
+    else positionTutorialUI();
+  }
 }
 
 function renderCardPreview(card, cost, isLocked, cardCd = 0) {

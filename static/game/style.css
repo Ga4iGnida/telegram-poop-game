@@ -8852,3 +8852,99 @@ body:has(#screen-battle.active) #btn-home { display: none; }
     padding: 5px 8px;
   }
 }
+
+/* Door camera, Act I. Use the cached courtyard and the speaker's portrait. */
+.intercom .story-box {
+  width: min(94vw, 530px);
+  max-width: none;
+  background: #141b1b;
+  border: 3px solid #bca372;
+  box-shadow: 5px 5px #080b0a, inset 0 0 0 2px #333f3c;
+}
+.intercom .story-modal-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 15px;
+  margin: 10px 0;
+}
+.intercom .story-modal-title::after {
+  content: "● CAM 01";
+  color: #ff835d;
+  font-size: 9px;
+}
+.intercom .story-dialog-box {
+  display: grid;
+  grid-template-columns: 34% 1fr;
+  padding: 0;
+  gap: 0;
+  border: 2px solid #475650;
+  background: #0b1212;
+  align-items: stretch;
+}
+.intercom .story-portrait-frame {
+  width: auto;
+  height: auto;
+  margin: 0;
+  position: relative;
+  overflow: hidden;
+  border: none;
+  box-shadow: none;
+}
+.intercom .story-portrait-frame img {
+  position: absolute;
+  inset: 0;
+  object-position: 50% 30%;
+}
+.intercom .story-portrait-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(transparent 0 3px, #02191740 3px 4px);
+  box-shadow: inset 0 0 22px #00161566;
+}
+.intercom .story-speech { padding: 12px; min-height: 140px; }
+.intercom .story-speaker-head { display: grid; gap: 5px; }
+.intercom .story-speaker-head strong { color: #72ddbf; }
+.intercom .story-speech p { font-size: calc(17px * var(--fs)); }
+.intercom .story-controls button { min-height: 44px; }
+@media (orientation: portrait) {
+  .intercom .story-dialog-box { grid-template-columns: 1fr; }
+  .intercom .story-portrait-frame {
+    height: min(27vh, 205px);
+    background: linear-gradient(#03151338,#03151388), url("/game/assets/bg_act1_day.webp") center 48% / cover;
+  }
+  .intercom .story-portrait-frame img {
+    width: auto;
+    margin: auto;
+    border-inline: 2px solid #bca372;
+  }
+  .intercom .story-speech { min-height: 154px; }
+}
+@media (max-height: 410px) {
+  .intercom .story-box { padding: 10px; }
+  .intercom .story-modal-title { margin: 5px 0; }
+  .intercom .story-speech { min-height: 126px; padding: 9px; }
+}
+
+/* Leave the selected card and its play button unobstructed. */
+.door-lesson .tut-icons-bar { display: none; }
+@media (orientation: landscape) {
+  .tut-coach.door-lesson.tut-pos-top {
+    top: max(4px, env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px));
+    padding: 6px 12px;
+  }
+  .door-preview .tut-body { display: none; }
+  .door-lesson .tut-coach-head { margin-bottom: 3px; }
+  .door-lesson .tut-body, .door-lesson .tut-tip-inline { font-size: 15px; }
+}
+
+@media (orientation: landscape) and (min-width: 580px) {
+  .route-picker .modal-box { max-width: 720px; width: 94vw; }
+  .route-picker #fork-options { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .route-picker .reward-choice { display: block; padding: 9px; }
+  .route-picker .item-tag { display: inline-block; margin-bottom: 8px; padding: 4px 8px; }
+  .route-picker [data-fork="b"] .item-tag { background: #7dd4c0; }
+  .route-picker [data-fork="a"] .item-tag { background: #ff9367; }
+  .route-picker #fork-title, .route-picker #fork-desc { margin: 6px 0; }
+}

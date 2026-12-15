@@ -168,6 +168,7 @@ describe("content id contract", () => {
 
   it("resolves every scene id to an existing story scene and owner", () => {
     const expectedPaths = [
+      "intercom",
       "prologue",
       ...Object.keys(STORY.interludes || {}).map((key) => `interludes.${key}`),
       ...Object.keys(STORY.chapters || {}).map((key) => `chapters.${key}`),

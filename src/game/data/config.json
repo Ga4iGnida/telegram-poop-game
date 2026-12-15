@@ -183,6 +183,12 @@
       }
     },
     "scenes": {
+      "scene:intercom": {
+        "legacy_path": "intercom",
+        "act": "act:1",
+        "chapter": "chapter:vanya",
+        "boss": "boss:vanya"
+      },
       "scene:prologue": {
         "legacy_path": "prologue",
         "act": "act:1"

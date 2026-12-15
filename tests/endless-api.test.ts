@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
 import { signGameToken } from "../src/lib/token";
 import { baseGameConfig } from "../src/game/config";
@@ -63,12 +63,13 @@ function heroSetup(): Record<string, any> {
   };
 }
 
-async function finishBattle(env: TestEnv, tok: string, runId: string, battleId: string, preferredCard?: string): Promise<any> {
+async function finishBattle(env: TestEnv, tok: string, runId: string, battleId: string, preferredCard?: string, beforeStep?: () => void): Promise<any> {
   let version = 0;
   // Boss shields/phase changes can make the deterministic bat/pohui loop take
   // longer than 80 actions; keep a finite but generous cap so the test does not
   // flake on a valid RNG sequence.
   for (let i = 0; i < 800; i += 1) {
+    beforeStep?.();
     const action = await post(env, "/api/game/battle/action", {
       token: tok,
       run_id: runId,
@@ -1025,7 +1026,11 @@ describe("server-authoritative Endless route", () => {
     expect(fresh.ally_cd).toEqual({});
   });
 
-  it("completes a full five-node cycle from the server route", async () => {
+  it("completes a full five-node cycle from the server route", async ({ onTestFinished }) => {
+    // One simulated decision may probe ten fallback cards. Space decisions
+    // out like player input so five fights do not share a single 10s burst.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => { vi.useRealTimers(); });
     env.__db.prepare("INSERT OR IGNORE INTO player_cards (user_id, card_id, level) VALUES (?, ?, 1)").run(906, "leg_grandma_bat");
     env.__db.prepare("INSERT OR IGNORE INTO player_cards (user_id, card_id, level) VALUES (?, ?, 1)").run(906, "pohui");
     seedCanonicalDeck(env, 906);
@@ -1068,11 +1073,12 @@ describe("server-authoritative Endless route", () => {
           setup: heroSetup(),
         }, tok);
         expect(battle.status, JSON.stringify(battle.body)).toBe(200);
-        const finished = await finishBattle(env, tok, "run-route-clean", battleId);
+        const finished = await finishBattle(env, tok, "run-route-clean", battleId, undefined,
+          () => { vi.setSystemTime(Date.now() + 1500); });
         const battleRow = queryTestDb<Record<string, unknown>>(
-          env, "SELECT status, winner, damage, turns, snapshot_json FROM game_battles WHERE battle_id = ?", battleId,
+          env, "SELECT status, winner, damage, turns FROM game_battles WHERE battle_id = ?", battleId,
         )[0];
-        expect(finished?.body?.status, JSON.stringify(battleRow)).toBe("finished");
+        expect(finished?.body?.status, JSON.stringify({ http: finished?.status, error: finished?.body?.error, battleRow })).toBe("finished");
         const score = await post(env, "/api/game/score", {
           token: tok,
           run_id: "run-route-clean",

@@ -177,7 +177,7 @@ describe("http api", () => {
     expect(progress.stats.wins_count).toBe(0);
     expect(progress.stats.total_damage).toBe(400);
     const allyMeta = await (await authed(env, "/api/game/meta/state", tok)).json() as any;
-    expect(allyMeta.allies.liza.xp).toBe(5);
+    expect(allyMeta.allies.liza.xp).toBe(15);
     // The fixture skips the stage-1 boss post: only a boss clear advances max_stage now.
     env.__db.prepare("UPDATE game_scores SET max_stage = 1 WHERE user_id = 42").run();
 

@@ -663,6 +663,10 @@ function renderStoryLine() {
     $("story-speaker-role").textContent = ln.role || "";
     typeStoryText($("story-dialogue-text"), ln.text || "");
   }
+  if (storyQueue.intercom && !prefersReducedMotion()) {
+    const portrait = $("story-speaker-avatar");
+    portrait.animate?.([{ opacity: 0.3, transform: "translateY(5px)" }, { opacity: 1, transform: "none" }], { duration: 180 });
+  }
   const isLast = storyQueue.idx >= total - 1;
   $("btn-story-next").textContent = isLast ? (storyQueue.doneLabel || "В БОЙ!") : "ДАЛЬШЕ →";
 }
@@ -677,6 +681,8 @@ function openStoryScene(scene, doneLabel = "В БОЙ!", onDone = null) {
   const st = CONFIG && CONFIG.story;
   if (st && typeof window !== "undefined") {
     window.__shownActExtras = window.__shownActExtras || {};
+    // The full group chat and comic remain available in the chronicle.
+    if (scene.intercom) window.__shownActExtras[actKey] = true;
     if (!window.__shownActExtras[actKey]) {
       window.__shownActExtras[actKey] = true;
       const tg = st.tg_chats && st.tg_chats[actKey];
@@ -690,6 +696,7 @@ function openStoryScene(scene, doneLabel = "В БОЙ!", onDone = null) {
     }
   }
   storyQueue = {
+    intercom: Boolean(scene.intercom),
     tag: scene.tag,
     title: scene.title,
     lines,
@@ -697,6 +704,11 @@ function openStoryScene(scene, doneLabel = "В БОЙ!", onDone = null) {
     doneLabel,
     onDone
   };
+  if (scene.intercom) {
+    syncMusicMood("story");
+    sfx("doorCall");
+    $("modal-story").classList.add("intercom");
+  }
   renderStoryLine();
   $("modal-story").classList.remove("hidden");
 }
@@ -706,6 +718,10 @@ function closeStoryModal(triggerCallback = true) {
   storyTypeTimer = null;
   const modal = $("modal-story");
   if (modal) modal.classList.add("hidden");
+  if (storyQueue?.intercom) {
+    modal.classList.remove("intercom");
+    syncMusicMood("battle");
+  }
   const cb = storyQueue && storyQueue.onDone;
   storyQueue = null;
   if (triggerCallback && typeof cb === "function") cb();
@@ -720,13 +736,26 @@ function clearTutSpotlight() {
   if (ptr) ptr.classList.add("hidden");
 }
 
+function tutorialHandIndex(run) {
+  const ready = (cid, i) => i !== run.lockedCardIdx && !(run.cardCooldowns?.[cid] > 0)
+    && getCardCost(getCardView(cid)) <= run.hero.energy;
+  if (run.mode === "story" && run.boss?.id === "creep_vanya_1" && run.boss.block > 0) {
+    // Prefer a direct hit. Piercing cards leave the lock intact.
+    for (const id of ["idi_v_pen", "chair_pgvgv"]) {
+      const index = run.hand.findIndex((cid, i) => cid === id && ready(cid, i));
+      if (index >= 0) return index;
+    }
+  }
+  return run.hand.findIndex(ready);
+}
+
 function getTutTargetEl(targetKey) {
   if (!screens.battle || !screens.battle.classList.contains("active")) return null;
   if (targetKey === "hand") {
     const hc = $("hand-cards");
     if (!hc) return null;
     if (state && state.hand && CONFIG) {
-      const idx = state.hand.findIndex((cid, i) => i !== state.lockedCardIdx && getCardCost(findCardDef(cid) || { id: cid, cost: 99 }) <= state.hero.energy);
+      const idx = tutorialHandIndex(state);
       if (idx >= 0 && hc.children[idx]) return hc.children[idx];
     }
     return hc.children[0] || hc;
@@ -835,6 +864,53 @@ function getActiveTutorialSteps() {
   return (CONFIG && CONFIG.tutorial) || [];
 }
 
+function doorLesson(id, boss, hero, index) {
+  switch (id) {
+    case "pick_card":
+      return {
+        title: "ДОМОФОН · ВЫБЕРИ КАРТУ",
+        body: boss.block > 0 ? `Щит двери: ${boss.block}. Разбей его ударом — осколки нанесут ещё 4 урона.` : "Дверь без щита. Теперь можно бить прямо по HP.",
+        tip: "Тап — посмотреть карту. Свайп вверх — сразу сыграть."
+      };
+    case "play_card": {
+      if (index == null || !state.hand[index]) return {
+        title: "ВЫБЕРИ КАРТУ", body: "Коснись карты в руке.", tip: "Потом нажми «Сыграть»."
+      };
+      const card = getCardView(state.hand[index]);
+      const cost = getCardCost(card);
+      const ready = !$("btn-play-selected").disabled;
+      let hint = "Жми «Сыграть» или смени карту.";
+      if (boss.block > 0) {
+        if (card.id === "fact" || card.id === "tarelochnitsa") hint = "Бьёт по HP, щит останется.";
+        if (card.id === "idi_v_pen") hint = "Удар по замку и щит для тебя.";
+        if (card.id === "chair_pgvgv") hint = "Удар по замку с шансом оглушить.";
+      }
+      return {
+        title: card.displayName || card.name,
+        body: card.desc,
+        tip: ready ? `ОД: ${hero.energy} − ${cost} = ${hero.energy - cost}. ${hint}` : "Эту карту сейчас не сыграть. Выбери другую."
+      };
+    }
+    case "boss_intent":
+      return {
+        title: "ЧТО ОН ЗАДУМАЛ?",
+        body: $("boss-intent").textContent.trim(),
+        tip: `У тебя ${hero.block || 0} щита. Он действует до твоего следующего хода.`
+      };
+    case "end_turn":
+      return {
+        title: "ТВОЙ ХОД · " + hero.energy + " ОД",
+        body: "Можешь сыграть ещё карты. Когда закончишь, передай ход Душниле.",
+        tip: "Неиспользованные ОД сгорят."
+      };
+    case "call_ally":
+      return { title: "ЗВОНОК ДРУГУ", body: "Коснись портрета напарника и выбери приём. Это бесплатно.", tip: "После помощи напарнику нужна передышка." };
+    case "rage_ult":
+      return { title: "БИЙСКАЯ ЗАКАЛКА", body: `Ярость: ${Math.floor(hero.rage)}%. На 100% откроется бесплатная ульта.`, tip: "Добей Душнилу и забери награду." };
+    default: return null;
+  }
+}
+
 function renderTutorialStep() {
   const steps = getActiveTutorialSteps();
   const inBattle = !!(screens.battle && screens.battle.classList.contains("active"));
@@ -850,9 +926,13 @@ function renderTutorialStep() {
   if (!coach) return;
 
   $("tut-step-badge").textContent = `${tutStepIdx + 1}/${steps.length}`;
-  $("tut-title").textContent = st.title;
-  $("tut-body").textContent = st.body;
-  $("tut-tip").textContent = st.tip || "";
+  const copy = state.mode === "story" && state.boss?.id === "creep_vanya_1"
+    ? doorLesson(st.id, state.boss, state.hero, selectedHandIdx) : null;
+  coach.classList.toggle("door-lesson", !!copy);
+  coach.classList.toggle("door-preview", !!copy && st.id === "play_card");
+  $("tut-title").textContent = copy?.title || st.title;
+  $("tut-body").textContent = copy?.body || st.body;
+  $("tut-tip").textContent = copy?.tip || st.tip || "";
 
   const iconsBar = $("tut-icons");
   iconsBar.innerHTML = (st.icons || []).map((item) => {
@@ -893,6 +973,9 @@ function openTutorial(startIdx = 0) {
 function advanceTutorial(expectedId) {
   if (!tutActive) return;
   const steps = getActiveTutorialSteps();
+  // A successful swipe plays directly, without a preview tap.
+  if (expectedId === "play_card" && steps[tutStepIdx]?.id === "pick_card"
+      && steps[tutStepIdx + 1]?.id === "play_card") tutStepIdx += 1;
   const cur = steps[tutStepIdx];
   if (!cur || cur.id !== expectedId) return;
   if (tutStepIdx >= steps.length - 1) {
@@ -1983,7 +2066,9 @@ function renderForkModal(tag, title, desc, artUrl = null, mutator = null) {
     descEl.textContent = desc;
   }
   $("fork-options").innerHTML = "";
+  $("modal-fork").classList.remove("route-picker");
   $("modal-fork").classList.remove("hidden");
+  $("modal-fork").querySelector(".modal-box").scrollTop = 0;
   if (state && state.boss) {
     showScreen("battle");
     renderBattle();
@@ -2011,12 +2096,14 @@ function openForkScreen() {
   saveRunProgress();
   renderForkModal(
     `РАЗВИЛКА · ЭТАП ${stageIdx + 1}/${(CONFIG && CONFIG.bosses) ? CONFIG.bosses.length : 12}`,
-    "Куда двинуть перед боссом?",
-    "Три дороги: элитная бригада, случайная история Дым'Ока или лагерь."
+    stageIdx === 0 ? "За дверью три дороги. Куда идём?" : "Куда двинуть перед боссом?",
+    stageIdx === 0 ? `Осталось ${state.hero.hp}/${state.hero.maxHp} HP. Дальше — Адвокат Вани.` : "Три дороги: элитная бригада, случайная история Дым'Ока или лагерь."
   );
+  $("modal-fork").classList.add("route-picker");
   addForkChoice("a", "ПУТЬ А", "Элитная бригада", "Мини-босс со свитой → Редкий+ предмет и больше очков.", () => chooseForkPath("a"));
   addForkChoice("b", "ПУТЬ Б", "История Дым'Ока", "Случайная ситуация: 2–3 выбора со своими последствиями.", () => chooseForkPath("b"));
-  addForkChoice("v", "ПУТЬ В", "Лагерь", "Полечиться 35% HP / убрать слабую карту / зарядить напарниц.", () => chooseForkPath("v"));
+  const gain = campHealAmount(state.hero);
+  addForkChoice("v", "ПУТЬ В", "Лагерь", `${gain ? "+" + gain + " HP" : "HP полные"} · убрать карту или зарядить напарниц.`, () => chooseForkPath("v"));
 }
 
 function pickForkEvent() {
@@ -2105,6 +2192,11 @@ function applyForkChoice(ch) {
   finishForkNode();
 }
 
+function campHealAmount(hero) {
+  const cap = Math.max(1, Math.round(hero.maxHp * 0.35));
+  return Math.max(0, Math.min(cap, hero.maxHp - hero.hp));
+}
+
 function openCampScreen() {
   const endless = state.mode === "endless";
   const f = state.fork;
@@ -2117,7 +2209,7 @@ function openCampScreen() {
     f.path = "v";
   }
   const e = endless ? state.endless : null;
-  const heal = Math.max(1, Math.round(state.hero.maxHp * 0.35));
+  const heal = campHealAmount(state.hero);
   renderForkModal(
     endless
       ? `КОСТЁР · КРУГ ${e.cycle} · УЗЕЛ ${e.node + 1}/5`
@@ -2125,7 +2217,9 @@ function openCampScreen() {
     "Перекус перед боем",
     endless ? "Один выбор: здоровье, чистка колоды или бафф суммонов." : "Один выбор: здоровье, чистка колоды или заряд напарниц."
   );
-  addForkChoice("heal", "ОТДЫХ", `Полечиться (+${heal} HP)`, "35% от максимального HP.", () => resolveCamp("heal"));
+  addForkChoice("heal", "ОТДЫХ", heal ? `Полечиться (+${heal} HP)` : "Здоровье уже полное",
+    heal ? `${state.hero.hp} → ${state.hero.hp + heal} HP · до 35% от максимума.` : "Отдых не добавит HP. Можно выбрать другой бонус.",
+    () => resolveCamp("heal"));
   addForkChoice("remove", "КОЛОДА", "Убрать слабую карту", "Удаляет 1 слабую карту из колоды на этот забег.", () => resolveCamp("remove"));
   if (endless) {
     addForkChoice("summon", "СУММОНЫ", "+30% урона суммонов", "На 3 следующих боя круга.", () => resolveCamp("summon"));
@@ -2159,8 +2253,8 @@ async function resolveCamp(kind) {
     }
   }
   if (kind === "heal") {
-    const heal = Math.max(1, Math.round(state.hero.maxHp * 0.35));
-    state.hero.hp = Math.min(state.hero.maxHp, state.hero.hp + heal);
+    const heal = campHealAmount(state.hero);
+    state.hero.hp += heal;
     logMsg(`Отдых: +${heal} HP.`);
   } else if (kind === "remove") {
     removeWeakestCardFromDeck();
