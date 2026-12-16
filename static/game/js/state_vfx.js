@@ -678,12 +678,14 @@ function syncMusicMood(screenName = null) {
 }
 
 function showScreen(name) {
-  sfx("screenTransition");
+  if (name !== "end") sfx("screenTransition");
   if (name === "battle") {
     storySkipAll = false;
     if (typeof screen !== "undefined" && screen.orientation && typeof screen.orientation.lock === "function") {
       screen.orientation.lock("landscape").catch(() => {});
     }
+  } else if (typeof screen !== "undefined" && screen.orientation && typeof screen.orientation.unlock === "function") {
+    try { screen.orientation.unlock(); } catch (_) {}
   }
   cancelJenyaSlot();
   cancelUltScene();
@@ -893,6 +895,8 @@ function playAnimeFX(kind, layerId = "boss-float-layer", opts = {}) {
         vfx_vhs: "#ff3df5",
         vfx_fine: "#ff6b4a",
         vfx_top_prism: "#00f5d4",
+        vfx_star_nova: "#5de2ff",
+        vfx_crimson_lightning: "#ff2d55",
       };
       const critColor = colorMap[selVfx] || "#ffd24d";
       if (selVfx === "vfx_fine") {
@@ -910,6 +914,18 @@ function playAnimeFX(kind, layerId = "boss-float-layer", opts = {}) {
         spawnSlash(layer, 0, false);
         spawnParticles(layer, 14, "px-spark", { color: "#ff3df5", spread: true, dist: 62, dur: 540 });
         triggerAnim($("app"), "anime-vhs-glitch");
+      } else if (selVfx === "vfx_star_nova") {
+        spawnCallout(layer, "ЗВЁЗДНАЯ СВЕРХНОВАЯ!", "#5de2ff");
+        spawnSlash(layer, 0, false);
+        spawnShockwave(layer, "#ffd24d");
+        spawnParticles(layer, 16, "px-spark", { color: "#5de2ff", spread: true, dist: 68, dur: 560 });
+        flashScreenOverlay("anime-speedlines", 320);
+      } else if (selVfx === "vfx_crimson_lightning") {
+        spawnCallout(layer, "АЛАЯ МОЛНИЯ!", "#ff2d55");
+        spawnSlash(layer, -18, true);
+        spawnSlash(layer, 18, true);
+        spawnParticles(layer, 16, "px-spark", { color: "#ff2d55", spread: true, dist: 66, dur: 520 });
+        triggerAnim($("app"), "heavy-shake");
       }
       spawnSlash(layer, -34, false);
       setTimeout(() => spawnSlash(layer, 32, false), VIS(45));
@@ -2326,8 +2342,9 @@ function renderMenuProfile() {
     if (xpFill) xpFill.style.width = `${pct}%`;
     if (xpTxt) xpTxt.textContent = p.xp_next > 0 ? `${p.xp}/${p.xp_next} XP` : "MAX LV";
     if (tugEl) {
-      const paidTug = Math.max(0, Number(p.tugriki_paid) || 0);
-      const earnedTug = Math.max(0, (Number(p.tugriki) || 0) - paidTug);
+      const totalTug = Math.max(0, Number(p.tugriki) || 0);
+      const paidTug = Math.min(totalTug, Math.max(0, Number(p.tugriki_paid) || 0));
+      const earnedTug = Math.max(0, totalTug - paidTug);
       tugEl.innerHTML = paidTug > 0
         ? `<span class="cur-tug">🪙 ${earnedTug}</span> <span class="cur-zt">💠 ${paidTug} ЗТ</span>`
         : `<span class="cur-tug">🪙 ${earnedTug}</span>`;

@@ -1167,7 +1167,7 @@ function startRaidEncounter(summonKent = false) {
     };
   }
 
-  if (hadPrevKent && !summonKent && state.hero) {
+  if ((hadPrevKent || summonKent) && state.hero) {
     state.hero.poison = 0;
     state.hero.burn = 0;
     state.hero.vulnerableTurns = 0;
@@ -1594,13 +1594,14 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
   // В начале каждой волны: пролог/шестёрка -> вторая шестёрка -> выход босса этапа
   const story = CONFIG.story || {};
   let scene = null;
-  if (state.mode === "story" && stageIdx === 0 && waveIndex === 0
-      && tpl.id === "creep_vanya_1" && story.intercom?.lines?.length) {
-    scene = { ...story.intercom, intercom: true };
-  } else if (stageIdx === 0 && waveIndex === 0) {
+  if (state.mode === "story" && stageIdx === 0 && waveIndex === 0) {
     const prol = story.prologue;
     const creep1 = story.creeps && story.creeps[tpl.id];
+    const intercomLines = (tpl.id === "creep_vanya_1" && story.intercom && Array.isArray(story.intercom.lines))
+      ? story.intercom.lines
+      : [];
     const mergedLines = [
+      ...intercomLines,
       ...((prol && prol.lines) || []),
       ...((creep1 && creep1.lines) || [])
     ];
@@ -1608,7 +1609,8 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
       scene = {
         tag: (prol && prol.tag) || "ПРОЛОГ · VHS·94",
         title: (prol && prol.title) || "Сходка у Немировича 147",
-        lines: mergedLines
+        lines: mergedLines,
+        intercom: intercomLines.length > 0
       };
     }
   } else if (stageIdx === 8 && waveIndex === 0) {

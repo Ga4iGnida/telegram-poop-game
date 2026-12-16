@@ -21,40 +21,39 @@ window.GameSFX = (() => {
   let unlocked = false;
   let mutedByVideo = false;
 
+  const AUDIO_VER = "20261217";
   const MOOD_TRACK_URLS = {
-    menu: "/game/assets/music/bgm_menu.mp3",
-    story: "/game/assets/music/bgm_story.mp3",
-    archive: "/game/assets/music/bgm_archive.mp3",
-    battle: "/game/assets/music/bgm_battle.mp3",
-    boss: "/game/assets/music/bgm_boss.mp3",
-    act2: "/game/assets/music/bgm_boss.mp3",
-    act3: "/game/assets/music/bgm_boss.mp3",
-    act4: "/game/assets/music/bgm_endless.mp3",
-    act5: "/game/assets/music/bgm_boss_p2.mp3",
-    phase2: "/game/assets/music/bgm_boss_p2.mp3",
-    endless: "/game/assets/music/bgm_endless.mp3",
-    raid: "/game/assets/music/bgm_raid.mp3",
-    victory: "/game/assets/music/bgm_victory.mp3",
-    defeat: "/game/assets/music/bgm_defeat.mp3",
+    menu: `/game/assets/music/bgm_menu.mp3?v=${AUDIO_VER}`,
+    story: `/game/assets/music/bgm_story.mp3?v=${AUDIO_VER}`,
+    archive: `/game/assets/music/bgm_archive.mp3?v=${AUDIO_VER}`,
+    battle: `/game/assets/music/bgm_battle.mp3?v=${AUDIO_VER}`,
+    boss: `/game/assets/music/bgm_boss.mp3?v=${AUDIO_VER}`,
+    act2: `/game/assets/music/bgm_boss.mp3?v=${AUDIO_VER}`,
+    act3: `/game/assets/music/bgm_boss.mp3?v=${AUDIO_VER}`,
+    act4: `/game/assets/music/bgm_endless.mp3?v=${AUDIO_VER}`,
+    act5: `/game/assets/music/bgm_boss_p2.mp3?v=${AUDIO_VER}`,
+    phase2: `/game/assets/music/bgm_boss_p2.mp3?v=${AUDIO_VER}`,
+    endless: `/game/assets/music/bgm_endless.mp3?v=${AUDIO_VER}`,
+    raid: `/game/assets/music/bgm_raid.mp3?v=${AUDIO_VER}`,
+    victory: `/game/assets/music/bgm_victory.mp3?v=${AUDIO_VER}`,
+    defeat: `/game/assets/music/bgm_defeat.mp3?v=${AUDIO_VER}`,
   };
   const SFX_SAMPLE_URLS = {
-    hit: "/game/assets/sfx/sfx_hit.mp3",
-    crit: "/game/assets/sfx/sfx_crit.mp3",
-    ult: "/game/assets/sfx/sfx_ult.mp3",
-    phase2: "/game/assets/sfx/sfx_phase2.mp3",
-    shieldBreak: "/game/assets/sfx/sfx_shield_break.mp3",
-    stamp: "/game/assets/sfx/sfx_stamp.mp3",
-    status: "/game/assets/sfx/sfx_status.mp3",
-    betSpin: "/game/assets/sfx/sfx_bet_spin.mp3",
+    hit: `/game/assets/sfx/sfx_hit.mp3?v=${AUDIO_VER}`,
+    crit: `/game/assets/sfx/sfx_crit.mp3?v=${AUDIO_VER}`,
+    ult: `/game/assets/sfx/sfx_ult.mp3?v=${AUDIO_VER}`,
+    phase2: `/game/assets/sfx/sfx_phase2.mp3?v=${AUDIO_VER}`,
+    shieldBreak: `/game/assets/sfx/sfx_shield_break.mp3?v=${AUDIO_VER}`,
+    stamp: `/game/assets/sfx/sfx_stamp.mp3?v=${AUDIO_VER}`,
+    status: `/game/assets/sfx/sfx_status.mp3?v=${AUDIO_VER}`,
+    betSpin: `/game/assets/sfx/sfx_bet_spin.mp3?v=${AUDIO_VER}`,
   };
   const sfxBuffers = Object.create(null);
   const sfxLoading = Object.create(null);
-  const trackBuffers = Object.create(null);
-  const trackLoading = Object.create(null);
   const trackFailed = Object.create(null);
-  let activeTrackSrc = null;
+  let activeTrackAudio = null;
   let activeTrackMood = null;
-  let activeTrackGain = null;
+  let trackFadeTimer = null;
 
   function loadAudioPrefs() {
     try {
@@ -108,7 +107,20 @@ window.GameSFX = (() => {
     duckTimer = setTimeout(() => { duckFactor = 1; syncBusGains(); }, ms);
   }
 
+  function targetTrackVolume() {
+    const active = masterEnabled && !document.hidden && !mutedByVideo;
+    return active ? Math.max(0, Math.min(1, musicVolume * 0.42 * duckFactor)) : 0;
+  }
+
   function syncBusGains() {
+    if (activeTrackAudio) {
+      const vol = targetTrackVolume();
+      try {
+        activeTrackAudio.volume = vol;
+        if (vol <= 0 && !activeTrackAudio.paused) activeTrackAudio.pause();
+        else if (vol > 0 && activeTrackAudio.paused && unlocked) activeTrackAudio.play().catch(() => {});
+      } catch (_) {}
+    }
     if (!ctx) return;
     const now = ctx.currentTime;
     const active = masterEnabled && !document.hidden && !mutedByVideo;
@@ -119,8 +131,7 @@ window.GameSFX = (() => {
       musicGainNode.gain.setTargetAtTime(active ? musicVolume * 0.28 * duckFactor : 0, now, 0.04);
     }
     if (musicFilterNode) {
-      // Real MP3 tracks play at full bandwidth; chiptune fallback uses the warm lowpass cutoff.
-      const cutoff = activeTrackSrc ? 18000 : moodCfg().cutoff;
+      const cutoff = activeTrackAudio ? 18000 : moodCfg().cutoff;
       musicFilterNode.frequency.setTargetAtTime(cutoff, now, 0.08);
     }
   }
@@ -156,6 +167,13 @@ window.GameSFX = (() => {
     }
     if (ctx.state === "suspended" || ctx.state === "interrupted") {
       ctx.resume().catch(() => {});
+      try {
+        const silent = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = silent;
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch (_) {}
     }
     return ctx;
   }
@@ -398,8 +416,10 @@ window.GameSFX = (() => {
   }
 
   function scheduleMusicStep(ac, s, when, stepDur) {
-    if (!masterEnabled || musicVolume <= 0 || document.hidden || !musicGainNode) return;
-    if (activeTrackSrc) return; // трек владеет музыкальным автобусом
+    if (!masterEnabled || musicVolume <= 0 || document.hidden || mutedByVideo || !musicGainNode) return;
+    // Never bleed 8-bit chiptune while an MP3 mood track is available or loading; only fallback on real failure.
+    if (MOOD_TRACK_URLS[musicMood] && !trackFailed[musicMood]) return;
+    if (activeTrackAudio) return;
     const cfg = moodCfg();
     const bar = cfg.bars[Math.floor(s / 8) % cfg.bars.length];
     const sub = s % 8;
@@ -437,91 +457,93 @@ window.GameSFX = (() => {
     }
   }
 
-  // Меню-трек: один буферный источник через musicGainNode (громкость/мьют/видимость бесплатно).
+  // Потоковый HTMLAudioElement для BGM (без 60+ MB PCM в RAM и без задержки decodeAudioData).
+  function fadeOutAndDispose(audioEl) {
+    if (!audioEl) return;
+    let step = 0;
+    const startVol = audioEl.volume || 0;
+    const iv = window.setInterval(() => {
+      step += 1;
+      const v = Math.max(0, startVol * (1 - step / 8));
+      try { audioEl.volume = v; } catch (_) {}
+      if (step >= 8) {
+        window.clearInterval(iv);
+        try { audioEl.pause(); audioEl.src = ""; } catch (_) {}
+      }
+    }, 35);
+  }
+
   function startMenuTrack() {
     const mood = musicMood;
-    const buf = trackBuffers[mood];
-    if (!buf) return;
-    if (activeTrackSrc && activeTrackMood === mood) return;
+    const url = MOOD_TRACK_URLS[mood];
+    if (!url || !unlocked || !masterEnabled || musicVolume <= 0 || trackFailed[mood]) return;
+    if (activeTrackAudio && activeTrackMood === mood) {
+      syncBusGains();
+      return;
+    }
     stopMenuTrack();
-    const ac = ctx;
-    if (!ac || !musicGainNode) return;
     try {
-      const src = ac.createBufferSource();
-      src.buffer = buf;
-      src.loop = true;
-      const fade = ac.createGain();
-      fade.gain.setValueAtTime(0, ac.currentTime);
-      fade.gain.linearRampToValueAtTime(1, ac.currentTime + 0.45);
-      src.connect(fade);
-      fade.connect(musicGainNode);
-      src.onended = () => { try { src.disconnect(); fade.disconnect(); } catch (_) {} };
-      src.start();
-      activeTrackGain = fade;
-      activeTrackSrc = src;
+      const el = new Audio(url);
+      el.loop = mood !== "victory" && mood !== "defeat";
+      el.preload = "auto";
+      el.volume = 0;
+      el.addEventListener("error", () => {
+        if (activeTrackAudio === el) {
+          activeTrackAudio = null;
+          activeTrackMood = null;
+        }
+        trackFailed[mood] = true;
+      }, { once: true });
+      activeTrackAudio = el;
       activeTrackMood = mood;
+      const playPromise = el.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(() => {
+          // Autoplay gate: retry on next user gesture without permanently blacklisting the track.
+          if (activeTrackAudio === el) {
+            activeTrackAudio = null;
+            activeTrackMood = null;
+          }
+        });
+      }
+      if (trackFadeTimer) clearInterval(trackFadeTimer);
+      let step = 0;
+      trackFadeTimer = window.setInterval(() => {
+        if (activeTrackAudio !== el) {
+          window.clearInterval(trackFadeTimer);
+          trackFadeTimer = null;
+          return;
+        }
+        step += 1;
+        const target = targetTrackVolume();
+        try { el.volume = Math.min(target, target * (step / 10)); } catch (_) {}
+        if (step >= 10) {
+          window.clearInterval(trackFadeTimer);
+          trackFadeTimer = null;
+        }
+      }, 40);
       syncBusGains();
     } catch (_) {
-      activeTrackSrc = null;
+      activeTrackAudio = null;
       activeTrackMood = null;
-      activeTrackGain = null;
     }
   }
 
   function stopMenuTrack() {
-    if (!activeTrackSrc) return;
-    try {
-      const now = ctx ? ctx.currentTime : 0;
-      if (activeTrackGain && ctx) {
-        const gain = activeTrackGain.gain;
-        const level = gain.value;
-        gain.cancelScheduledValues(now);
-        gain.setValueAtTime(level, now);
-        gain.linearRampToValueAtTime(0, now + 0.34);
-        activeTrackSrc.stop(now + 0.36);
-      } else {
-        activeTrackSrc.stop();
-      }
-    } catch (_) {}
-    activeTrackSrc = null;
+    if (trackFadeTimer) {
+      window.clearInterval(trackFadeTimer);
+      trackFadeTimer = null;
+    }
+    if (!activeTrackAudio) return;
+    const prev = activeTrackAudio;
+    activeTrackAudio = null;
     activeTrackMood = null;
-    activeTrackGain = null;
+    fadeOutAndDispose(prev);
   }
 
   function ensureMenuTrack(mood = musicMood) {
-    const url = MOOD_TRACK_URLS[mood];
     if (!unlocked || !masterEnabled || musicVolume <= 0) return;
-    if (!url || trackBuffers[mood] || trackLoading[mood] || trackFailed[mood]) return;
-    const ac = ctx;
-    if (!ac) return;
-    if (typeof ac.decodeAudioData !== "function" || typeof fetch !== "function") {
-      trackFailed[mood] = true;
-      return;
-    }
-    trackLoading[mood] = true;
-    Promise.resolve()
-      .then(() => fetch(url))
-      .then((res) => {
-        if (res && res.ok === false) throw new Error("http");
-        if (!res || typeof res.arrayBuffer !== "function") throw new Error("fetch");
-        return res.arrayBuffer();
-      })
-      .then((buf) => ac.decodeAudioData(buf))
-      .then((decoded) => {
-        trackLoading[mood] = false;
-        if (musicMood !== mood || !masterEnabled || musicVolume <= 0) return;
-        // A decoded stereo song can take tens of MB. Keep just this pair.
-        const previous = Object.keys(trackBuffers).pop();
-        for (const key of Object.keys(trackBuffers)) {
-          if (key !== previous) delete trackBuffers[key];
-        }
-        trackBuffers[mood] = decoded;
-        startMenuTrack();
-      })
-      .catch(() => {
-        trackLoading[mood] = false;
-        trackFailed[mood] = true;
-      });
+    if (mood === musicMood) startMenuTrack();
   }
 
   function startMusicLoop() {
@@ -562,10 +584,25 @@ window.GameSFX = (() => {
   if (typeof window !== "undefined" && typeof document !== "undefined") {
     const onFirstGesture = () => {
       unlockAudio();
+      if (ctx && ctx.state === "running" && (!activeTrackAudio || !activeTrackAudio.paused)) {
+        window.removeEventListener("pointerdown", onFirstGesture);
+        window.removeEventListener("touchend", onFirstGesture);
+        window.removeEventListener("click", onFirstGesture);
+        window.removeEventListener("keydown", onFirstGesture);
+      }
     };
     window.addEventListener("pointerdown", onFirstGesture, { passive: true });
+    window.addEventListener("touchend", onFirstGesture, { passive: true });
+    window.addEventListener("click", onFirstGesture, { passive: true });
     window.addEventListener("keydown", onFirstGesture, { passive: true });
-    document.addEventListener("visibilitychange", () => syncBusGains());
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        if (ctx && ctx.state === "running") ctx.suspend().catch(() => {});
+      } else {
+        if (ctx && (ctx.state === "suspended" || ctx.state === "interrupted")) ctx.resume().catch(() => {});
+      }
+      syncBusGains();
+    });
   }
 
   return {

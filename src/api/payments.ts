@@ -196,6 +196,17 @@ export async function handlePaymentsApi(req: Request, env: Env): Promise<Respons
     if (Number(order.user_id) !== userId) return apiError(409, "user_mismatch");
     if (Number(order.amount_xtr) !== amount || order.currency !== currency) return apiError(409, "amount_mismatch");
     if (order.status !== "pending") return apiError(409, "order_not_pending");
+    const preProduct = paymentProduct(order.sku);
+    if (!preProduct) return apiError(409, "unknown_sku");
+    if (preProduct.oneTime && (await hasBoughtOneTimeSku(env, userId, preProduct.sku))) {
+      return apiError(409, "already_purchased");
+    }
+    if (preProduct.cosmeticGrant && preProduct.cosmeticGrant.id) {
+      const prof = await getOrCreateMetaProfile(env, userId);
+      if (prof.owned_cosmetics.includes(preProduct.cosmeticGrant.id)) {
+        return apiError(409, "already_owned");
+      }
+    }
     return json({
       ok: true,
       order: {

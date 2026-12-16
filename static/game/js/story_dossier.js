@@ -1392,8 +1392,8 @@ function renderDossier() {
       liza: "Откроется после Акта I",
       rita: "Откроется после Акта II",
       jenya: "Откроется после Акта III",
-      alisa: "Откроется после Акта IV",
-      dasha: "Откроется в сюжетной кампании",
+      artem: "Откроется в Акте IV или в Магазине",
+      ruslan: "Откроется в Акте IV или в Магазине",
     };
     list.innerHTML = `<div class="muted" style="margin-bottom:8px;">Главные герои кампании. Разблокированные герои доступны как основной боец или напарник.</div>` +
       roster.map((h) => {
@@ -2353,6 +2353,7 @@ async function resolveCamp(kind) {
     } catch (err) {
       console.warn("endless camp rejected", err);
       if (await refreshEndlessConflict(err)) return;
+      $("modal-fork").classList.remove("hidden");
       if (typeof showToast === "function") showToast("Сервер не подтвердил привал. Попробуй ещё раз.");
       return;
     }
@@ -2773,6 +2774,7 @@ async function applyEndlessChoice(ch) {
       applyEndlessRoute(route);
     } catch (err) {
       console.warn("endless event rejected", err);
+      $("modal-fork").classList.remove("hidden");
       if (typeof showToast === "function") showToast("Сервер не подтвердил событие. Попробуй ещё раз.");
       return;
     }

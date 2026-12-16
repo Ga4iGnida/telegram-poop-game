@@ -482,6 +482,7 @@ export async function getGameLeaderboardMeta(
        SELECT ${LB_SCORE_SQL} AS lb_score, wins_count,
               COALESCE(best_turns, ${TURN_RECORD_NONE}) AS best_turns, max_stage, user_id
        FROM game_scores
+       WHERE COALESCE(hidden_from_leaderboard, 0) = 0
      )
      WHERE (
        lb_score > ?

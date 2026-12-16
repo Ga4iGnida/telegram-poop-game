@@ -479,6 +479,9 @@ export async function handleRunStart(req: Request, env: Env): Promise<Response> 
   let consumedCombatState: RunCombatState | null = null;
   if (body.setup && typeof body.setup === "object" && !Array.isArray(body.setup)) {
     const setup = body.setup as Record<string, any>;
+    if (!setup.boss || typeof setup.boss !== "object" || !Array.isArray(setup.deck)) {
+      return apiError(400, "invalid_setup");
+    }
     setup.hero = { ...(setup.hero || {}) };
     setup.hero.hero_dmg_buff_pct = 0;
     setup.hero.hero_dmg_buff_turns = 0;
@@ -782,7 +785,9 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
       if (!encounter) return unavailable("encounter_unverified");
       const battleWon = Boolean(combatShadow.battle_won);
       const enemyKind = encounter.kind === "endless" ? "endless" : encounter.kind;
-      const setupObj = (body.setup && typeof body.setup === "object" ? body.setup : {}) as Record<string, any>;
+      const setupObj = ((finished.battle as Record<string, any>).setup && typeof (finished.battle as Record<string, any>).setup === "object"
+        ? (finished.battle as Record<string, any>).setup
+        : {}) as Record<string, any>;
       const isSpecialNonFinal = Boolean(
         setupObj.secret_boss_id
         || (setupObj.act_id && setupObj.act_id !== "act1" && setupObj.act_id !== "1" && setupObj.act_id !== "act5"),

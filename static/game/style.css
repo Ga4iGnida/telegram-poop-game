@@ -93,9 +93,9 @@ body[data-biome="act1"] {
   background-image: linear-gradient(rgba(12, 10, 8, 0.52), rgba(10, 9, 7, 0.84)), url('/game/assets/bg_act1_day.webp'), url('/game/assets/bg_panelka.jpg');
 }
 
-/* FPS optimization: disable full-screen continuous CRT/lamp repaint layers on mobile GPUs */
+/* FPS optimization: keep CRT scanline layer opt-in via Settings toggle (.no-crt hides it) */
 body::after { display: none !important; }
-#crt-overlay { display: none !important; }
+body.no-crt #crt-overlay { display: none !important; }
 #dmg-vignette {
   position: fixed;
   inset: 0;
@@ -1440,9 +1440,10 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 100;
+  z-index: 220;
   padding: 14px;
 }
+#modal-legal { z-index: 600; }
 
 .modal-box {
   width: 100%;
@@ -5838,17 +5839,17 @@ html.no-shake .secret-ult-overlay {
 }
 
 /* ===== Этап C: постановочные сцены 11 ульт ===== */
-.ult-scene { position: fixed; inset: 0; z-index: 88; pointer-events: auto; overflow: hidden; }
+.ult-scene { position: fixed; inset: 0; z-index: 140; pointer-events: auto; overflow: hidden; }
 .ult-scene.hidden { display: none; }
 .ultc-dim { position: absolute; inset: 0; background: rgba(4, 6, 10, 0.8); animation: ultc-dim-in 0.48s steps(3) both, ultc-dim-breathe 2.4s steps(5) 0.6s infinite alternate ease-in-out; }
 @keyframes ultc-dim-breathe { from { opacity: 1; } to { opacity: 0.93; } }
 @keyframes ultc-dim-in { from { opacity: 0; } to { opacity: 1; } }
 
-/* Этап D1: сцена масштабируется от высоты/ширины вьюпорта, не фиксируется в 62vh */
-.ultc-stage { position: absolute; left: 50%; top: max(388px, 50vh); width: min(92vw, 360px); height: min(68vh, 420px, calc(100vh - 396px)); transform: translate(-50%, 0); animation: ultc-stage-breathe 2.6s steps(8) infinite alternate ease-in-out; }
-@keyframes ultc-stage-breathe { from { transform: translate(-50%, 0) translateY(0); } to { transform: translate(-50%, 0) translateY(-3px); } }
+/* Этап D1: сцена масштабируется от высоты/ширины вьюпорта и не обрезается в landscape */
+.ultc-stage { position: absolute; left: 50%; top: 50%; width: min(92vw, 360px); height: min(82vh, 82dvh, 420px); transform: translate(-50%, -50%); animation: ultc-stage-breathe 2.6s steps(8) infinite alternate ease-in-out; }
+@keyframes ultc-stage-breathe { from { transform: translate(-50%, -50%) translateY(0); } to { transform: translate(-50%, -50%) translateY(-3px); } }
 .ult-scene.is-closing .ultc-stage { animation: ultc-out 0.56s steps(3) both; }
-@keyframes ultc-out { to { opacity: 0; transform: translate(-50%, 0) scale(0.94); } }
+@keyframes ultc-out { to { opacity: 0; transform: translate(-50%, -50%) scale(0.94); } }
 
 .ultc-cutin { position: absolute; left: 0; right: 0; top: -14px; z-index: 9; display: flex; align-items: center; gap: 6px; padding: 5px 7px; background: #120d0a; border: 3px solid #ffd24d; box-shadow: 4px 4px 0 #000; animation: ultc-cutin-in 0.6s steps(4) both; }
 @keyframes ultc-cutin-in { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }

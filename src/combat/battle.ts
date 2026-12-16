@@ -310,7 +310,16 @@ export async function startBattle(
   if (!trusted.ok) return { ok: false, error: trusted.reason };
   // A new action session starts at the beginning of an encounter. A shortened
   // boss bar here would let a client start every fight at 1 HP.
-  if (Number(setup.boss.hp) !== Number(setup.boss.max_hp)) return { ok: false, error: "boss_not_full" };
+  // World/solo raid encounters legitimately start with the boss's current global/checkpoint HP.
+  const bossHp = Number(setup.boss.hp);
+  const bossMaxHp = Number(setup.boss.max_hp);
+  if (ctx.mode === "raid") {
+    if (!Number.isFinite(bossHp) || bossHp <= 0 || bossHp > bossMaxHp) {
+      return { ok: false, error: "boss_hp_invalid" };
+    }
+  } else if (bossHp !== bossMaxHp) {
+    return { ok: false, error: "boss_not_full" };
+  }
   const seed = randomSeedHex();
   const safeSetup = sanitizeStartSetup(setup);
   // Server-authoritative shuffle & opening hand deal from server seed.

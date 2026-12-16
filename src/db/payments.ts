@@ -108,6 +108,7 @@ export async function deliverPaymentOrder(
   }
 
   try {
+    await grantPurchaseEntitlements(env, args.userId, product);
     const stmts: D1PreparedStatement[] = [];
     if (product.tugriki > 0) {
       stmts.push(stmt(
@@ -132,7 +133,6 @@ export async function deliverPaymentOrder(
     console.error("payment delivery:", e);
     return { ok: false, error: "delivery_failed" };
   }
-  await grantPurchaseEntitlements(env, args.userId, product).catch((err) => console.error("entitlement grant:", err));
   const delivered = await getPaymentOrder(env, args.orderId);
   return delivered ? { ok: true, order: delivered, already: false } : { ok: false, error: "order_not_found" };
 }

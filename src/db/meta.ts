@@ -6,7 +6,7 @@ import { all, batch, first, jparse, run, stmt } from "./client";
 import { seedStarterCards } from "./shop";
 import { claimRunReward } from "./scores";
 import { recordCampaignProgress } from "./campaign";
-import { addSeasonPassXp } from "./monetization";
+import { addSeasonPassXp, isVipActive } from "./monetization";
 
 // Meta constants live in config.json (meta_config) except the few pure Python
 // constants (story reward table, ally XP curve, mode coefficients, hardmode AP rules).
@@ -679,17 +679,17 @@ export async function handleCosmeticAction(
       );
       if (changes !== 1) return { ok: false, error: "Не удалось купить предмет" };
     } else {
-      if (prof.tugriki < price) return { ok: false, error: `Нужно ${price} Тугриков` };
-      // Append/select atomically: a stale snapshot from a concurrent purchase must not drop items.
+      const earnedBal = Math.max(0, Number(prof.tugriki || 0) - Number(prof.tugriki_paid || 0));
+      if (earnedBal < price) return { ok: false, error: `Нужно ${price} заработанных 🪙 Тугриков` };
+      // Append/select atomically: spend earned tugriki only, never drain real-money tugriki_paid.
       const changes = await run(
         env,
         `UPDATE player_meta SET tugriki=tugriki-?,
-           tugriki_paid=MAX(0, COALESCE(tugriki_paid, 0) - ?),
            owned_cosmetics=json_set(COALESCE(owned_cosmetics,'[]'), '$[#]', ?),
            selected_cosmetics=json_set(COALESCE(selected_cosmetics,'{}'), ?, ?),
            updated_at=CURRENT_TIMESTAMP
-         WHERE user_id=? AND tugriki >= ? AND instr(COALESCE(owned_cosmetics,'[]'), ?)=0`,
-        price, price, cid, slotPath, cid, uid, price, JSON.stringify(cid),
+         WHERE user_id=? AND (tugriki - COALESCE(tugriki_paid, 0)) >= ? AND instr(COALESCE(owned_cosmetics,'[]'), ?)=0`,
+        price, cid, slotPath, cid, uid, price, JSON.stringify(cid),
       );
       if (changes !== 1) return { ok: false, error: "Не удалось купить предмет" };
     }
@@ -793,9 +793,11 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
   } else if (mode === "event_active" || mode === "event_archive") {
     rawTug = Math.max(20, Math.round(Math.pow(Math.max(0, damage), 0.55) * 2.4));
   }
+  const vipActive = await isVipActive(env, uid).catch(() => false);
+  const vipTugMult = vipActive ? 1.15 : 1.0;
   let gainedTugriki = Math.max(
     0,
-    Math.round(rawTug * coef * (1.0 + Number(tStats.tugriki_pct ?? 0)) * (1.0 + forkTugPct)),
+    Math.round(rawTug * coef * (1.0 + Number(tStats.tugriki_pct ?? 0)) * (1.0 + forkTugPct) * vipTugMult),
   );
   // Repeat story rewards are small and clamped to the remaining UTC+7 daily cap.
   if (storyRepeat) {
@@ -971,10 +973,23 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
     // Secondary progression: never fail the already-saved run rewards.
   }
 
+  let bpXpGained = 0;
+  if (damage > 0 || battleWon || won) {
+    const baseBp = mode === "story"
+      ? (battleWon ? (enemyKind === "boss" ? 30 : 12) : 6)
+      : mode === "endless"
+        ? (battleWon ? 20 : 8)
+        : 25;
+    bpXpGained = Math.round(baseBp * (vipActive ? 1.1 : 1.0));
+    await addSeasonPassXp(env, uid, bpXpGained).catch(() => undefined);
+  }
+
   return {
     gained_xp: gainedXp,
     gained_tugriki: gainedTugriki,
     gained_clear_bonus: bonusTugriki,
+    gained_bp_xp: bpXpGained,
+    vip_active: vipActive,
     leveled_up: leveledUp,
     level: lv,
     xp,
@@ -1038,6 +1053,13 @@ export async function adminUpdateMeta(
     stats,
     apBonus,
   });
+  if (field === "tugriki") {
+    await run(
+      env,
+      "UPDATE player_meta SET tugriki_paid = MIN(COALESCE(tugriki_paid, 0), tugriki) WHERE user_id = ?",
+      uid,
+    );
+  }
   return getOrCreateMetaProfile(env, uid);
 }
 

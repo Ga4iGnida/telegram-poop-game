@@ -273,10 +273,15 @@ export async function revokePurchaseEntitlements(env: Env, userId: number, produ
     const prof = await getOrCreateMetaProfile(env, uid);
     const cid = product.cosmeticGrant.id;
     const owned = (Array.isArray(prof.owned_cosmetics) ? prof.owned_cosmetics : []).filter((x) => x !== cid);
+    const selected = { ...(prof.selected_cosmetics || {}) } as Record<string, string>;
+    for (const [slot, val] of Object.entries(selected)) {
+      if (val === cid) delete selected[slot];
+    }
     await run(
       env,
-      "UPDATE player_meta SET owned_cosmetics = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
+      "UPDATE player_meta SET owned_cosmetics = ?, selected_cosmetics = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
       JSON.stringify(owned),
+      JSON.stringify(selected),
       uid,
     );
   }
@@ -321,6 +326,12 @@ export async function buyProductWithZt(env: Env, userId: number, product: Paymen
   if (product.seasonPremium === SEASON_ID && row.bp_premium) {
     return { ok: false, error: "Премиум Пропуск Смены уже активен" };
   }
+  if (product.vipDays && product.vipDays > 0 && row.vip_until) {
+    const curMs = Date.parse(row.vip_until);
+    if (Number.isFinite(curMs) && curMs > Date.now() + 170 * 86_400_000) {
+      return { ok: false, error: "VIP уже продлён почти до лимита (180 дней)" };
+    }
+  }
   await getOrCreateMetaProfile(env, uid);
   const charged = await run(
     env,
@@ -338,7 +349,19 @@ export async function buyProductWithZt(env: Env, userId: number, product: Paymen
   if (charged !== 1) {
     return { ok: false, error: `Нужно ${price} 💠 ЗТ (Звёздных тугриков)` };
   }
-  await grantPurchaseEntitlements(env, uid, product);
+  try {
+    await grantPurchaseEntitlements(env, uid, product);
+  } catch (err) {
+    console.error("buyProductWithZt entitlement grant failed, refunding ZT:", err);
+    await run(
+      env,
+      "UPDATE player_meta SET tugriki = tugriki + ?, tugriki_paid = tugriki_paid + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
+      price,
+      price,
+      uid,
+    ).catch(() => undefined);
+    return { ok: false, error: "Не удалось выдать набор, 💠 ЗТ возвращены" };
+  }
   return {
     ok: true,
     sku: product.sku,
@@ -346,6 +369,13 @@ export async function buyProductWithZt(env: Env, userId: number, product: Paymen
     profile: await getOrCreateMetaProfile(env, uid),
     monetization: await getMonetizationState(env, uid),
   };
+}
+
+export async function isVipActive(env: Env, userId: number): Promise<boolean> {
+  const row = await ensureMonetizationRow(env, userId);
+  if (!row || !row.vip_until) return false;
+  const ms = Date.parse(row.vip_until);
+  return Number.isFinite(ms) && ms > Date.now();
 }
 
 export async function hasBoughtOneTimeSku(env: Env, userId: number, sku: string): Promise<boolean> {

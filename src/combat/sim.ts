@@ -1650,10 +1650,6 @@ export function simulateBattle(
   };
 
   const bossTurn = () => {
-    if (boss.penalty > 0 && boss.hp > 0) {
-      dealBossDamage(boss.penalty, true, false);
-      if (boss.hp <= 0) return;
-    }
     if (hero.skip_enemy_turn > 0) {
       hero.skip_enemy_turn = 0;
       if (boss.stun_turns > 0) boss.stun_turns = 0;
@@ -1845,7 +1841,7 @@ export function simulateBattle(
       }
     }
     if (hardmode.energyDrain && hero.energy >= 3) {
-      hero.energy = Math.max(0, hero.energy - hardmode.energyDrain);
+      hero.energy_penalty_next = Math.min(2, hero.energy_penalty_next + hardmode.energyDrain);
     }
     boss.temp_atk_bonus = 0;
     boss.poison_on_hit_used = false;
@@ -1925,12 +1921,10 @@ export function simulateBattle(
     if (hero.frost_turns > 0) hero.frost_turns -= 1;
     if (boss.poison > 0) {
       tickPoison();
-      if (difficulty >= 3 && boss.poison > 0 && boss.hp > 0) tickPoison();
     }
     if (boss.hp <= 0) return;
     if (boss.burn > 0 && boss.burn_turns > 0) {
       tickBurn();
-      if (difficulty >= 3 && boss.burn > 0 && boss.burn_turns > 0 && boss.hp > 0) tickBurn();
     }
     if (boss.hp <= 0) return;
     if (boss.fine_turns > 0 && boss.hp > 0) {

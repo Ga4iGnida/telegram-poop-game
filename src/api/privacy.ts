@@ -29,12 +29,13 @@ const USER_TABLES = [
   "combat_tickets",
   "game_run_locks",
   "game_shop_purchases",
-  "game_payment_orders",
   "game_endless_runs",
   "game_endless_nodes",
   "game_endless_events",
   "player_relations",
   "player_campaign_progress",
+  "player_monetization",
+  "promo_redemptions",
   "content_flags",
 ] as const;
 

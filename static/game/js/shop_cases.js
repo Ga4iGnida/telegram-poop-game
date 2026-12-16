@@ -26,8 +26,8 @@ function fmtStars(n) {
 }
 
 function formatMskResetCountdown() {
-  const nowMsk = Date.now() + 3 * 3600e3;
-  const secOfDay = Math.floor((nowMsk / 1000) % 86400);
+  const nowUtc7 = Date.now() + 7 * 3600e3;
+  const secOfDay = Math.floor((nowUtc7 / 1000) % 86400);
   const left = Math.max(60, 86400 - secOfDay);
   const h = Math.floor(left / 3600);
   const m = Math.floor((left % 3600) / 60);
@@ -1022,7 +1022,10 @@ function renderCasesTab(body, mc) {
     const useFree = freeCnt > 0;
     const caseIco = b.icon || b.art || `/game/assets/cases/case_${b.id}.png`;
     const curUnit = isPaid ? "💠 ЗТ" : "🪙";
-    const p5 = useFree ? Math.max(0, 5 - freeCnt) * b.price : b.price * 5;
+    const has5Discount = !useFree && (b.id === "vip" || b.id === "elite");
+    const p5 = useFree ? Math.max(0, 5 - freeCnt) * b.price : Math.round(b.price * 5 * (has5Discount ? 0.9 : 1));
+    const pullsLeft = Math.max(1, hardPity - (p.pulls_since_leg || 0));
+    const nearPityTag = pullsLeft <= 3 ? ` <span class="stars-sku-badge" style="margin-left:4px;">🔥 ДО ГАРАНТА ${pullsLeft}!</span>` : "";
     const stars1 = Number(b.stars_price) || 50;
     const stars5 = Number(b.stars_price_5) || 225;
     html += `<div class="case-banner-card ${isPaid ? "is-vip-case" : ""}" style="border-color:${accent}">
@@ -1030,7 +1033,7 @@ function renderCasesTab(body, mc) {
         <div class="case-head-left">
           <img class="case-banner-ico" src="${escHtml(caseIco)}" onerror="this.src='/game/assets/cases/case_standard.png'" alt="" />
           <div>
-            <strong>${isPaid ? "💠 " : ""}${escHtml(b.name)}</strong>
+            <strong>${isPaid ? "💠 " : ""}${escHtml(b.name)}${nearPityTag}</strong>
             <div class="muted">${escHtml(b.subtitle || "")}</div>
           </div>
         </div>
@@ -1039,7 +1042,7 @@ function renderCasesTab(body, mc) {
             ${useFree ? `ОТКРЫТЬ (${freeCnt} БИЛ.)` : `×1 · ${b.price} ${curUnit}`}
           </button>
           <button class="btn-secondary btn-open-case" data-bid="${b.id}" data-count="5" data-price="${p5}" data-paid="${isPaid ? 1 : 0}" data-free="${useFree && freeCnt >= 5 ? 1 : 0}">
-            ×5 · ${p5} ${curUnit}
+            ×5 · ${p5} ${curUnit}${has5Discount ? " (-10%)" : ""}
           </button>
         </div>
       </div>

@@ -949,11 +949,17 @@ export async function completeEndlessBattle(
     const latest = await getEndlessRoute(env, args.userId, args.runId);
     return latest ? publicRoute(latest) : null;
   }
+  const nextBuffs = jparse<Record<string, number>>(row.buffs_json, {});
+  for (const key of ["atk", "summon"] as const) {
+    if (Number(nextBuffs[key]) > 1) nextBuffs[key] = Number(nextBuffs[key]) - 1;
+    else delete nextBuffs[key];
+  }
   const advanced = await advanceRoute(env, row, args.nodeIndex, args.cycle, {
     battleWin: true,
     damage: args.damage,
     hp: args.heroHp,
     maxHp: args.heroMaxHp,
+    buffs: nextBuffs,
     combatState: args.combatState
       ? { ...args.combatState, pending_rage: 0, pending_cd_reset: 0 }
       : { ...parseRunCombatState(row.combat_state_json), pending_rage: 0, pending_cd_reset: 0 },
@@ -1165,6 +1171,7 @@ export async function completeEndlessNoncombat(
       lastEvent = { type: "camp_summon", node_index: nodeIndex, cycle: int(row.cycle, 1) };
     }
     if (choice === "remove") {
+      if (deck.length <= 8) return { ok: false, error: "endless_deck_min_size" };
       const removed = chooseWeakestCard(deck, jparse<Record<string, number>>(row.deck_levels_json, {}), row.hero);
       if (!removed) return { ok: false, error: "endless_deck_no_candidates" };
       const idx = deck.indexOf(removed);

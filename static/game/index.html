@@ -72,8 +72,8 @@
   </script>
   <script src="https://telegram.org/js/games.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="/game/fonts/fonts.css?v=fa8d58d398" />
-  <link rel="stylesheet" href="/game/style.min.css?v=fa8d58d398" />
+  <link rel="stylesheet" href="/game/fonts/fonts.css?v=7bc653f5c4" />
+  <link rel="stylesheet" href="/game/style.min.css?v=7bc653f5c4" />
 </head>
 <body>
   <div id="crt-overlay" aria-hidden="true"></div>
@@ -111,7 +111,7 @@
   <!-- VHS Intro Prehistory Video Overlay -->
   <div id="intro-overlay" class="intro-overlay hidden">
     <div class="intro-stage">
-      <video id="intro-video" class="intro-video" playsinline webkit-playsinline preload="metadata" src="/game/assets/intro.mp4?v=20261126_1"></video>
+      <video id="intro-video" class="intro-video" muted playsinline webkit-playsinline preload="metadata" src="/game/assets/intro.mp4?v=20261126_1"></video>
       <div class="intro-top-bar">
         <span class="intro-rec-badge">VHS·94 · ПРЕДЫСТОРИЯ</span>
         <div class="intro-top-btns">
@@ -207,7 +207,7 @@
     <div class="modal-box" style="max-width:340px;">
       <div class="modal-head">
         <strong>МЕНЮ БОЯ</strong>
-        <button id="btn-bm-close" class="icon-btn" type="button" aria-label="Закрыть">×</button>
+        <button id="btn-bm-close" class="icon-btn" type="button" data-modal-close aria-label="Закрыть">×</button>
       </div>
       <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
         <button id="btn-bm-sound" class="btn-secondary" type="button">🔊 Звук: Вкл</button>
@@ -222,7 +222,7 @@
     <div class="modal-box" style="max-width:440px;max-height:82vh;overflow-y:auto;">
       <div class="modal-head">
         <strong id="effects-modal-title">ЭФФЕКТЫ БОЯ</strong>
-        <button id="btn-effects-close" class="icon-btn" type="button" aria-label="Закрыть">×</button>
+        <button id="btn-effects-close" class="icon-btn" type="button" data-modal-close aria-label="Закрыть">×</button>
       </div>
       <div id="effects-modal-body" style="margin-top:8px;"></div>
     </div>
@@ -295,7 +295,7 @@
             </div>
             <div class="menu-row-2">
               <button id="btn-leaderboard" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span>РЕЙТИНГ</span></button>
-              <button id="btn-dossier" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_poop.png" class="px-ico-md" alt="" /></span><span id="btn-dossier-label">ДОСЬЕ (1–10)</span></button>
+              <button id="btn-dossier" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_poop.png" class="px-ico-md" alt="" /></span><span id="btn-dossier-label">ДОСЬЕ</span></button>
             </div>
             <div class="menu-row-2">
               <button id="btn-tutorial" class="btn-secondary" style="grid-column:1/-1;"><span class="menu-btn-badge">?</span><span>ОБУЧЕНИЕ</span></button>
@@ -443,7 +443,7 @@
         <button class="btn-small" data-goto="menu">< Назад</button>
       </div>
       <div id="dossier-tabs" class="db-tabs" role="tablist" aria-label="Разделы досье">
-        <button class="db-filter-btn active" data-dossier-tab="main" role="tab" aria-selected="true">БЫВШИЕ (1–12)</button>
+        <button class="db-filter-btn active" data-dossier-tab="main" role="tab" aria-selected="true">БЫВШИЕ</button>
         <button class="db-filter-btn" data-dossier-tab="heroes" role="tab" aria-selected="false">НАШИ (6 ГГ)</button>
         <button class="db-filter-btn" data-dossier-tab="raid" role="tab" aria-selected="false">ИВЕНТ</button>
         <button class="db-filter-btn" data-dossier-tab="archive" role="tab" aria-selected="false">АРХИВ</button>
@@ -485,6 +485,7 @@
           <strong>📱 ПОВЕРНИТЕ ЭКРАН ГОРИЗОНТАЛЬНО</strong>
           <p class="muted" style="margin-top:6px;">Боевой экран доступен только в альбомной ориентации.</p>
           <button id="btn-portrait-override" class="btn-secondary" type="button" style="margin-top:12px;">Играть вертикально (если экран не крутится)</button>
+          <button class="btn-small" type="button" data-goto="menu" style="margin-top:8px;">← В главное меню</button>
         </div>
       </div>
       <div id="vfx-overlay" class="vfx-overlay hidden" aria-hidden="true"></div>
@@ -1222,21 +1223,21 @@
     </div>
   </div>
 
-  <script src="/game/sfx.min.js?v=fa8d58d398"></script>
-  <script src="/game/js/state_vfx.min.js?v=fa8d58d398"></script>
-  <script src="/game/js/story_dossier.min.js?v=fa8d58d398"></script>
-  <script src="/game/js/deck.min.js?v=fa8d58d398"></script>
-  <script src="/game/js/raid.min.js?v=fa8d58d398"></script>
-  <script src="/game/js/combat/combat-core.min.js?v=fa8d58d398"></script>
-  <script src="/game/js/combat_dots.min.js?v=fa8d58d398"></script>
-  <script src="/game/js/combat_ults.min.js?v=fa8d58d398"></script>
-  <script src="/game/js/battle.min.js?v=fa8d58d398"></script>
-  <script src="/game/js/live_update.min.js?v=fa8d58d398"></script>
-  <script src="/game/js/events_hub.min.js?v=fa8d58d398"></script>
-  <script src="/game/js/profile_tree.min.js?v=fa8d58d398"></script>
-  <script src="/game/js/shop_cases.min.js?v=fa8d58d398"></script>
-  <script src="/game/js/tutorial_hub.min.js?v=fa8d58d398"></script>
-  <script src="/game/js/result_card.min.js?v=fa8d58d398"></script>
-  <script src="/game/js/boot.min.js?v=fa8d58d398"></script>
+  <script src="/game/sfx.min.js?v=7bc653f5c4"></script>
+  <script src="/game/js/state_vfx.min.js?v=7bc653f5c4"></script>
+  <script src="/game/js/story_dossier.min.js?v=7bc653f5c4"></script>
+  <script src="/game/js/deck.min.js?v=7bc653f5c4"></script>
+  <script src="/game/js/raid.min.js?v=7bc653f5c4"></script>
+  <script src="/game/js/combat/combat-core.min.js?v=7bc653f5c4"></script>
+  <script src="/game/js/combat_dots.min.js?v=7bc653f5c4"></script>
+  <script src="/game/js/combat_ults.min.js?v=7bc653f5c4"></script>
+  <script src="/game/js/battle.min.js?v=7bc653f5c4"></script>
+  <script src="/game/js/live_update.min.js?v=7bc653f5c4"></script>
+  <script src="/game/js/events_hub.min.js?v=7bc653f5c4"></script>
+  <script src="/game/js/profile_tree.min.js?v=7bc653f5c4"></script>
+  <script src="/game/js/shop_cases.min.js?v=7bc653f5c4"></script>
+  <script src="/game/js/tutorial_hub.min.js?v=7bc653f5c4"></script>
+  <script src="/game/js/result_card.min.js?v=7bc653f5c4"></script>
+  <script src="/game/js/boot.min.js?v=7bc653f5c4"></script>
 </body>
 </html>

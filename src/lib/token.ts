@@ -28,10 +28,19 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-async function hmacKeyForGame(botToken: string): Promise<CryptoKey> {
+const hmacKeyCache = new Map<string, Promise<CryptoKey>>();
+
+function hmacKeyForGame(botToken: string): Promise<CryptoKey> {
   // Legacy contract: HMAC key = sha256("tanya-exes-90s:" + BOT_TOKEN)
-  const digest = await crypto.subtle.digest("SHA-256", enc.encode(`tanya-exes-90s:${botToken}`));
-  return crypto.subtle.importKey("raw", digest, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  let cached = hmacKeyCache.get(botToken);
+  if (!cached) {
+    cached = crypto.subtle
+      .digest("SHA-256", enc.encode(`tanya-exes-90s:${botToken}`))
+      .then((digest) => crypto.subtle.importKey("raw", digest, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]));
+    if (hmacKeyCache.size > 8) hmacKeyCache.clear();
+    hmacKeyCache.set(botToken, cached);
+  }
+  return cached;
 }
 
 export async function signGameToken(payload: Record<string, unknown>, botToken: string): Promise<string> {

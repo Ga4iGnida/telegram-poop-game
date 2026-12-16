@@ -422,8 +422,9 @@ function applyHardmodeEnemyTurnEnd(b) {
   if (regen) grantBossShield(b, Math.max(1, Math.round(Number(regen))));
   const drain = getBossMechVal(b, "hm_energy_drain");
   if (drain && state.hero && (state.hero.energy || 0) >= 3) {
-    state.hero.energy = Math.max(0, state.hero.energy - Math.max(1, Math.round(Number(drain))));
-    spawnFloat("hero-float-layer", `-${Math.max(1, Math.round(Number(drain)))} ОД`, "dmg");
+    const drainVal = Math.max(1, Math.round(Number(drain)));
+    state.hero.energyPenaltyNext = Math.min(2, (state.hero.energyPenaltyNext || 0) + drainVal);
+    spawnFloat("hero-float-layer", `-${drainVal} ОД`, "dmg");
   }
   const enrage = getBossMechVal(b, "hm_enrage");
   if (enrage && (b.max_hp || 0) > 0 && b.hp < (b.max_hp || 0) * 0.2) {
@@ -2637,6 +2638,21 @@ async function endTurn() {
           dealDamageToHero(m.dmg);
           b.hp = Math.max(1, b.hp - m.self_dmg);
           break;
+        case "defend":
+          grantBossShield(b, m.block || 0);
+          playAnimeFX("boss_charge", "boss-float-layer", { label: `+${m.block || 0} ЩИТ`, color: "#7cc9ff" });
+          if (m.dmg) dealDamageToHero(m.dmg);
+          break;
+        case "attack_debuff":
+          if (m.block) grantBossShield(b, m.block);
+          playAnimeFX("debuff", "hero-float-layer", { label: "ДЕБАФФ!" });
+          dealDamageToHero(m.dmg);
+          if (m.vuln) tryArtemCounter(() => { h.vulnerableTurns = Math.max(h.vulnerableTurns, maxDebuffTurns(m.vuln)); });
+          if (m.weak) tryArtemCounter(() => { h.weakTurns = Math.max(h.weakTurns || 0, maxDebuffTurns(m.weak)); });
+          if (m.poison) tryArtemCounter(() => { h.poison += m.poison; });
+          if (m.burn) tryArtemCounter(() => applyBurn(h, m.burn));
+          if (m.frost) tryArtemCounter(() => applyFrost(h, m.frost));
+          break;
         case "buff":
         case "attack_block":
           grantBossShield(b, m.block || 0);
@@ -4601,7 +4617,8 @@ async function finishRun(won) {
       $("end-title").innerHTML = `СУПЕР-БЫВШАЯ РАЗВЕЯНА В ${ico("poop", "px-ico-md")}!`;
       $("end-desc").textContent = "Все 4 формы повержены всей шестёркой. «Дым'ОК» открыт на рассвет!";
     } else if (state.actId) {
-      $("end-title").innerHTML = `${escHtml(state.boss.name)} ОПУЩЕН!`;
+      const femBoss = /arina|alena|sonya|pyatilet|super_ex|mama|svekrov|bivsh/i.test(String(state.boss.id || ""));
+      $("end-title").innerHTML = `${escHtml(state.boss.name)} ${femBoss ? "ОПУЩЕНА" : "ОПУЩЕН"}!`;
       $("end-desc").textContent = `Босс ${state.actId.toUpperCase()} закрыт! Переходи к следующему сопернику или в Хронику.`;
     } else {
       $("end-title").textContent = state.boss?.id === "nikita" ? "АКТ I · ДЕЛО ТАНИ ЗАКРЫТО" : "КАССЕТА ПРОЙДЕНА!";
@@ -4614,8 +4631,19 @@ async function finishRun(won) {
     window.GameSFX.lose();
     $("end-badge").textContent = "ЗАБЕГ ОКОНЧЕН";
     const enemyTag = state.boss.isCreep ? `Шестёрка этапа ${state.stageIndex + 1}` : (isSpecialRun ? (state.actId || "Постгейм").toUpperCase() : `${state.boss.rating}/10`);
-    $("end-title").textContent = `${state.boss.name} (${enemyTag}) дожал ${getActiveHeroName()}`;
-    $("end-desc").textContent = `${getActiveHeroName()} отдохнёт после смены и вернётся с новой битой от бабушки.`;
+    const hid = String(state.heroId || "tanya");
+    const accMap = { tanya: "Таню", liza: "Лизу", rita: "Риту", jenya: "Женю", artem: "Артёма", ruslan: "Руслана" };
+    const recoveryMap = {
+      tanya: "Таня переведёт дух после смены и вернётся с бабушкиной битой.",
+      liza: "Лиза закроет отчёт, выпьет кофе и вернётся с новым протоколом.",
+      rita: "Рита накрутит карбонару, соберёт нервы в кулак и вернётся за реваншем.",
+      jenya: "Женя поставит новый трек, перезагрузит кассу и вернётся сильнее.",
+      artem: "Артём забьёт свежую чашу в «Дым'ОК» и вернётся раздавать отпор.",
+      ruslan: "Руслан накидает новый план смены и вернётся закрыть вопрос.",
+    };
+    const femBoss = /arina|alena|sonya|pyatilet|super_ex|mama|svekrov|bivsh/i.test(String(state.boss.id || ""));
+    $("end-title").textContent = `${state.boss.name} (${enemyTag}) ${femBoss ? "дожала" : "дожал"} ${accMap[hid] || getActiveHeroName()}`;
+    $("end-desc").textContent = recoveryMap[hid] || `${getActiveHeroName()} переведёт дух после смены и вернётся за реваншем.`;
   }
 
   if (typeof trackEvent === "function") trackEvent("run_end", { mode: state.mode, won: Boolean(won), stage: Math.max(1, stageReached) });
@@ -5822,20 +5850,33 @@ if (typeof document !== "undefined") {
     const focusInBattle = !target || target === document || target === document.body
       || target === document.documentElement || battleEl.contains(target);
     if (!focusInBattle) return;
-    if (e.key >= "1" && e.key <= "6") {
+    if (e.key >= "1" && e.key <= "9") {
       const idx = Number(e.key) - 1;
       if (state.hand && idx < state.hand.length) {
         e.preventDefault();
+        if (selectedHandIdx === idx) {
+          $("btn-play-selected")?.click();
+          return;
+        }
         selectedHandIdx = idx;
         const cid = state.hand[idx];
         const card = getCardView(cid);
+        sfx("cardSelect");
         renderCardPreview(card, getCardCost(card), idx === state.lockedCardIdx, (state.cardCooldowns && state.cardCooldowns[cid]) || 0);
         renderBattle();
       }
     } else if (e.code === "Space" || e.key === "Enter") {
+      if (selectedHandIdx !== null && $("btn-play-selected") && !$("btn-play-selected").disabled) {
+        e.preventDefault();
+        $("btn-play-selected").click();
+      } else {
+        const endBtn = $("btn-end-turn");
+        if (endBtn && !endBtn.disabled) { e.preventDefault(); endBtn.click(); }
+      }
+    } else if (e.key === "e" || e.key === "E" || e.key === "у" || e.key === "У") {
       const endBtn = $("btn-end-turn");
       if (endBtn && !endBtn.disabled) { e.preventDefault(); endBtn.click(); }
-    } else if (e.key === "u" || e.key === "U" || e.key === "г" || e.key === "Г") {
+    } else if (e.key === "u" || e.key === "U" || e.key === "г" || e.key === "Г" || e.key === "q" || e.key === "Q" || e.key === "й" || e.key === "Й") {
       const ultBtn = $("btn-ult");
       if (ultBtn && !ultBtn.disabled) { e.preventDefault(); ultBtn.click(); }
     }

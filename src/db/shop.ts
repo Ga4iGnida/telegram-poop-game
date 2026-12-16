@@ -191,6 +191,7 @@ function buildGrantCardStep(
   owned: Record<string, number>,
   stmts: D1PreparedStatement[],
   guard?: { sql: string; args: unknown[] },
+  refundPaid = false,
 ): AnyObj {
   const card = CARDS[cardId] ?? {};
   const rarity = String(card.rarity ?? "common");
@@ -214,10 +215,16 @@ function buildGrantCardStep(
     return { card_id: cardId, name, rarity, status: "upgrade", level: newLv, tugriki: 0 };
   }
   const refund = Math.trunc(Number(DUPLICATE_TUGRIKI[rarity] ?? 15));
-  stmts.push(guard
-    ? guarded(`UPDATE player_meta SET tugriki = tugriki + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND ${guard.sql}`, [refund, uid, ...guard.args])
-    : stmt(env, "UPDATE player_meta SET tugriki = tugriki + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", refund, uid));
-  return { card_id: cardId, name, rarity, status: "duplicate_max", level: MAX_CARD_LEVEL, tugriki: refund };
+  if (refundPaid) {
+    stmts.push(guard
+      ? guarded(`UPDATE player_meta SET tugriki = tugriki + ?, tugriki_paid = COALESCE(tugriki_paid, 0) + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND ${guard.sql}`, [refund, refund, uid, ...guard.args])
+      : stmt(env, "UPDATE player_meta SET tugriki = tugriki + ?, tugriki_paid = COALESCE(tugriki_paid, 0) + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", refund, refund, uid));
+  } else {
+    stmts.push(guard
+      ? guarded(`UPDATE player_meta SET tugriki = tugriki + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND ${guard.sql}`, [refund, uid, ...guard.args])
+      : stmt(env, "UPDATE player_meta SET tugriki = tugriki + ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", refund, uid));
+  }
+  return { card_id: cardId, name, rarity, status: "duplicate_max", level: MAX_CARD_LEVEL, tugriki: refund, refund_paid: refundPaid };
 }
 
 async function syncCollectionAchievements(env: Env, uid: number): Promise<void> {
@@ -624,7 +631,7 @@ export async function openCaseBanner(
 
   const overallOdds = (banner.odds ?? {}) as Record<string, number>;
   const softPity = Number(banner.leg_soft_pity);
-  const hardPity = Number(banner.pity_leg || banner.leg_hard_pity);
+  const hardPity = Number(banner.leg_hard_pity || banner.pity_leg);
   const cardsPerCase = Math.trunc(Number(banner.cards_count ?? 3));
   const rateUp = new Set<string>(Array.isArray(banner.rate_up_cards) ? banner.rate_up_cards.map(String) : []);
   const rank: Record<string, number> = { common: 0, rare: 1, epic: 2, legendary: 3 };
@@ -641,7 +648,8 @@ export async function openCaseBanner(
       ? Math.max(0, Math.trunc(Number(stats[freeKey] ?? 0)))
       : 0;
     const paidPulls = pulls - Math.min(pulls, freeBefore);
-    const totalCost = price * paidPulls;
+    const bundleDiscount = pulls === 5 && paidPulls === 5 && (bannerId === "vip" || bannerId === "elite") ? 0.9 : 1;
+    const totalCost = Math.round(price * paidPulls * bundleDiscount);
     const isPaidBanner = String(banner.currency || "") === "paid";
     const earned = Number(prof.tugriki) - Number(prof.tugriki_paid ?? 0);
     const paidBal = Number(prof.tugriki_paid ?? 0);
@@ -684,11 +692,13 @@ export async function openCaseBanner(
       }
       const rolled: string[] = [];
       for (let i = 0; i < cardsPerCase; i += 1) rolled.push(rollRarityNoPity(banner, legProb));
+      const epicPity = Number(banner.epic_pity) || 0;
+      const rarePity = Number(banner.rare_pity) || 0;
       if (pity.pulls_since_leg >= hardPity && !rolled.includes("legendary")) {
         rolled[0] = "legendary";
-      } else if (pity.pulls_since_epic >= Number(banner.epic_pity) && !rolled.some((r) => r === "epic" || r === "legendary")) {
+      } else if (epicPity > 0 && pity.pulls_since_epic >= epicPity && !rolled.some((r) => r === "epic" || r === "legendary")) {
         rolled[0] = "epic";
-      } else if (pity.pulls_since_rare >= Number(banner.rare_pity) && !rolled.some((r) => r === "rare" || r === "epic" || r === "legendary")) {
+      } else if (rarePity > 0 && pity.pulls_since_rare >= rarePity && !rolled.some((r) => r === "rare" || r === "epic" || r === "legendary")) {
         rolled[0] = "rare";
       }
       if (rolled.includes("legendary")) {
@@ -721,7 +731,7 @@ export async function openCaseBanner(
         } else if (rateUp.size) {
           pool = pool.flatMap((id) => (rateUp.has(id) ? [id, id, id] : [id]));
         }
-        rewards.push(buildGrantCardStep(env, uid, pool[randInt(pool.length)], localOwned, grantStmts, activeLease));
+        rewards.push(buildGrantCardStep(env, uid, pool[randInt(pool.length)], localOwned, grantStmts, activeLease, isPaidBanner));
       }
     }
 
@@ -834,7 +844,6 @@ export async function openCaseBanner(
       if (String(e).includes("insufficient_tugriki")) {
         return { ok: false, error: `Не хватает ${totalCost} Тугриков`, purchase_id: purchaseId };
       }
-      if (attempt < 2) continue;
       console.error("case purchase:", e);
       return { ok: false, error: "Не удалось открыть кейс, попробуйте ещё раз", purchase_id: purchaseId };
     }

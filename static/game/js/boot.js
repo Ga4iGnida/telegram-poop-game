@@ -48,6 +48,7 @@ if ($("btn-watch-intro")) {
 }
 if ($("btn-intro-play-tap")) {
   $("btn-intro-play-tap").onclick = () => {
+    sfx("unlockAudio");
     const vid = $("intro-video");
     const tapGate = $("intro-tap-gate");
     if (tapGate) tapGate.classList.add("hidden");
@@ -142,28 +143,6 @@ document.addEventListener("keydown", (event) => {
       $("btn-story-back")?.click();
     }
     return;
-  }
-  if (!screens || !screens.battle || !screens.battle.classList.contains("active")) return;
-  if (document.querySelector(".modal:not(.hidden)")) return;
-  if (state && state.busy) return;
-  if (event.key >= "1" && event.key <= "9") {
-    const idx = Number(event.key) - 1;
-    if (state && Array.isArray(state.hand) && idx < state.hand.length) {
-      event.preventDefault();
-      if (selectedHandIdx === idx) $("btn-play-selected")?.click();
-      else if (typeof selectHandCard === "function") selectHandCard(idx);
-    }
-  } else if ((event.key === "Enter" || event.key === " ") && selectedHandIdx !== null) {
-    event.preventDefault();
-    $("btn-play-selected")?.click();
-  } else if (event.key === "e" || event.key === "E" || event.key === "у" || event.key === "У") {
-    event.preventDefault();
-    $("btn-end-turn")?.click();
-  } else if (event.key === "q" || event.key === "Q" || event.key === "й" || event.key === "Й") {
-    if ($("btn-ult") && !$("btn-ult").disabled) {
-      event.preventDefault();
-      $("btn-ult").click();
-    }
   }
 });
 

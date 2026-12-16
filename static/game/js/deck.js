@@ -1218,7 +1218,7 @@ function renderDeckBuilder() {
           workingDeck.legendary = c.id;
           sfx("cardSelect");
         }
-        if (workingDeck.cards.length === 10) saveCustomDeck(workingDeck);
+        if (workingDeck.cards.length >= 8) saveCustomDeck(workingDeck);
         renderDeckBuilder();
       };
       legBtn.onclick = (e) => { if (e && e.stopPropagation) e.stopPropagation(); toggleLeg(); };
@@ -1274,7 +1274,7 @@ function renderDeckBuilder() {
         }
         workingDeck.cards.push(c.id);
         sfx("cardSelect");
-        if (workingDeck.cards.length === 10) saveCustomDeck(workingDeck);
+        if (workingDeck.cards.length >= 8) saveCustomDeck(workingDeck);
         renderDeckBuilder();
       };
       const subCopy = () => {
@@ -1285,7 +1285,7 @@ function renderDeckBuilder() {
         }
         workingDeck.cards.splice(idx, 1);
         sfx("cardCancel");
-        if (workingDeck.cards.length === 10) saveCustomDeck(workingDeck);
+        if (workingDeck.cards.length >= 8) saveCustomDeck(workingDeck);
         renderDeckBuilder();
       };
       subBtn.onclick = (e) => { if (e && e.stopPropagation) e.stopPropagation(); subCopy(); };
@@ -1350,7 +1350,12 @@ function applyHardmodeToConfig(tier) {
   const dmg = Number(row.dmg_mult) || 1;
   const mods = ((hardmodeCfg() || {}).modifiers || [])
     .filter((m) => Number(m.tier) <= t)
-    .map((m) => ({ id: m.id, val: m.val, label: m.label, desc: m.desc }));
+    .map((m) => ({
+      id: m.id,
+      val: (m.hook && m.hook.val !== undefined) ? m.hook.val : m.val,
+      label: m.label,
+      desc: m.desc,
+    }));
   // Бейдж сложности в бою: battle.js рисует любые b.mechanics как чипы.
   const tierChip = {
     id: "hardmode_tier",

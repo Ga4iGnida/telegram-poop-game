@@ -228,6 +228,9 @@ export async function validateCombatSetup(
       return Boolean(c && String(c.rarity || "") !== "legendary");
     }),
   );
+  if (!Array.isArray(setup.deck) || setup.deck.length < 8) {
+    return { ok: false, reason: "deck_too_small" };
+  }
   const cardCounts = new Map<string, number>();
   let specialLegCount = 0;
   for (const cardId of setup.deck) {

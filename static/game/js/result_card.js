@@ -197,8 +197,8 @@ function buildResultCard() {
   // Footer link.
   ctx.fillStyle = C.line;
   ctx.fillRect(64, 1188, W - 128, 2);
-  text(RESULT_CARD_URL, W / 2, 1238, 40, C.nicotine, { align: "center", font: FC, maxWidth: 900 });
-  text("ИГРАТЬ В TELEGRAM · БИЙСК · НЕМИРОВИЧА 147", W / 2, 1284, 22, C.muted, { align: "center", font: FC });
+  text(RESULT_CARD_URL, W / 2, 1228, 38, C.nicotine, { align: "center", font: FC, maxWidth: 900 });
+  text("ИГРАТЬ В TELEGRAM · БИЙСК · НЕМИРОВИЧА 147", W / 2, 1266, 21, C.muted, { align: "center", font: FC });
 
   // VHS dressing: chroma strips, scanlines, noise, vignette.
   ctx.fillStyle = "rgba(224,93,56,0.07)";

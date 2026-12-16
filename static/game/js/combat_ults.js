@@ -54,9 +54,20 @@ async function triggerUlt() {
     addHeroBlock(su.block);
     const sr = stunBossOrPure6(state.boss, "СТАН!");
     sfx("allyUlt");
-    spawnSticker("boss-float-layer", "СТРАПОНЕССА!", "rita");
+    const isSonyaRaid = state.boss && state.boss.id === "sonya_boss";
+    const stampTxt = isSonyaRaid ? "В ЧС И СПАТЬ!" : "СТРАПОНЕССА!";
+    spawnSticker("boss-float-layer", stampTxt, "rita");
     const sov = $("secret-ult-overlay");
     if (sov && (typeof canPlayFullScreenFx !== "function" || canPlayFullScreenFx())) {
+      if ($("secret-ult-title") && su.name) $("secret-ult-title").textContent = String(su.name).toUpperCase();
+      if ($("secret-ult-sub")) {
+        $("secret-ult-sub").textContent = su.subtitle || `${state.boss.name || "Босс"} получает сокрушительный секретный приём!`;
+      }
+      if ($("secret-ult-desc")) {
+        $("secret-ult-desc").textContent = `${dealt + sr.dmg} чистого урона сквозь броню · +${su.block} Щита · СТАН`;
+      }
+      const stampEl = sov.querySelector(".secret-impact-stamp");
+      if (stampEl) stampEl.textContent = stampTxt;
       sov.classList.remove("hidden");
       setTimeout(() => sov.classList.add("hidden"), VIS(su.duration_ms || 5000));
     }
@@ -252,7 +263,7 @@ async function triggerUlt() {
     showUltFx(dealtTotal, true);
     playAnimeFX("heavy", "boss-float-layer", { label: "УЛЬТА!" });
     if (dealtTotal > 0) spawnFloat("boss-float-layer", `-${dealtTotal} УЛЬТА!`, "crit");
-    sfx("ult");
+    if (!ultStage) sfx("ult");
     logMsg(`УЛЬТА «${ult.name}»! ${dealtTotal > 0 ? `-${dealtTotal} ур.` : "эффект"}${ult.block ? `, +${ult.block} Щит` : ""}${extraLog}!`);
     if (!checkBattleOutcome(VIS(1150))) {
       renderBattle();

@@ -80,7 +80,7 @@
       tries += 1;
       const hasSave = (typeof loadSavedRun === "function" && loadSavedRun())
         || (typeof loadRaidSavedRun === "function" && loadRaidSavedRun());
-      if (hasSave && typeof CONFIG !== "undefined" && CONFIG && typeof resumeSavedRun === "function") {
+      if (window.__appReady && hasSave && typeof CONFIG !== "undefined" && CONFIG && typeof resumeSavedRun === "function") {
         clearInterval(timer);
         try { sessionStorage.removeItem(RESUME_KEY); } catch (_) {}
         try { resumeSavedRun(); } catch (_) {}
