@@ -18321,22 +18321,24 @@
       "vip": {
         "id": "vip",
         "name": "VIP-кейс «Звёздный»",
-        "subtitle": "За Звёздные тугрики · 10% шанс на Легендарку",
+        "subtitle": "За 💠 ЗТ или ⭐ Stars · 6% шанс на Легендарку",
         "currency": "paid",
-        "price": 50,
+        "price": 450,
         "cards_count": 3,
-        "leg_soft_pity": 5,
-        "leg_hard_pity": 8,
+        "leg_soft_pity": 8,
+        "leg_hard_pity": 12,
         "odds": {
-          "common": 0.25,
-          "rare": 0.4,
-          "epic": 0.25,
-          "legendary": 0.1
+          "common": 0.32,
+          "rare": 0.42,
+          "epic": 0.2,
+          "legendary": 0.06
         },
         "accent": "#ffd24d",
         "icon": "/game/assets/cases/ui_vip_case.jpg",
         "art": "/game/assets/cases/ui_vip_case.jpg",
-        "desc": "Премиальный кейс за Звёздные тугрики: повышенный дроп Эпиков (25%) и Легендарок (10%), гарант Легендарки на 8-й кейс."
+        "desc": "Премиальный кейс: повышенный дроп Эпиков (20%) и Легендарок (6%), гарант Легендарки на 12-й кейс. Можно открыть за 💠 ЗТ или напрямую за ⭐ Telegram Stars.",
+        "stars_price": 50,
+        "stars_price_5": 225
       }
     },
     "daily_shop_prices": {
@@ -18368,7 +18370,8 @@
         "target": 5000,
         "reward_tugriki": 150,
         "reward_cases": 1,
-        "reward_cosmetic": null
+        "reward_cosmetic": null,
+        "reward_tugriki_paid": 20
       },
       {
         "id": "ach_dmg_50k",
@@ -18380,7 +18383,8 @@
         "target": 50000,
         "reward_tugriki": 500,
         "reward_cases": 2,
-        "reward_cosmetic": "title_fury_150"
+        "reward_cosmetic": "title_fury_150",
+        "reward_tugriki_paid": 50
       },
       {
         "id": "ach_synergy_25",
@@ -18392,7 +18396,8 @@
         "target": 25,
         "reward_tugriki": 200,
         "reward_cases": 1,
-        "reward_cosmetic": null
+        "reward_cosmetic": null,
+        "reward_tugriki_paid": 25
       },
       {
         "id": "ach_summons_30",
@@ -18404,7 +18409,8 @@
         "target": 30,
         "reward_tugriki": 220,
         "reward_cases": 1,
-        "reward_cosmetic": null
+        "reward_cosmetic": null,
+        "reward_tugriki_paid": 25
       },
       {
         "id": "ach_story_clear",
@@ -18416,7 +18422,8 @@
         "target": 1,
         "reward_tugriki": 400,
         "reward_cases": 1,
-        "reward_cosmetic": "frame_biysk"
+        "reward_cosmetic": "frame_biysk",
+        "reward_tugriki_paid": 60
       },
       {
         "id": "ach_archive_12",
@@ -18428,7 +18435,8 @@
         "target": 12,
         "reward_tugriki": 1200,
         "reward_cases": 2,
-        "reward_cosmetic": "title_archive"
+        "reward_cosmetic": "title_archive",
+        "reward_tugriki_paid": 100
       },
       {
         "id": "ach_starter_lv1",
@@ -18440,7 +18448,8 @@
         "target": 1,
         "reward_tugriki": 600,
         "reward_cases": 2,
-        "reward_cosmetic": "title_nerves"
+        "reward_cosmetic": "title_nerves",
+        "reward_tugriki_paid": 80
       },
       {
         "id": "ach_endless_15",
@@ -18452,7 +18461,8 @@
         "target": 15,
         "reward_tugriki": 350,
         "reward_cases": 1,
-        "reward_cosmetic": null
+        "reward_cosmetic": null,
+        "reward_tugriki_paid": 45
       },
       {
         "id": "ach_cases_10",
@@ -18464,7 +18474,8 @@
         "target": 10,
         "reward_tugriki": 250,
         "reward_cases": 1,
-        "reward_cosmetic": null
+        "reward_cosmetic": null,
+        "reward_tugriki_paid": 25
       },
       {
         "id": "ach_first_leg",
@@ -18476,7 +18487,8 @@
         "target": 1,
         "reward_tugriki": 300,
         "reward_cases": 0,
-        "reward_cosmetic": "back_velvet"
+        "reward_cosmetic": "back_velvet",
+        "reward_tugriki_paid": 40
       },
       {
         "id": "ach_card_max",
@@ -18488,7 +18500,8 @@
         "target": 1,
         "reward_tugriki": 450,
         "reward_cases": 1,
-        "reward_cosmetic": "title_auditor"
+        "reward_cosmetic": "title_auditor",
+        "reward_tugriki_paid": 60
       },
       {
         "id": "ach_heroes_all",
@@ -18500,7 +18513,8 @@
         "target": 6,
         "reward_tugriki": 800,
         "reward_cases": 2,
-        "reward_cosmetic": "frame_gold_top"
+        "reward_cosmetic": "frame_gold_top",
+        "reward_tugriki_paid": 90
       },
       {
         "id": "ach_event_vlad_solo",
@@ -18512,7 +18526,8 @@
         "target": 1,
         "reward_tugriki": 500,
         "reward_cases": 1,
-        "reward_cosmetic": "frame_straponessa"
+        "reward_cosmetic": "frame_straponessa",
+        "reward_tugriki_paid": 60
       },
       {
         "id": "ach_event_sonya",
@@ -18524,7 +18539,8 @@
         "target": 1,
         "reward_tugriki": 250,
         "reward_cases": 1,
-        "reward_cosmetic": "title_pohui"
+        "reward_cosmetic": "title_pohui",
+        "reward_tugriki_paid": 35
       }
     ],
     "cosmetics": {
@@ -18600,6 +18616,24 @@
           "icon": "/game/assets/cosmetics/top_crown.png",
           "desc": "Награда за Топ-1 в ивенте «Бывший Муж Риты».",
           "css_class": "frame-gold"
+        },
+        {
+          "id": "frame_diamond_94",
+          "name": "Алмазный VHS",
+          "price": 400,
+          "stars": 45,
+          "premium": true,
+          "desc": "Голографическая бирюзовая рамка с неоновым переливом 94-го.",
+          "css_class": "frame-diamond-94"
+        },
+        {
+          "id": "frame_crimson_aura",
+          "name": "Алая Корона",
+          "price": 750,
+          "stars": 80,
+          "premium": true,
+          "desc": "Эксклюзивная пульсирующая рамка с огненно-рубиновым сиянием.",
+          "css_class": "frame-crimson-aura"
         }
       ],
       "titles": [
@@ -18691,6 +18725,24 @@
           "icon": "/game/assets/cosmetics/top_vhs.png",
           "desc": "Награда за Топ-3 в ивенте Влада.",
           "css_class": "title-top3"
+        },
+        {
+          "id": "title_star_patron",
+          "name": "Звёздный Меценат",
+          "price": 300,
+          "stars": 35,
+          "premium": true,
+          "desc": "Поддержал Дым'Ок и сияет над всем районом.",
+          "css_class": "title-star-patron"
+        },
+        {
+          "id": "title_biysk_legend",
+          "name": "Легенда Бийска-94",
+          "price": 600,
+          "stars": 65,
+          "premium": true,
+          "desc": "Переливающийся золотой статус элиты Немировича 147.",
+          "css_class": "title-biysk-legend"
         }
       ],
       "card_backs": [
@@ -18726,6 +18778,22 @@
           "event_label": "Топ-3 Рейда",
           "icon": "/game/assets/cosmetics/top_crown.png",
           "desc": "Награда за Топ-3 рейтинга ивента."
+        },
+        {
+          "id": "back_prism_94",
+          "name": "Голограмма 94",
+          "price": 350,
+          "stars": 40,
+          "premium": true,
+          "desc": "Кибер-голографическая рубашка с переливом кассеты."
+        },
+        {
+          "id": "back_black_gold",
+          "name": "Чёрное Золото",
+          "price": 650,
+          "stars": 70,
+          "premium": true,
+          "desc": "Обсидиановый лак с золотым тиснением Дым'Ока."
         }
       ],
       "vfx": [
@@ -18761,6 +18829,22 @@
           "event_label": "Топ-1 Рейда",
           "icon": "/game/assets/cosmetics/top_vhs.png",
           "desc": "Радужный VHS-удар победителя ивента."
+        },
+        {
+          "id": "vfx_star_nova",
+          "name": "Звёздный Разлом",
+          "price": 450,
+          "stars": 50,
+          "premium": true,
+          "desc": "Крит взрывается бирюзово-фиолетовой ударной волной."
+        },
+        {
+          "id": "vfx_crimson_lightning",
+          "name": "Алая Молния",
+          "price": 850,
+          "stars": 90,
+          "premium": true,
+          "desc": "Крит бьёт багровым разрядом через весь экран."
         }
       ]
     }

@@ -108,23 +108,25 @@ export async function deliverPaymentOrder(
   }
 
   try {
-    await batch(env, [
-      stmt(
+    const stmts: D1PreparedStatement[] = [];
+    if (product.tugriki > 0) {
+      stmts.push(stmt(
         env,
         "UPDATE player_meta SET tugriki = MAX(0, tugriki + ?), tugriki_paid = MAX(0, tugriki_paid + ?), updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
         product.tugriki,
         product.tugriki,
         args.userId,
-      ),
-      stmt(
-        env,
-        `UPDATE game_payment_orders
-            SET status = 'delivered', paid_at = COALESCE(paid_at, CURRENT_TIMESTAMP),
-                delivered_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-          WHERE id = ? AND status = 'delivering'`,
-        args.orderId,
-      ),
-    ]);
+      ));
+    }
+    stmts.push(stmt(
+      env,
+      `UPDATE game_payment_orders
+          SET status = 'delivered', paid_at = COALESCE(paid_at, CURRENT_TIMESTAMP),
+              delivered_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND status = 'delivering'`,
+      args.orderId,
+    ));
+    await batch(env, stmts);
   } catch (e) {
     // The claim stays in `delivering`; a retry after the grace period resumes it.
     console.error("payment delivery:", e);
@@ -148,8 +150,9 @@ export async function refundPaymentOrder(
   if (!product) return { ok: false, error: "unknown_sku" };
 
   try {
-    await batch(env, [
-      stmt(
+    const stmts: D1PreparedStatement[] = [];
+    if (product.tugriki > 0) {
+      stmts.push(stmt(
         env,
         `UPDATE player_meta
             SET tugriki = MAX(0, tugriki - ?),
@@ -162,15 +165,16 @@ export async function refundPaymentOrder(
         product.tugriki,
         order.user_id,
         args.orderId,
-      ),
-      stmt(
-        env,
-        `UPDATE game_payment_orders
-            SET status = 'refunded', updated_at = CURRENT_TIMESTAMP
-          WHERE id = ? AND status = 'delivered'`,
-        args.orderId,
-      ),
-    ]);
+      ));
+    }
+    stmts.push(stmt(
+      env,
+      `UPDATE game_payment_orders
+          SET status = 'refunded', updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND status = 'delivered'`,
+      args.orderId,
+    ));
+    await batch(env, stmts);
   } catch (e) {
     console.error("payment refund:", e);
     return { ok: false, error: "refund_failed" };

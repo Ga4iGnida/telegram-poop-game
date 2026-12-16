@@ -1,6 +1,7 @@
 import type { Env } from "../env";
 import {
   applyReferralCode,
+  buyProductWithZt,
   claimAllPassRewards,
   claimDailyStreak,
   claimPassTier,
@@ -8,6 +9,7 @@ import {
   getMonetizationState,
   redeemPromoCode,
 } from "../db/monetization";
+import { paymentProduct } from "../payments/catalog";
 import { apiError, json, readJson } from "../lib/http";
 import { allowRate } from "../lib/rate-limit";
 import { extractToken, gameUser, hasMaintenanceAccess, maintenanceState } from "./common";
@@ -69,6 +71,13 @@ export async function handleMonetizationApi(req: Request, env: Env): Promise<Res
   if (p === "/api/game/monetization/referral/apply") {
     if (!allowRate(`${a.uid}:referral`, 6, 60_000)) return apiError(429, "rate_limited");
     const res = await applyReferralCode(env, a.uid, String(body.code || ""));
+    return json(res, { status: res.ok ? 200 : 400 });
+  }
+  if (p === "/api/game/monetization/buy-with-zt") {
+    if (!allowRate(`${a.uid}:buy_zt`, 10, 60_000)) return apiError(429, "rate_limited");
+    const product = paymentProduct(String(body.sku || ""));
+    if (!product || !product.ztPrice) return apiError(400, "unknown_sku");
+    const res = await buyProductWithZt(env, a.uid, product);
     return json(res, { status: res.ok ? 200 : 400 });
   }
 

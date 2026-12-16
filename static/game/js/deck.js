@@ -765,7 +765,8 @@ function isSameDeckObj(a, b) {
   return sa === sb;
 }
 
-let deckLoadoutOpen = false;
+let deckLoadoutOpen = true;
+let dbSubTab = "cards";
 
 function renderDeckLoadoutBox() {
   const box = $("db-loadout-box");
@@ -1071,6 +1072,37 @@ function renderDeckBuilder() {
     };
   });
 
+  const subBtns = document.querySelectorAll("#db-subtabs .db-filter-btn");
+  subBtns.forEach((sbtn) => {
+    const tab = sbtn.dataset.dbTab || "cards";
+    sbtn.classList.toggle("active", tab === dbSubTab);
+    if (tab === "deck") {
+      const legCnt = (workingDeck.legendary ? 1 : 0) + (workingDeck.extraLegendary ? 1 : 0);
+      sbtn.textContent = `📦 В КОЛОДЕ (${workingDeck.cards.length + legCnt})`;
+    }
+    sbtn.onclick = () => {
+      sfx("click");
+      dbSubTab = tab;
+      if (tab === "deck") dbViewMode = "deck";
+      else if (tab === "cards" && dbViewMode === "deck") dbViewMode = "owned";
+      renderDeckBuilder();
+    };
+  });
+  const isSquadTab = dbSubTab === "squad";
+  const squadPanel = $("db-squad-panel");
+  const cardsCtrls = $("db-cards-controls");
+  if (squadPanel) squadPanel.classList.toggle("hidden", !isSquadTab);
+  if (cardsCtrls) cardsCtrls.classList.toggle("hidden", isSquadTab);
+  if (list) list.classList.toggle("hidden", isSquadTab);
+
+  const squadMini = $("db-squad-mini");
+  if (squadMini && CONFIG && CONFIG.heroes) {
+    const ah = getActiveHeroId("endless");
+    const hName = (CONFIG.heroes[ah] && CONFIG.heroes[ah].name) || "Таня";
+    const aNames = getActiveAllies(ah).map((aid) => (CONFIG.allies && CONFIG.allies[aid] && CONFIG.allies[aid].name) || aid).join(", ");
+    squadMini.textContent = `${hName} + ${aNames}`;
+  }
+
   if ($("db-count-badge")) $("db-count-badge").textContent = `Обычные: ${workingDeck.cards.length} / 10`;
   const legMax = 1 + getExtraLegendarySlots();
   const legCount = (workingDeck.legendary ? 1 : 0) + (workingDeck.extraLegendary ? 1 : 0);
@@ -1080,6 +1112,7 @@ function renderDeckBuilder() {
 
   document.querySelectorAll("[data-db-view]").forEach((btn) => {
     const mode = btn.dataset.dbView || "owned";
+    btn.classList.toggle("hidden", isSquadTab || dbSubTab === "deck");
     btn.classList.toggle("active", mode === dbViewMode);
     btn.onclick = () => {
       sfx("click");
@@ -1087,6 +1120,7 @@ function renderDeckBuilder() {
       renderDeckBuilder();
     };
   });
+  if (isSquadTab) return;
 
   const deckHas = (id) => workingDeck.cards.includes(id)
     || workingDeck.legendary === id || workingDeck.extraLegendary === id;

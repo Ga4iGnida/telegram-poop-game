@@ -5,7 +5,7 @@ import { getDmBlockedUids, getGameOverrides, isAdmin } from "../db/settings";
 import { getGameDeck, getGameLeaderboard, getGameLeaderboardMeta, getEndlessLeaderboard, getPlayerGameStats, getGameRun, saveGameDeck, saveGameRun, clearGameRun, claimRunReward, saveBattleLog, acquireScoreLock, releaseScoreLock } from "../db/scores";
 import { recordVerifiedBattle, getVerifiedBattleResult } from "../db/verified-scores";
 import { getRaidEvent, getRaidLeaderboard, getRaidParticipant } from "../db/raid";
-import { getOrCreateMetaProfile, getTalentsState, awardRunRewards, markActCleared, unlockHeroesForAct, getPlayerAllies, getPlayerAchievements, getPublicPlayerProfile, enrichLeaderboardDifficulty, ensureDailyQuests } from "../db/meta";
+import { getOrCreateMetaProfile, getTalentsState, awardRunRewards, markActCleared, unlockHeroesForAct, getPlayerAllies, getPlayerAchievements, getPublicPlayerProfile, enrichLeaderboardDifficulty, ensureDailyQuests, ensureWeeklyQuests } from "../db/meta";
 import { getPlayerRelations } from "../db/relations";
 import { getPlayerCards, getDailyShop, getPityStates } from "../db/shop";
 import { getCampaignProgress, recordCampaignProgress } from "../db/campaign";
@@ -110,7 +110,7 @@ export async function buildMetaBundle(env: Env, uid: number): Promise<Record<str
     getPlayerRelations(env, uid),
     getMonetizationState(env, uid),
   ]);
-  return { profile, talents, allies, cards, daily_shop: daily, pity, achievements, daily_quests: ensureDailyQuests(profile.stats), campaign, relations, monetization };
+  return { profile, talents, allies, cards, daily_shop: daily, pity, achievements, daily_quests: ensureDailyQuests(profile.stats), weekly_quests: ensureWeeklyQuests(profile.stats), campaign, relations, monetization };
 }
 
 export async function handleGameConfig(req: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {

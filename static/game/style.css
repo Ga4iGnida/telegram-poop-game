@@ -9978,3 +9978,449 @@ body[data-biome="secret"] {
   .bp-tier-row { grid-template-columns: 26px 1fr 1fr; gap: 4px; }
   .bp-slot { padding: 6px; font-size: 10px; }
 }
+
+/* =====================================================================
+   AUDIT POLISH v2:
+   - Fix Shop tabs vertical collapse / clipping on all viewports
+   - Fix Deckbuilder & Story dialogue layout (sub-tabs + full scroll height)
+   - Fix Enemy Summons flying into top Boss HP HUD (anchor to arena floor)
+   - 3 distinct currencies (🪙 Тугр. / 💠 ЗТ / ⭐ Stars) & dual-currency buttons
+   - Premium donation cosmetics + Live Wardrobe preview animations
+   - In-game Telegram Stars Payment Modal
+   ===================================================================== */
+
+/* 1. SHOP TABS: never collapse vertically or eat top tabs on ANY viewport */
+#screen-shop > .screen-header,
+#screen-shop > #shop-tabs,
+#screen-profile > .screen-header,
+#screen-profile > #profile-tabs,
+#screen-deckbuilder > .panel-header,
+#screen-deckbuilder > #db-subtabs,
+#screen-deckbuilder > .db-summary-bar,
+#screen-deckbuilder > #db-cards-controls,
+#screen-story > .panel-header,
+#screen-story > #story-tabs,
+#screen-story > #story-view-tabs {
+  flex: 0 0 auto !important;
+  flex-shrink: 0 !important;
+}
+
+#shop-tabs.shop-tabs-scroll {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  overflow: visible !important;
+  gap: 5px;
+  padding: 2px 0 6px;
+  min-height: auto;
+  height: auto;
+}
+#shop-tabs.shop-tabs-scroll .db-filter-btn {
+  flex: 1 1 calc(33% - 6px);
+  min-width: 84px;
+  min-height: 36px;
+  padding: 6px 6px;
+  font-size: 11px;
+  line-height: 1.15;
+  text-align: center;
+  justify-content: center;
+}
+#screen-shop > #shop-tab-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 14px;
+}
+
+/* 2. DECKBUILDER & STORY SUB-TABS: full height for cards & dialogues */
+.sub-tabs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+.sub-tabs-bar .db-filter-btn {
+  flex: 1 1 0;
+  min-height: 36px;
+  font-size: 11px;
+  padding: 6px 6px;
+  text-align: center;
+}
+
+#screen-deckbuilder .db-summary-bar {
+  padding: 6px 8px;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+}
+#screen-deckbuilder .db-search-row {
+  margin-bottom: 5px;
+}
+#screen-deckbuilder .db-search-input {
+  min-height: 36px;
+  padding: 6px 8px;
+}
+#screen-deckbuilder #db-filters {
+  flex-wrap: wrap !important;
+  overflow-x: visible !important;
+  margin-bottom: 6px;
+}
+#screen-deckbuilder #deckbuilder-list {
+  flex: 1 1 auto !important;
+  min-height: 220px;
+  overflow-y: auto;
+}
+.db-squad-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#screen-story .story-campaign-pane,
+#screen-story .story-dialogue-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+#screen-story .story-dialogue-pane #story-chapter-rail {
+  flex: 0 0 auto;
+  margin-bottom: 8px;
+}
+#screen-story .story-dialogue-pane #story-chronicle-list {
+  flex: 1 1 auto;
+  min-height: 240px;
+  overflow-y: auto;
+}
+
+/* 3. ENEMY & HERO SUMMONS: anchor on the battlefield ground, NEVER behind Boss HP HUD */
+@media (min-width: 640px), (orientation: landscape) {
+  #screen-battle .summon-bar {
+    position: static !important;
+    top: auto !important;
+    left: auto !important;
+    transform: none !important;
+    grid-area: summons !important;
+    align-self: end !important;
+    width: 100% !important;
+    max-width: none !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: flex-end !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    margin: 0 0 12px 0 !important;
+    padding: 0 4px !important;
+    z-index: 46 !important;
+    overflow: visible !important;
+  }
+  #screen-battle .summon-bar.hidden {
+    display: none !important;
+  }
+  #screen-battle .summon-half {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    align-items: flex-end !important;
+  }
+  #screen-battle .summon-half-hero { justify-content: flex-start !important; }
+  #screen-battle .summon-half-boss { justify-content: flex-end !important; margin-left: auto; }
+  #screen-battle .summon-chip {
+    min-width: 96px !important;
+    max-width: 155px !important;
+    padding: 4px 7px !important;
+    background: rgba(14, 16, 15, 0.92) !important;
+  }
+  #screen-battle .summon-chip.is-enemy {
+    background: rgba(46, 16, 16, 0.94) !important;
+    border-color: #e2584d !important;
+    margin-left: 0 !important;
+  }
+}
+
+/* 4. THREE DISTINCT CURRENCIES (🪙 Тугр. / 💠 ЗТ / ⭐ Stars) */
+.cur-tug {
+  color: #f3c869;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.cur-zt {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: #8af3ff;
+  background: rgba(44, 178, 214, 0.22);
+  border: 1px solid rgba(93, 226, 255, 0.55);
+  font-weight: 800;
+  white-space: nowrap;
+}
+.cur-stars {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: #ffe784;
+  background: rgba(245, 185, 66, 0.22);
+  border: 1px solid rgba(255, 210, 77, 0.6);
+  font-weight: 800;
+  white-space: nowrap;
+}
+.cur-sep { opacity: 0.55; margin: 0 2px; }
+
+.currency-legend-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 10px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(93, 226, 255, 0.35);
+  background: linear-gradient(135deg, rgba(14, 28, 36, 0.92), rgba(22, 18, 28, 0.94));
+  font-size: 11px;
+  line-height: 1.3;
+}
+.cur-leg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+
+.dual-buy-row {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+  flex-wrap: wrap;
+}
+.dual-buy-row > button {
+  flex: 1 1 92px;
+  min-height: 36px;
+  padding: 7px 8px;
+  border-radius: 5px;
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.btn-zt {
+  background: linear-gradient(180deg, #1b6d85, #12455a);
+  border: 2px solid #5de2ff;
+  color: #e6fbff;
+  box-shadow: 2px 2px 0 #000;
+}
+.btn-zt:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-stars {
+  background: linear-gradient(180deg, #c6681d, #8c3e0d);
+  border: 2px solid #ffd24d;
+  color: #fff6d6;
+  box-shadow: 2px 2px 0 #000;
+}
+.btn-stars:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.case-direct-stars-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 4px;
+  padding: 8px;
+  border-radius: 6px;
+  background: rgba(245, 185, 66, 0.08);
+  border: 1px dashed rgba(255, 210, 77, 0.4);
+  font-size: 11px;
+}
+
+.mon-weekly-block {
+  border-color: rgba(93, 226, 255, 0.45);
+  background: linear-gradient(180deg, rgba(16, 28, 34, 0.92), rgba(18, 20, 22, 0.94));
+}
+
+/* 5. IN-GAME STARS PAYMENT MODAL */
+.stars-pay-modal-box {
+  max-width: 380px;
+  background: #141716 !important;
+  opacity: 1 !important;
+}
+.stars-modal-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 210, 77, 0.5);
+  background: rgba(245, 185, 66, 0.1);
+}
+.stars-modal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.stars-modal-actions a,
+.stars-modal-actions button {
+  flex: 0 0 auto !important;
+  height: auto !important;
+  min-height: 42px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+}
+
+/* 6. WARDROBE: PREMIUM COSMETICS & LIVE PREVIEW STAGE */
+.wardrobe-preview-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+.wardrobe-preview-card.is-previewing {
+  border-color: #5de2ff !important;
+  box-shadow: 0 0 18px rgba(93, 226, 255, 0.28);
+}
+.wp-top-bal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.wp-main-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.wardrobe-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 8px 0;
+}
+.wardrobe-filters .db-filter-btn {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 5px 8px;
+  font-size: 11px;
+}
+.cosmetic-card.is-premium-cos {
+  border-color: rgba(93, 226, 255, 0.55) !important;
+  background: linear-gradient(180deg, rgba(18, 30, 38, 0.94), rgba(18, 16, 24, 0.96)) !important;
+}
+.cosmetic-card.is-previewed {
+  border-color: #ffe27a !important;
+  box-shadow: 0 0 14px rgba(255, 226, 122, 0.32);
+}
+.cos-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.cos-prem-tag {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: #0b1c24;
+  background: linear-gradient(135deg, #7cf4ff, #c77dff);
+}
+.btn-preview-cos {
+  padding: 3px 7px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+  color: #dce4de;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn-preview-cos.active {
+  border-color: #5de2ff;
+  background: rgba(93, 226, 255, 0.22);
+  color: #bdf8ff;
+}
+.cos-desc { font-size: 11px; line-height: 1.3; margin: 4px 0 8px; }
+.cos-title-chip { font-size: 11px; }
+.cos-vfx-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  background: #232826;
+  border: 1px solid #666;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.cos-vfx-swatch.vfx_star_nova { background: linear-gradient(135deg, #1b6d85, #7b2cbf); border-color: #5de2ff; }
+.cos-vfx-swatch.vfx_crimson_lightning { background: linear-gradient(135deg, #8b1224, #ff3b5c); border-color: #ff9eb0; }
+.cos-vfx-swatch.vfx_vhs { background: linear-gradient(135deg, #1f2247, #d63aff); border-color: #9b8bff; }
+.cos-vfx-swatch.vfx_toxic { background: linear-gradient(135deg, #16401c, #57d84f); border-color: #82ff7a; }
+.cos-vfx-swatch.vfx_fine { background: linear-gradient(135deg, #4b3812, #ffd24d); border-color: #ffe28a; }
+
+/* New Premium Frames */
+.frame-diamond-94 {
+  border: 3px solid #64f0ff !important;
+  box-shadow: 0 0 14px rgba(93, 226, 255, 0.7), inset 0 0 10px rgba(199, 125, 255, 0.55) !important;
+  background: linear-gradient(135deg, #0f3a4a, #3a1752) !important;
+}
+.frame-crimson-aura {
+  border: 3px solid #ff385c !important;
+  box-shadow: 0 0 16px rgba(255, 56, 92, 0.8), 0 0 28px rgba(255, 166, 0, 0.35) !important;
+  background: linear-gradient(135deg, #4f0917, #24070d) !important;
+}
+
+/* New Premium Titles */
+.title-star-patron {
+  color: #bdf9ff !important;
+  background: linear-gradient(90deg, rgba(20, 96, 122, 0.85), rgba(102, 42, 150, 0.85)) !important;
+  border: 1px solid #64f0ff !important;
+}
+.title-biysk-legend {
+  color: #fff2b2 !important;
+  background: linear-gradient(90deg, rgba(130, 26, 36, 0.9), rgba(168, 108, 14, 0.9)) !important;
+  border: 1px solid #ffd24d !important;
+  text-shadow: 0 1px 4px #000;
+}
+
+/* New Premium Card Backs */
+.back_prism_94 {
+  background: linear-gradient(135deg, #0d2b45 0%, #3d1c6e 48%, #00a8c6 100%) !important;
+  border-color: #64f0ff !important;
+  box-shadow: 0 0 12px rgba(93, 226, 255, 0.45) !important;
+}
+.back_black_gold {
+  background: linear-gradient(145deg, #0e0d0b 0%, #2b2312 52%, #0e0d0b 100%) !important;
+  border-color: #ffd24d !important;
+  box-shadow: 0 0 12px rgba(255, 210, 77, 0.42) !important;
+}
+
+/* Live Wardrobe Crit VFX Burst Overlay */
+.wp-vfx-burst {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-pixel);
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 2px 8px #000;
+  background: rgba(10, 10, 14, 0.55);
+  pointer-events: none;
+  animation: preview-pop 0.25s ease-out;
+}
+.wardrobe-preview-card.vfx-demo-nova { box-shadow: 0 0 28px #5de2ff, inset 0 0 24px rgba(199, 125, 255, 0.65) !important; }
+.wardrobe-preview-card.vfx-demo-crimson { box-shadow: 0 0 28px #ff2e55, inset 0 0 24px rgba(255, 56, 92, 0.65) !important; }
+.wardrobe-preview-card.vfx-demo-toxic { box-shadow: 0 0 26px #57d84f, inset 0 0 22px rgba(87, 216, 79, 0.5) !important; }
+.wardrobe-preview-card.vfx-demo-vhs { box-shadow: 0 0 26px #b565ff, inset 0 0 22px rgba(93, 226, 255, 0.45) !important; }
+.wardrobe-preview-card.vfx-demo-fine { box-shadow: 0 0 26px #ffd24d, inset 0 0 22px rgba(255, 210, 77, 0.5) !important; }
+.wardrobe-preview-card.vfx-demo-prism { box-shadow: 0 0 28px #ff77e9, inset 0 0 22px rgba(93, 226, 255, 0.55) !important; }

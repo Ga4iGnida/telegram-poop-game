@@ -2327,7 +2327,11 @@ function renderMenuProfile() {
     if (xpTxt) xpTxt.textContent = p.xp_next > 0 ? `${p.xp}/${p.xp_next} XP` : "MAX LV";
     if (tugEl) {
       const paidTug = Math.max(0, Number(p.tugriki_paid) || 0);
-      tugEl.textContent = paidTug > 0 ? `${Math.max(0, (p.tugriki || 0) - paidTug)} Тугр. · ⭐${paidTug}` : `${p.tugriki} Тугр.`;
+      const earnedTug = Math.max(0, (Number(p.tugriki) || 0) - paidTug);
+      tugEl.innerHTML = paidTug > 0
+        ? `<span class="cur-tug">🪙 ${earnedTug}</span> <span class="cur-zt">💠 ${paidTug} ЗТ</span>`
+        : `<span class="cur-tug">🪙 ${earnedTug}</span>`;
+      tugEl.title = `🪙 Тугрики: ${earnedTug} | 💠 Звёздные тугрики (ЗТ): ${paidTug}`;
     }
     const availSp = Number(t.skill_points_avail) || 0;
     const availAp = Number(t.ascendancy_points_avail) || 0;

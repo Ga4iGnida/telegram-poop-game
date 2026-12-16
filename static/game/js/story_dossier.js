@@ -38,6 +38,7 @@ function renderStoryLinesHtml(lines) {
 }
 
 let storyTab = "main";
+let storyViewMode = "campaign";
 let storyAct = 1;
 let storyRailButtons = [];
 
@@ -275,6 +276,26 @@ function renderStoryChronicle() {
   }
   const list = $("story-chronicle-list");
   if (!list) return;
+  const viewTabs = $("story-view-tabs");
+  const campPane = $("story-campaign-pane");
+  const diagPane = $("story-dialogue-pane");
+  const isMainTab = storyTab === "main";
+  if (viewTabs) {
+    viewTabs.classList.toggle("hidden", !isMainTab);
+    viewTabs.querySelectorAll("[data-story-view]").forEach((vb) => {
+      const m = vb.dataset.storyView || "campaign";
+      vb.classList.toggle("active", m === storyViewMode);
+      vb.onclick = () => {
+        sfx("click");
+        storyViewMode = m;
+        renderStoryChronicle();
+      };
+    });
+  }
+  const showCampaign = isMainTab && storyViewMode === "campaign";
+  if (campPane) campPane.classList.toggle("hidden", !showCampaign);
+  if (diagPane) diagPane.classList.toggle("hidden", showCampaign);
+
   renderHardmodePicker();
   renderStoryActPicker();
   document.querySelectorAll("#story-tabs .db-filter-btn").forEach((tb) => {

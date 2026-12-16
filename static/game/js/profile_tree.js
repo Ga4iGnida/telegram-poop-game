@@ -695,79 +695,230 @@ function renderAscInspector(asc, node, isUnl, isAv, lockedOther, apAvail, missin
   }
 }
 
+let wardrobeFilter = "all";
+let wardrobePreview = { frames: null, titles: null, card_backs: null, vfx: null };
+
+function cosmeticStarsPriceClient(it) {
+  if (Number(it && it.stars) > 0) return Math.trunc(Number(it.stars));
+  const price = Math.max(0, Math.trunc(Number((it && it.price) || 0)));
+  if (price <= 0) return 0;
+  return it && it.premium ? Math.max(15, Math.ceil(price / 9)) : Math.max(10, Math.ceil(price / 25));
+}
+
+function triggerWardrobeVfxDemo(vfxItem) {
+  const stage = $("wardrobe-preview-stage");
+  const vid = (vfxItem && vfxItem.id) || "vfx_default";
+  const vname = (vfxItem && vfxItem.name) || "Стандартный удар";
+  sfx("crit");
+  if (typeof playAnimeFX === "function") playAnimeFX("crit", "app", { label: vname });
+  if (stage) {
+    stage.classList.remove("vfx-demo-flash", "vfx-demo-fine", "vfx-demo-toxic", "vfx-demo-vhs", "vfx-demo-prism", "vfx-demo-nova", "vfx-demo-crimson");
+    void stage.offsetWidth;
+    const cls = vid === "vfx_fine" ? "vfx-demo-fine"
+      : vid === "vfx_toxic" ? "vfx-demo-toxic"
+      : vid === "vfx_vhs" ? "vfx-demo-vhs"
+      : vid === "vfx_top_prism" ? "vfx-demo-prism"
+      : vid === "vfx_star_nova" ? "vfx-demo-nova"
+      : vid === "vfx_crimson_lightning" ? "vfx-demo-crimson"
+      : "vfx-demo-flash";
+    stage.classList.add(cls);
+    const burst = stage.querySelector(".wp-vfx-burst");
+    if (burst) {
+      burst.textContent = vid === "vfx_fine" ? "ШТРАФ! КРИТ!"
+        : vid === "vfx_toxic" ? "☣ ТОКСИК КРИТ!"
+        : vid === "vfx_vhs" ? "VHS-94 GLITCH!"
+        : vid === "vfx_star_nova" ? "💠 ЗВЁЗДНЫЙ РАЗЛОМ!"
+        : vid === "vfx_crimson_lightning" ? "⚡ АЛАЯ МОЛНИЯ!"
+        : `💥 ${vname.toUpperCase()}`;
+      burst.classList.remove("hidden");
+      clearTimeout(burst._t);
+      burst._t = setTimeout(() => burst.classList.add("hidden"), 1100);
+    }
+  }
+  if (typeof showToast === "function") showToast(`КРИТ · ${vname}`, "stamp");
+}
+
 function renderProfileWardrobe(body, p, mc) {
   const cos = mc.cosmetics || {};
   const owned = new Set(p.owned_cosmetics || []);
   const selected = p.selected_cosmetics || {};
-  const slotLabels = { frames: "Рамки профиля", titles: "Титулы", card_backs: "Рубашки карт", vfx: "Эффекты крита" };
-  const selFrame = (cos.frames || []).find((f) => f.id === selected.frames) || { name: "Пластик 90-х", css_class: "frame-default" };
-  const selTitle = (cos.titles || []).find((x) => x.id === selected.titles) || { name: "Новичок Дым'Ока" };
-  const selBack = (cos.card_backs || []).find((x) => x.id === selected.card_backs) || { id: "back_default", name: "Классика Дым'Ок" };
-  const selVfx = (cos.vfx || []).find((x) => x.id === selected.vfx) || { id: "vfx_default", name: "Стандартный удар" };
+  const balTotal = Math.max(0, Number(p.tugriki) || 0);
+  const balPaid = Math.max(0, Math.min(balTotal, Number(p.tugriki_paid) || 0));
+  const balEarned = Math.max(0, balTotal - balPaid);
+
+  const slotLabels = {
+    frames: "Рамки профиля",
+    titles: "Титулы",
+    card_backs: "Рубашки карт",
+    vfx: "Эффекты крита",
+  };
+  const activeFrameId = wardrobePreview.frames || selected.frames;
+  const activeTitleId = wardrobePreview.titles || selected.titles;
+  const activeBackId = wardrobePreview.card_backs || selected.card_backs;
+  const activeVfxId = wardrobePreview.vfx || selected.vfx;
+  const hasAnyPreview = Boolean(wardrobePreview.frames || wardrobePreview.titles || wardrobePreview.card_backs || wardrobePreview.vfx);
+
+  const selFrame = (cos.frames || []).find((f) => f.id === activeFrameId) || { id: "frame_default", name: "Пластик 90-х", css_class: "frame-default" };
+  const selTitle = (cos.titles || []).find((x) => x.id === activeTitleId) || { id: "title_default", name: "Новичок Дым'Ока" };
+  const selBack = (cos.card_backs || []).find((x) => x.id === activeBackId) || { id: "back_default", name: "Классика Дым'Ока" };
+  const selVfx = (cos.vfx || []).find((x) => x.id === activeVfxId) || { id: "vfx_default", name: "Стандартный удар" };
   const heroCfg = (mc.hero_roster || []).find((h) => h.id === p.active_hero) || { avatar: "/game/assets/chars/tanya.webp" };
   const avaSrc = getProfileAvatarSrc(p.user_id, heroCfg.avatar);
 
+  const filterTabs = [
+    ["all", "Всё"],
+    ["premium", "💠 Премиум"],
+    ["frames", "Рамки"],
+    ["titles", "Титулы"],
+    ["card_backs", "Рубашки"],
+    ["vfx", "Крит-VFX"],
+  ];
+
   let html = `
-    <div class="wardrobe-preview-card">
-      <div class="wp-left">
-        <div class="profile-avatar-frame ${escHtml(selFrame.css_class || "frame-default")}">
-          <img src="${escHtml(avaSrc)}" data-avatar-uid="${p.user_id}" data-avatar-fallback="${escHtml(heroCfg.avatar || "/game/assets/chars/tanya.webp")}" onerror="this.src='${escHtml(heroCfg.avatar || "/game/assets/chars/tanya.webp")}'" alt="" />
-        </div>
-        <div>
-          <div class="muted">Предпросмотр косметики</div>
-          <strong>${escHtml(PLAYER.display_name || "Игрок")}</strong>
-          <div class="profile-title-txt"><span class="profile-title-badge ${escHtml(selTitle.css_class || "")}">${escHtml(selTitle.name)}</span></div>
-          <div class="muted">Рамка: ${escHtml(selFrame.name)} · Эффект: ${escHtml(selVfx.name)}</div>
-        </div>
+    <div id="wardrobe-preview-stage" class="wardrobe-preview-card ${hasAnyPreview ? "is-previewing" : ""}">
+      <div class="wp-vfx-burst hidden"></div>
+      <div class="wp-top-bal">
+        <span class="muted">${hasAnyPreview ? "👁 РЕЖИМ ПРИМЕРКИ" : "Твой образ"}</span>
+        <span><span class="cur-tug">🪙 ${balEarned}</span> · <span class="cur-zt">💠 ${balPaid} ЗТ</span></span>
       </div>
-      <div class="wp-right">
-        <div class="wp-card-back-preview ${escHtml(selBack.id)}" title="${escHtml(selBack.name)}">
-          <span>${escHtml(selBack.name)}</span>
+      <div class="wp-main-row">
+        <div class="wp-left">
+          <div class="profile-avatar-frame ${escHtml(selFrame.css_class || "frame-default")}">
+            <img src="${escHtml(avaSrc)}" data-avatar-uid="${p.user_id}" data-avatar-fallback="${escHtml(heroCfg.avatar || "/game/assets/chars/tanya.webp")}" onerror="this.src='${escHtml(heroCfg.avatar || "/game/assets/chars/tanya.webp")}'" alt="" />
+          </div>
+          <div>
+            <strong>${escHtml(PLAYER.display_name || "Игрок")}</strong>
+            <div class="profile-title-txt"><span class="profile-title-badge ${escHtml(selTitle.css_class || "")}">${escHtml(selTitle.name)}</span></div>
+            <div class="muted" style="font-size:11px;">Рамка: ${escHtml(selFrame.name)}</div>
+            <div class="muted" style="font-size:11px;">Крит: ${escHtml(selVfx.name)}</div>
+          </div>
         </div>
-        <button id="btn-preview-vfx" class="btn-small">Тест крита</button>
+        <div class="wp-right">
+          <div class="wp-card-back-preview ${escHtml(selBack.id)}" title="${escHtml(selBack.name)}">
+            <span>${escHtml(selBack.name)}</span>
+          </div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center;">
+            <button id="btn-preview-vfx" class="btn-small" type="button">⚡ Тест крита</button>
+            ${hasAnyPreview ? `<button id="btn-preview-reset" class="btn-small" type="button">Сбросить</button>` : ""}
+          </div>
+        </div>
       </div>
     </div>
+    <div id="wardrobe-filters" class="db-filters wardrobe-filters">
+      ${filterTabs.map(([k, lbl]) => `<button class="db-filter-btn ${wardrobeFilter === k ? "active" : ""}" data-wfilter="${k}" type="button">${lbl}</button>`).join("")}
+    </div>
   `;
+
   Object.entries(slotLabels).forEach(([slot, title]) => {
-    const items = cos[slot] || [];
+    if (wardrobeFilter !== "all" && wardrobeFilter !== "premium" && wardrobeFilter !== slot) return;
+    let items = (cos[slot] || []).slice();
+    if (wardrobeFilter === "premium") items = items.filter((it) => Boolean(it.premium));
+    if (!items.length) return;
+
     html += `<div class="wardrobe-sec"><h4>${title}</h4><div class="wardrobe-grid">`;
     items.forEach((it) => {
       const isOwned = owned.has(it.id);
       const isSel = selected[slot] === it.id;
-      const swatch = slot === "frames" ? `<span class="cos-swatch ${escHtml(it.css_class || "")}"></span>`
-        : slot === "card_backs" ? `<span class="cos-swatch ${escHtml(it.id)}"></span>`
-        : it.icon ? `<img class="px-ico-sm" src="${escHtml(it.icon)}" alt="" />` : "";
-      const actBtn = isSel ? `<button class="btn-small btn-cos-act" data-slot="${slot}" data-cid="${it.id}">НАДЕТО</button>`
-        : isOwned ? `<button class="btn-small btn-cos-act" data-slot="${slot}" data-cid="${it.id}">НАДЕТЬ</button>`
-        : it.achievement_only ? `<span class="meta-chip meta-chip-tug">ЗА ДОСТИЖЕНИЕ</span>`
-        : it.event_top ? `<span class="meta-chip meta-chip-tug">${escHtml(it.event_label || `ТОП-${it.event_top} ИВЕНТА`)}</span>`
-        : `<button class="btn-small btn-cos-act" data-slot="${slot}" data-cid="${it.id}">КУПИТЬ (${it.price})</button>`;
-      html += `<div class="cosmetic-card ${isSel ? "is-selected" : ""}">
-        <div class="cos-head">${swatch}<strong>${escHtml(it.name)}</strong></div>
-        <div class="muted">${escHtml(it.desc)}</div>
-        ${actBtn}
+      const isPrev = wardrobePreview[slot] === it.id;
+      const isPrem = Boolean(it.premium);
+      const starsPrice = cosmeticStarsPriceClient(it);
+      const swatch = slot === "frames"
+        ? `<span class="cos-swatch ${escHtml(it.css_class || "")}"></span>`
+        : slot === "card_backs"
+          ? `<span class="cos-swatch ${escHtml(it.id)}"></span>`
+          : slot === "titles"
+            ? `<span class="profile-title-badge cos-title-chip ${escHtml(it.css_class || "")}">${escHtml(it.name)}</span>`
+            : `<span class="cos-vfx-swatch ${escHtml(it.id)}">⚡</span>`;
+
+      let actHtml = "";
+      if (isSel) {
+        actHtml = `<button class="btn-small btn-cos-act" data-slot="${slot}" data-cid="${escHtml(it.id)}" type="button">✓ НАДЕТО</button>`;
+      } else if (isOwned) {
+        actHtml = `<button class="btn-small btn-cos-act" data-slot="${slot}" data-cid="${escHtml(it.id)}" type="button">НАДЕТЬ</button>`;
+      } else if (it.achievement_only) {
+        actHtml = `<span class="meta-chip meta-chip-tug">ЗА ДОСТИЖЕНИЕ</span>`;
+      } else if (it.event_top) {
+        actHtml = `<span class="meta-chip meta-chip-tug">${escHtml(it.event_label || `ТОП-${it.event_top} ИВЕНТА`)}</span>`;
+      } else {
+        const curBtn = isPrem
+          ? `<button class="btn-zt btn-cos-act" data-slot="${slot}" data-cid="${escHtml(it.id)}" type="button">💠 ${it.price} ЗТ</button>`
+          : `<button class="btn-small btn-cos-act" data-slot="${slot}" data-cid="${escHtml(it.id)}" type="button">🪙 ${it.price}</button>`;
+        const starBtn = starsPrice > 0
+          ? `<button class="btn-stars btn-cos-stars" data-sku="direct_cosmetic:${escHtml(it.id)}" data-title="${escHtml(it.name)}" data-stars="${starsPrice}" type="button">⭐ ${starsPrice}</button>`
+          : "";
+        actHtml = `<div class="dual-buy-row">${curBtn}${starBtn}</div>`;
+      }
+
+      html += `<div class="cosmetic-card ${isSel ? "is-selected" : ""} ${isPrev ? "is-previewed" : ""} ${isPrem ? "is-premium-cos" : ""}">
+        <div class="cos-top-row">
+          ${isPrem ? `<span class="cos-prem-tag">💠 ПРЕМИУМ</span>` : `<span></span>`}
+          <button class="btn-preview-cos ${isPrev ? "active" : ""}" data-pslot="${slot}" data-pcid="${escHtml(it.id)}" type="button" title="Примерить на превью">👁 ${isPrev ? "ПРИМЕРЕНО" : "ПРИМЕРИТЬ"}</button>
+        </div>
+        <div class="cos-head">${slot === "titles" ? swatch : `${swatch}<strong>${escHtml(it.name)}</strong>`}</div>
+        <div class="muted cos-desc">${escHtml(it.desc || "")}</div>
+        ${actHtml}
       </div>`;
     });
     html += `</div></div>`;
   });
+
   body.innerHTML = html;
-  const vfxBtn = $("btn-preview-vfx");
   if (typeof hydrateAvatarBlobs === "function") hydrateAvatarBlobs(body);
+
+  const vfxBtn = $("btn-preview-vfx");
   if (vfxBtn) {
-    vfxBtn.onclick = () => {
-      sfx("crit");
-      if (typeof playAnimeFX === "function") playAnimeFX("crit", "app", { label: selVfx.name });
-      if (typeof showToast === "function") showToast(`КРИТ · ${selVfx.name}`, "stamp");
+    vfxBtn.onclick = () => triggerWardrobeVfxDemo(selVfx);
+  }
+  const resetBtn = $("btn-preview-reset");
+  if (resetBtn) {
+    resetBtn.onclick = () => {
+      sfx("click");
+      wardrobePreview = { frames: null, titles: null, card_backs: null, vfx: null };
+      renderProfileWardrobe(body, p, mc);
     };
   }
+  body.querySelectorAll("#wardrobe-filters .db-filter-btn").forEach((b) => {
+    b.onclick = () => {
+      sfx("click");
+      wardrobeFilter = b.dataset.wfilter || "all";
+      renderProfileWardrobe(body, p, mc);
+    };
+  });
+  body.querySelectorAll(".btn-preview-cos").forEach((btn) => {
+    btn.onclick = () => {
+      const slot = btn.dataset.pslot;
+      const cid = btn.dataset.pcid;
+      sfx("cardSelect");
+      wardrobePreview[slot] = wardrobePreview[slot] === cid ? null : cid;
+      renderProfileWardrobe(body, p, mc);
+      if (slot === "vfx" && wardrobePreview.vfx) {
+        const it = (cos.vfx || []).find((x) => x.id === cid);
+        if (it) triggerWardrobeVfxDemo(it);
+      }
+      $("wardrobe-preview-stage")?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+    };
+  });
+  body.querySelectorAll(".btn-cos-stars").forEach((btn) => {
+    btn.onclick = () => {
+      if (typeof window.startStarsCheckout === "function") {
+        window.startStarsCheckout({
+          sku: btn.dataset.sku,
+          title: `Косметика: ${btn.dataset.title}`,
+          stars: Number(btn.dataset.stars) || 0,
+          btn,
+        });
+      }
+    };
+  });
   body.querySelectorAll(".btn-cos-act").forEach((btn) => {
     btn.onclick = async () => {
       const res = await metaApiPost("/api/game/meta/cosmetic", { slot: btn.dataset.slot, cosmetic_id: btn.dataset.cid });
-      if (!res.ok) return showToast(res.error || "Не хватает Тугриков", "error");
+      if (!res.ok) { sfx("error"); return showToast(res.error || "Не хватает средств", "error"); }
       const wasOwned = owned.has(btn.dataset.cid);
       META.profile = res.profile;
+      wardrobePreview[btn.dataset.slot] = null;
       if (!wasOwned) {
-        sfx("achvFanfare");
+        sfx("purchase");
         haptic("success");
         showToast("КОСМЕТИКА КУПЛЕНА И НАДЕТА!", "stamp");
       } else {

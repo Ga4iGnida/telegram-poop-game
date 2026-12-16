@@ -1,4 +1,5 @@
-// Module: shop_cases.js — Telegram Stars Store, VIP, Season Pass, 7-Day Streak, Daily Showcase, Fair-Odds Cases, Heroes, Promo & Referrals, Achievements
+// Module: shop_cases.js — 3-Currency Store (🪙 Тугр. / 💠 ЗТ / ⭐ Stars), In-App Stars Modal,
+// Dual-Currency Checkout, VIP, 20-Tier Season Pass, Weekly & Daily Quests, 7-Day Streak, Cases, Heroes, Promo & Referrals, Achievements
 
 let shopTab = "stars";
 let achFilter = "all";
@@ -14,6 +15,16 @@ function getShopBalances() {
   return { total, paid, earned };
 }
 
+function fmtTug(n) {
+  return `<span class="cur-tug">🪙 ${Number(n || 0).toLocaleString("ru-RU")}</span>`;
+}
+function fmtZt(n) {
+  return `<span class="cur-zt">💠 ${Number(n || 0).toLocaleString("ru-RU")} ЗТ</span>`;
+}
+function fmtStars(n) {
+  return `<span class="cur-stars">⭐ ${Number(n || 0).toLocaleString("ru-RU")} Stars</span>`;
+}
+
 function formatMskResetCountdown() {
   const nowMsk = Date.now() + 3 * 3600e3;
   const secOfDay = Math.floor((nowMsk / 1000) % 86400);
@@ -26,31 +37,37 @@ function formatMskResetCountdown() {
 function formatRewardBundle(rw) {
   if (!rw || typeof rw !== "object") return "";
   const parts = [];
-  if (rw.tugriki) parts.push(`+${Number(rw.tugriki)} Тугр.`);
-  if (rw.tugriki_paid) parts.push(`+${Number(rw.tugriki_paid)} ⭐ Тугр.`);
+  if (rw.tugriki) parts.push(`+${Number(rw.tugriki)} 🪙`);
+  if (rw.tugriki_paid) parts.push(`+${Number(rw.tugriki_paid)} 💠 ЗТ`);
   if (rw.free_cases) parts.push(`+${Number(rw.free_cases)} Кейс${Number(rw.free_cases) > 1 ? "а" : ""}`);
+  if (rw.free_vip_cases) parts.push(`+${Number(rw.free_vip_cases)} VIP-кейс`);
   if (rw.bp_xp) parts.push(`+${Number(rw.bp_xp)} БП XP`);
-  if (rw.cosmetic) parts.push("Косметика");
-  else if (Array.isArray(rw.cosmetics) && rw.cosmetics.length) parts.push(`Косметика ×${rw.cosmetics.length}`);
+  if (rw.cosmetic) parts.push("🎨 Косметика");
+  else if (Array.isArray(rw.cosmetics) && rw.cosmetics.length) parts.push(`🎨 Косметика ×${rw.cosmetics.length}`);
   return parts.join(" · ");
 }
 
 function getShopNotifCounts() {
   if (!META || !META.profile) {
-    return { quests: 0, freeCases: 0, calendar: 0, vipDaily: 0, passReady: 0, passTotal: 0, total: 0 };
+    return { quests: 0, weekly: 0, freeCases: 0, freeVipCases: 0, calendar: 0, vipDaily: 0, passReady: 0, passTotal: 0, total: 0 };
   }
   const dq = (META.daily_quests && Array.isArray(META.daily_quests.quests))
     ? META.daily_quests.quests
     : ((META.profile.stats && META.profile.stats.daily_quests && META.profile.stats.daily_quests.quests) || []);
+  const wq = (META.weekly_quests && Array.isArray(META.weekly_quests.quests))
+    ? META.weekly_quests.quests
+    : ((META.profile.stats && META.profile.stats.weekly_quests && META.profile.stats.weekly_quests.quests) || []);
   const quests = dq.filter((q) => !q.claimed && (q.progress || 0) >= (q.goal || 1)).length;
+  const weekly = wq.filter((q) => !q.claimed && (q.progress || 0) >= (q.goal || 1)).length;
   const freeCases = Math.max(0, Number(META.profile.stats && META.profile.stats.free_standard_cases) || 0);
+  const freeVipCases = Math.max(0, Number(META.profile.stats && META.profile.stats.free_vip_cases) || 0);
   const mon = META.monetization || {};
   const calendar = (mon.calendar && !mon.calendar.claimed_today) ? 1 : 0;
   const vipDaily = (mon.vip && mon.vip.active && !mon.vip.claimed_today) ? 1 : 0;
   const passReady = Math.max(0, Number(mon.season_pass && mon.season_pass.claimable_count) || 0);
-  const passTotal = calendar + quests + passReady;
-  const total = calendar + vipDaily + passReady + quests + (freeCases > 0 ? 1 : 0);
-  return { quests, freeCases, calendar, vipDaily, passReady, passTotal, total };
+  const passTotal = calendar + quests + weekly + passReady;
+  const total = calendar + vipDaily + passReady + quests + weekly + (freeCases + freeVipCases > 0 ? 1 : 0);
+  return { quests, weekly, freeCases, freeVipCases, calendar, vipDaily, passReady, passTotal, total };
 }
 
 async function refreshMonetizationSilent() {
@@ -70,19 +87,24 @@ async function refreshMonetizationSilent() {
 async function loadPaymentConfig() {
   if (paymentConfigPromise) return paymentConfigPromise;
   paymentConfigPromise = apiFetch("/api/game/payments/config", { cache: "no-store" }, 5000)
-    .then((resp) => (resp.ok ? resp.json() : { enabled: false, products: [] }))
-    .catch(() => ({ enabled: false, products: [] }));
+    .then((resp) => (resp.ok ? resp.json() : { enabled: false, products: [], direct_cases: [] }))
+    .catch(() => ({ enabled: false, products: [], direct_cases: [] }));
   return paymentConfigPromise;
 }
 
 const activePaymentPolls = new Set();
+
+function closeStarsPayModal() {
+  const modal = $("modal-stars-pay");
+  if (modal) modal.classList.add("hidden");
+}
 
 async function waitForPayment(orderId) {
   if (!orderId || activePaymentPolls.has(orderId)) return;
   activePaymentPolls.add(orderId);
   let sawPaid = false;
   try {
-    for (let attempt = 0; attempt < 24; attempt += 1) {
+    for (let attempt = 0; attempt < 30; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 2000));
       try {
         const resp = await apiFetch(`/api/game/payments/status?order_id=${encodeURIComponent(orderId)}`, {
@@ -93,6 +115,7 @@ async function waitForPayment(orderId) {
         const st = data?.order?.status;
         if (st === "paid") sawPaid = true;
         if (st === "delivered") {
+          closeStarsPayModal();
           await refreshAfterPayment(true);
           return;
         }
@@ -115,6 +138,8 @@ async function refreshAfterPayment(celebrate = false) {
       META.profile = data.profile;
       META.daily_shop = data.daily_shop;
       META.cards = data.cards;
+      if (data.daily_quests) META.daily_quests = data.daily_quests;
+      if (data.weekly_quests) META.weekly_quests = data.weekly_quests;
       if (data.monetization) META.monetization = data.monetization;
     }
     if (celebrate) {
@@ -122,31 +147,46 @@ async function refreshAfterPayment(celebrate = false) {
       haptic("success");
       showToast("⭐ ПОКУПКА ЗАЧИСЛЕНА!", "stamp");
     }
-    renderShopScreen();
+    if (screens && screens.shop && screens.shop.classList.contains("active")) renderShopScreen();
+    if (screens && screens.profile && screens.profile.classList.contains("active") && typeof renderProfileScreen === "function") {
+      renderProfileScreen();
+    }
     renderMenuProfile();
   } catch (_) {}
 }
 
-function showPendingInvoiceBox(slot, orderId, invoiceUrl, title, stars) {
-  if (!slot) return;
-  slot.innerHTML = `<div class="stars-pending-box">
-    <div>
-      <strong>Счёт готов: ${escHtml(title)} (${stars} ⭐)</strong>
-      <div class="muted">Если окно оплаты не открылось само, нажми кнопку ниже:</div>
+function openStarsPayModal({ orderId, invoiceUrl, title, stars, dmSent }) {
+  const modal = $("modal-stars-pay");
+  const body = $("stars-pay-modal-body");
+  const closeBtn = $("btn-close-stars-pay");
+  if (!modal || !body) return;
+  const botUser = (PLAYER && PLAYER.bot_username) || "Ga4iGnida_bot";
+  body.innerHTML = `
+    <div class="stars-modal-item">
+      <strong>${escHtml(title)}</strong>
+      <span class="cur-stars">⭐ ${Number(stars) || 0} Stars</span>
     </div>
-    <div class="stars-pending-actions">
-      <a class="btn-primary stars-open-link" href="${escHtml(invoiceUrl)}" target="_blank" rel="noopener">ОТКРЫТЬ СЧЁТ В TELEGRAM ⭐</a>
-      <button class="btn-small stars-check-btn" type="button">ПРОВЕРИТЬ ОПЛАТУ</button>
+    <p class="muted" style="margin:8px 0;">
+      ${dmSent
+        ? `Счёт на оплату отправлен прямо в чат с <b>@${escHtml(botUser)}</b>. Ты остаёшься в игре — оплати счёт в чате или по кнопке ниже, и награда зачислится автоматически.`
+        : `Ты остаёшься в игре. Нажми кнопку ниже, чтобы подтвердить оплату через Telegram Stars, затем вернись в игру — баланс обновится автоматически.`}
+    </p>
+    <div class="stars-modal-actions">
+      <a class="btn-primary stars-open-link" href="${escHtml(invoiceUrl)}" target="_blank" rel="noopener">⭐ ОТКРЫТЬ СЧЁТ В TELEGRAM</a>
+      <button class="btn-secondary stars-check-btn" type="button">ПРОВЕРИТЬ ОПЛАТУ</button>
     </div>
-  </div>`;
-  const linkEl = slot.querySelector(".stars-open-link");
+    <div class="muted" style="font-size:11px;margin-top:8px;">Совет: запускай игру в личке @${escHtml(botUser)} кнопкой «🎮 Играть» — тогда окно Stars открывается прямо поверх игры.</div>
+  `;
+  modal.classList.remove("hidden");
+  if (closeBtn) closeBtn.onclick = () => { sfx("click"); closeStarsPayModal(); };
+  const linkEl = body.querySelector(".stars-open-link");
   if (linkEl) {
     linkEl.onclick = () => {
       sfx("click");
       waitForPayment(orderId);
     };
   }
-  const chkBtn = slot.querySelector(".stars-check-btn");
+  const chkBtn = body.querySelector(".stars-check-btn");
   if (chkBtn) {
     chkBtn.onclick = async () => {
       sfx("click");
@@ -157,10 +197,11 @@ function showPendingInvoiceBox(slot, orderId, invoiceUrl, title, stars) {
         }, 5000);
         const d = r.ok ? await r.json() : null;
         if (d?.order?.status === "delivered") {
+          closeStarsPayModal();
           await refreshAfterPayment(true);
           return;
         }
-        showToast(d?.order?.status === "paid" ? "Платёж получен — ждём зачисление…" : "Счёт ещё не оплачен. Открой его в Telegram.");
+        showToast(d?.order?.status === "paid" ? "Платёж получен — ждём зачисление…" : "Счёт ещё не оплачен. Подтверди его в Telegram.");
       } catch (_) {
         showToast("Не удалось проверить статус счёта.", "error");
       } finally {
@@ -170,31 +211,41 @@ function showPendingInvoiceBox(slot, orderId, invoiceUrl, title, stars) {
   }
 }
 
-async function startStarsCheckout({ sku, title, stars, btn, pendingSlot }) {
+async function startStarsCheckout({ sku, title, stars, btn }) {
   if (!sku) return;
+  if (typeof GUEST_MODE !== "undefined" && GUEST_MODE) {
+    showToast("Войди через Telegram для покупок за Stars", "error");
+    return;
+  }
   sfx("click");
   if (btn) btn.disabled = true;
-  const res = await metaApiPost("/api/game/payments/invoice", { sku });
+  const tg = window.Telegram && window.Telegram.WebApp;
+  // Real Mini App supports native in-app tg.openInvoice() overlay without exiting the game.
+  // HTML5 Game webview / regular browser has no initData: request DM invoice + in-game modal,
+  // NEVER auto-redirecting with window.open / openTelegramLink (which kicks the player out!).
+  const isRealMiniApp = Boolean(
+    tg && typeof tg.openInvoice === "function"
+    && tg.initData && tg.platform && tg.platform !== "unknown"
+    && (typeof tg.isVersionAtLeast !== "function" || tg.isVersionAtLeast("6.1"))
+  );
+  const res = await metaApiPost("/api/game/payments/invoice", {
+    sku,
+    send_dm: !isRealMiniApp,
+  });
   if (!res.ok || !res.invoice_link) {
     if (btn) btn.disabled = false;
     const msg = res.error === "already_purchased"
-      ? "Этот набор уже был куплен"
-      : (res.error || "Не удалось создать счёт");
+      ? "Этот набор уже куплен"
+      : res.error === "already_owned"
+        ? "Эта косметика уже есть в Гардеробе"
+        : (res.error || "Не удалось создать счёт");
     sfx("error");
     return showToast(msg, "error");
   }
   const invoiceUrl = String(res.invoice_link);
   const orderId = String(res.order_id || "");
   const starsNum = Number(res.amount_xtr) || Number(stars) || 0;
-  const tg = window.Telegram && window.Telegram.WebApp;
-  // telegram-web-app.js always defines openInvoice even outside a real Mini App
-  // (e.g. regular browser or HTML5 Game webview), where calling it silently no-ops.
-  const isRealMiniApp = Boolean(
-    tg && typeof tg.openInvoice === "function"
-    && tg.initData && tg.platform && tg.platform !== "unknown"
-    && (typeof tg.isVersionAtLeast !== "function" || tg.isVersionAtLeast("6.1"))
-  );
-  showPendingInvoiceBox(pendingSlot, orderId, invoiceUrl, title || sku, starsNum);
+
   if (isRealMiniApp) {
     let settled = false;
     const fallbackTimer = setTimeout(() => {
@@ -206,7 +257,7 @@ async function startStarsCheckout({ sku, title, stars, btn, pendingSlot }) {
         clearTimeout(fallbackTimer);
         if (btn) btn.disabled = false;
         if (status === "paid") {
-          showToast("Оплата получена — проверяю зачисление…");
+          showToast("Оплата получена — зачисляю…");
           waitForPayment(orderId);
         } else if (status === "cancelled") {
           showToast("Оплата отменена.");
@@ -215,29 +266,46 @@ async function startStarsCheckout({ sku, title, stars, btn, pendingSlot }) {
           showToast("Оплата не прошла. Попробуй ещё раз.", "error");
         }
       });
+      return;
     } catch (_) {
       settled = true;
       clearTimeout(fallbackTimer);
-      if (btn) btn.disabled = false;
-      if (typeof tg.openTelegramLink === "function") tg.openTelegramLink(invoiceUrl);
-      else window.open(invoiceUrl, "_blank", "noopener");
-      waitForPayment(orderId);
     }
-  } else {
-    if (btn) btn.disabled = false;
-    let opened = false;
-    if (tg && tg.platform && tg.platform !== "unknown" && typeof tg.openTelegramLink === "function") {
-      try { tg.openTelegramLink(invoiceUrl); opened = true; } catch (_) {}
-    }
-    if (!opened) {
-      const win = window.open(invoiceUrl, "_blank", "noopener");
-      opened = Boolean(win);
-    }
-    showToast(opened
-      ? "Счёт открыт в Telegram — после оплаты баланс обновится!"
-      : "Нажми «ОТКРЫТЬ СЧЁТ В TELEGRAM ⭐» ниже для оплаты.");
-    waitForPayment(orderId);
   }
+  // Safe fallback: stay inside the game and show the in-game payment modal.
+  if (btn) btn.disabled = false;
+  openStarsPayModal({
+    orderId,
+    invoiceUrl,
+    title: title || sku,
+    stars: starsNum,
+    dmSent: Boolean(res.dm_sent),
+  });
+  waitForPayment(orderId);
+}
+window.startStarsCheckout = startStarsCheckout;
+
+async function buyProductWithZtAction({ sku, title, ztPrice, btn }) {
+  const bal = getShopBalances();
+  if (bal.paid < Number(ztPrice || 0)) {
+    sfx("error");
+    return showToast(`Нужно ${ztPrice} 💠 ЗТ (у тебя ${bal.paid} 💠 ЗТ). Заработай в Пропуске/Недельных заданиях или пополни за ⭐ Stars!`);
+  }
+  sfx("click");
+  if (btn) btn.disabled = true;
+  const res = await metaApiPost("/api/game/monetization/buy-with-zt", { sku });
+  if (btn) btn.disabled = false;
+  if (!res.ok) {
+    sfx("error");
+    return showToast(res.error || "Не удалось купить за 💠 ЗТ", "error");
+  }
+  if (res.profile) META.profile = res.profile;
+  if (res.monetization) META.monetization = res.monetization;
+  sfx("purchase");
+  haptic("success");
+  showToast(`Куплено за ${res.spent_zt} 💠 ЗТ: ${title}!`, "stamp");
+  renderShopScreen();
+  renderMenuProfile();
 }
 
 const RARITY_LABEL_RU = { common: "ОБЫЧНАЯ", rare: "РЕДКАЯ", epic: "ЭПИЧЕСКАЯ", legendary: "ЛЕГЕНДАРНАЯ" };
@@ -245,8 +313,8 @@ const RARITY_LABEL_RU = { common: "ОБЫЧНАЯ", rare: "РЕДКАЯ", epic: 
 function showShopNeedToast(price, isPaid = false) {
   sfx("error");
   showToast(isPaid
-    ? `Нужно ${price} ⭐ Звёздных тугр. — пополни баланс во вкладке ⭐ ЗВЁЗДЫ`
-    : `Нужно ${price} Тугр. — забери в заданиях или заработай в забеге`);
+    ? `Нужно ${price} 💠 ЗТ — заработай в Пропуске/Недельных заданиях или купи за ⭐ Stars`
+    : `Нужно ${price} 🪙 Тугр. — забери в заданиях или заработай в забеге`);
   const tg = window.Telegram && window.Telegram.WebApp;
   if (tg && tg.HapticFeedback && typeof tg.HapticFeedback.notificationOccurred === "function") {
     try { tg.HapticFeedback.notificationOccurred("warning"); } catch (_) {}
@@ -262,12 +330,8 @@ function renderShopScreen() {
   }
   const bal = getShopBalances();
   if (pill) {
-    pill.textContent = bal.paid > 0
-      ? `${bal.earned} Тугр. · ⭐ ${bal.paid}`
-      : `${bal.total} Тугр.`;
-    pill.title = bal.paid > 0
-      ? `Заработано: ${bal.earned} Тугр. | Звёздные: ${bal.paid} Тугр.`
-      : `Баланс: ${bal.total} Тугр.`;
+    pill.innerHTML = `${fmtTug(bal.earned)} <span class="cur-sep">·</span> ${fmtZt(bal.paid)}`;
+    pill.title = `🪙 Обычные Тугрики: ${bal.earned} | 💠 Звёздные тугрики (ЗТ): ${bal.paid}`;
   }
   const notifs = getShopNotifCounts();
   const hasVipReroll = Boolean(META.monetization && META.monetization.vip && META.monetization.vip.free_reroll_avail);
@@ -281,7 +345,8 @@ function renderShopScreen() {
     } else if (tab === "daily") {
       b.innerHTML = hasVipReroll ? `ВИТРИНА <span class="tab-dot">VIP</span>` : "ВИТРИНА";
     } else if (tab === "cases") {
-      b.innerHTML = notifs.freeCases > 0 ? `КЕЙСЫ <span class="tab-dot">FREE</span>` : "КЕЙСЫ";
+      const hasFreeAny = notifs.freeCases + notifs.freeVipCases > 0;
+      b.innerHTML = hasFreeAny ? `КЕЙСЫ <span class="tab-dot">FREE</span>` : "КЕЙСЫ";
     } else if (tab === "heroes") {
       b.textContent = "ГЕРОИ";
     } else if (tab === "promo") {
@@ -318,21 +383,22 @@ function renderStarsTab(body) {
     ? `<div class="vip-active-strip">
         <div>
           <strong>★ VIP «КРЫША 90-Х» АКТИВЕН</strong>
-          <div class="muted">Осталось ${vip.days_left} дн. · +${vipTug} Тугр. и +${vipXp} БП XP ежедневно · 1 бесплатный реролл витрины</div>
+          <div class="muted">Осталось ${vip.days_left} дн. · +${vipTug} 🪙 и +${vipXp} БП XP ежедневно · 1 бесплатный реролл витрины</div>
         </div>
         <button id="btn-vip-daily-claim" class="btn-play" type="button" ${vip.claimed_today ? "disabled" : ""}>
-          ${vip.claimed_today ? "ЗАБРАНО ✓" : `ЗАБРАТЬ +${vipTug} ₮`}
+          ${vip.claimed_today ? "ЗАБРАНО ✓" : `ЗАБРАТЬ +${vipTug} 🪙`}
         </button>
       </div>`
-    : `<div class="stars-fair-banner">
-        <strong>⭐ TELEGRAM STARS · ЧЕСТНЫЙ ДОНАТ</strong>
-        <div class="muted">Звёздные тугрики идут на VIP-кейсы, косметику и Пропуск Смены. Рейтинг и кампания остаются честными без P2W.</div>
-      </div>`;
+    : "";
 
-  body.innerHTML = `${vipStrip}
-    <div id="stars-catalog-host" class="stars-catalog-host"><div class="muted">Загружаем витрину Telegram Stars…</div></div>
-    <div id="stars-pending-slot" class="stars-pending-slot"></div>
-    <div id="stars-payment-history" class="muted" style="margin-top:8px;"></div>`;
+  const legend = `<div class="currency-legend-box">
+    <div class="cur-leg-row"><span class="cur-tug">🪙 Тугрики</span> <span class="muted">— из боёв, для витрины и обычных кейсов</span></div>
+    <div class="cur-leg-row"><span class="cur-zt">💠 ЗТ</span> <span class="muted">— премиум-валюта: копится БЕСПЛАТНО в Пропуске, Недельных заданиях и Ачивках или докупается за ⭐ Stars</span></div>
+    <div class="cur-leg-row"><span class="cur-stars">⭐ Stars</span> <span class="muted">— официальные звёзды Telegram (любой товар берётся за 💠 ЗТ или ⭐ Stars)</span></div>
+  </div>`;
+
+  body.innerHTML = `${vipStrip}${legend}
+    <div id="stars-catalog-host" class="stars-catalog-host"><div class="muted">Загружаем витрину…</div></div>`;
 
   const vipClaimBtn = $("btn-vip-daily-claim");
   if (vipClaimBtn) {
@@ -354,86 +420,98 @@ function renderStarsTab(body) {
     };
   }
 
-  if (typeof GUEST_MODE !== "undefined" && GUEST_MODE) {
-    const host = $("stars-catalog-host");
-    if (host) host.innerHTML = `<div class="muted">Войди через Telegram, чтобы покупать наборы за Telegram Stars.</div><button class="btn-secondary" data-open-auth type="button" style="margin-top:8px;">ВОЙТИ ЧЕРЕЗ TELEGRAM</button>`;
-    return;
-  }
-
   loadPaymentConfig().then((cfg) => {
     const host = $("stars-catalog-host");
     if (!host || !host.isConnected) return;
-    if (!cfg || !cfg.enabled || !Array.isArray(cfg.products) || !cfg.products.length) {
-      host.innerHTML = `<div class="muted">Оплата через Telegram Stars временно недоступна. Зайди позже!</div>`;
+    if (!cfg || !Array.isArray(cfg.products) || !cfg.products.length) {
+      host.innerHTML = `<div class="muted">Витрина временно недоступна.</div>`;
       return;
     }
 
     const featured = cfg.products.filter((p) => p.featured || p.category !== "tugriki");
     const packs = cfg.products.filter((p) => !p.featured && p.category === "tugriki");
+    const starsOn = Boolean(cfg.enabled);
 
     const renderSkuCard = (p, wide = false) => {
       const isBought = Boolean(
         (p.one_time && boughtOnce.has(p.sku))
         || (p.sku === "bp_s1_premium" && sp.is_premium)
       );
+      const ztPrice = Number(p.zt_price) || 0;
       const cls = [
         "stars-sku-card",
         wide ? "is-featured" : "",
         p.category ? `cat-${p.category}` : "",
         isBought ? "is-bought" : "",
       ].filter(Boolean).join(" ");
+      const buyRow = isBought
+        ? `<button class="btn-play" type="button" disabled>КУПЛЕНО ✓</button>`
+        : `<div class="dual-buy-row">
+            ${ztPrice > 0 ? `<button class="btn-zt btn-buy-zt" data-sku="${escHtml(p.sku)}" data-title="${escHtml(p.title)}" data-zt="${ztPrice}" type="button">💠 ${ztPrice.toLocaleString("ru-RU")} ЗТ</button>` : ""}
+            ${starsOn ? `<button class="btn-stars btn-stars-buy" data-sku="${escHtml(p.sku)}" data-title="${escHtml(p.title)}" data-stars="${Number(p.stars) || 0}" type="button">⭐ ${Number(p.stars) || 0} Stars</button>` : `<span class="muted">Stars выкл.</span>`}
+          </div>`;
       return `<div class="${cls}">
         <div class="stars-sku-top">
           ${p.badge ? `<span class="stars-sku-badge">${escHtml(p.badge)}</span>` : "<span></span>"}
-          <span class="stars-sku-price">${Number(p.stars) || 0} ⭐</span>
+          <span class="cur-stars">⭐ ${Number(p.stars) || 0}</span>
         </div>
         <strong class="stars-sku-title">${escHtml(p.title)}</strong>
         <div class="stars-sku-short">${escHtml(p.short || "")}</div>
         ${wide && p.description ? `<div class="muted stars-sku-desc">${escHtml(p.description)}</div>` : ""}
-        <button class="btn-play btn-stars-buy" data-sku="${escHtml(p.sku)}" data-title="${escHtml(p.title)}" data-stars="${Number(p.stars) || 0}" type="button" ${isBought ? "disabled" : ""}>
-          ${isBought ? "КУПЛЕНО ✓" : `КУПИТЬ ЗА ${Number(p.stars) || 0} ⭐`}
-        </button>
+        ${buyRow}
       </div>`;
     };
 
     let html = "";
     if (featured.length) {
       html += `<div class="mon-block">
-        <div class="mon-block-head"><strong>НАБОРЫ, VIP И ПРОПУСК</strong><span class="muted">Лучшая выгода</span></div>
+        <div class="mon-block-head"><strong>НАБОРЫ, VIP И ПРОПУСК</strong><span class="muted">За 💠 ЗТ или ⭐ Stars</span></div>
         <div class="stars-featured-list">${featured.map((p) => renderSkuCard(p, true)).join("")}</div>
       </div>`;
     }
-    if (packs.length) {
+    if (packs.length && starsOn) {
       html += `<div class="mon-block">
-        <div class="mon-block-head"><strong>ЗВЁЗДНЫЕ ТУГРИКИ</strong><span class="muted">Для VIP-кейсов и Гардероба</span></div>
+        <div class="mon-block-head"><strong>ПАКЕТЫ 💠 ЗВЁЗДНЫХ ТУГРИКОВ</strong><span class="muted">Обмен ⭐ → 💠 ЗТ</span></div>
         <div class="stars-grid">${packs.map((p) => renderSkuCard(p, false)).join("")}</div>
       </div>`;
     }
+    html += `<div class="shop-wardrobe-cta">
+      <div>
+        <strong>🎨 ПРЕМИУМ-КОСМЕТИКА В ГАРДЕРОБЕ</strong>
+        <div class="muted">Рамки, титулы, рубашки и крит-эффекты с живым предпросмотром — за 💠 ЗТ или ⭐ Stars.</div>
+      </div>
+      <button id="btn-stars-to-wardrobe" class="btn-small" type="button">ГАРДЕРОБ →</button>
+    </div>`;
     host.innerHTML = html;
 
-    const pendingSlot = $("stars-pending-slot");
+    const wBtn = $("btn-stars-to-wardrobe");
+    if (wBtn) {
+      wBtn.onclick = () => {
+        sfx("click");
+        if (typeof profileTab !== "undefined") profileTab = "wardrobe";
+        if (typeof wardrobeFilter !== "undefined") wardrobeFilter = "premium";
+        showScreen("profile");
+        if (typeof renderProfileScreen === "function") renderProfileScreen();
+      };
+    }
+
     host.querySelectorAll(".btn-stars-buy").forEach((btn) => {
       btn.onclick = () => startStarsCheckout({
         sku: btn.dataset.sku,
         title: btn.dataset.title,
         stars: Number(btn.dataset.stars) || 0,
         btn,
-        pendingSlot,
+      });
+    });
+    host.querySelectorAll(".btn-buy-zt").forEach((btn) => {
+      btn.onclick = () => buyProductWithZtAction({
+        sku: btn.dataset.sku,
+        title: btn.dataset.title,
+        ztPrice: Number(btn.dataset.zt) || 0,
+        btn,
       });
     });
   });
-
-  apiFetch("/api/game/payments/history", { headers: authHeaders(), cache: "no-store" }, 5000)
-    .then((r) => r.json())
-    .then((data) => {
-      const box = $("stars-payment-history");
-      if (!box || !box.isConnected || !data || !data.ok || !Array.isArray(data.orders) || !data.orders.length) return;
-      const labels = { pending: "ожидает", paid: "оплачен", delivered: "зачислен", refunded: "возврат", failed: "ошибка" };
-      box.innerHTML = "Последние заказы: " + data.orders.slice(0, 5).map((o) =>
-        `${escHtml(o.sku)} — ${Number(o.amount_xtr) || 0} ⭐ (${labels[o.status] || escHtml(o.status)})`
-      ).join(" · ");
-    })
-    .catch(() => {});
 }
 
 function renderPassTab(body) {
@@ -448,6 +526,9 @@ function renderPassTab(body) {
   const dq = (META.daily_quests && Array.isArray(META.daily_quests.quests))
     ? META.daily_quests
     : ((META.profile.stats && META.profile.stats.daily_quests) || { quests: [] });
+  const wq = (META.weekly_quests && Array.isArray(META.weekly_quests.quests))
+    ? META.weekly_quests
+    : ((META.profile.stats && META.profile.stats.weekly_quests) || { quests: [] });
   const resetIn = formatMskResetCountdown();
   const cfSet = new Set((sp.claimed_free || []).map(Number));
   const cpSet = new Set((sp.claimed_premium || []).map(Number));
@@ -476,7 +557,31 @@ function renderPassTab(body) {
     </button>
   </div>`;
 
-  // 2. Daily Quests (+50 BP XP each)
+  // 2. Weekly Quests (Free 💠 ЗТ like Fortnite!)
+  if (Array.isArray(wq.quests) && wq.quests.length) {
+    html += `<div class="mon-block mon-weekly-block">
+      <div class="mon-block-head">
+        <strong>📆 ЕЖЕНЕДЕЛЬНЫЕ ЗАДАНИЯ</strong>
+        <span class="cur-zt">до +140 💠 ЗТ / нед.</span>
+      </div>
+      <div class="dq-list">`;
+    wq.quests.forEach((q) => {
+      const cur = Math.min(q.goal || 1, q.progress || 0);
+      const goal = Math.max(1, q.goal || 1);
+      const pct = Math.min(100, Math.round((cur / goal) * 100));
+      const done = cur >= goal;
+      html += `<div class="dq-row ${q.claimed ? "is-claimed" : done ? "is-ready" : ""}">
+        <div class="dq-info">
+          <strong>${escHtml(q.title)}</strong>
+          <div class="dq-prog-wrap"><div class="dq-prog-fill" style="width:${pct}%"></div><span>${cur} / ${goal} · +${q.reward_zt || 35} 💠 ЗТ · +${q.reward_tugriki || 200} 🪙 · +${q.bp_xp || 120} БП XP</span></div>
+        </div>
+        <button class="btn-small btn-pass-wq-claim" data-wqid="${escHtml(q.id)}" ${q.claimed || !done ? "disabled" : ""}>${q.claimed ? "ЗАБРАНО" : done ? "ЗАБРАТЬ" : "В ПУТИ"}</button>
+      </div>`;
+    });
+    html += `</div></div>`;
+  }
+
+  // 3. Daily Quests (+50 BP XP each)
   if (Array.isArray(dq.quests) && dq.quests.length) {
     html += `<div class="mon-block">
       <div class="mon-block-head">
@@ -492,7 +597,7 @@ function renderPassTab(body) {
       html += `<div class="dq-row ${q.claimed ? "is-claimed" : done ? "is-ready" : ""}">
         <div class="dq-info">
           <strong>${escHtml(q.title)}</strong>
-          <div class="dq-prog-wrap"><div class="dq-prog-fill" style="width:${pct}%"></div><span>${cur} / ${goal} · +${q.reward} Тугр. · +50 БП XP</span></div>
+          <div class="dq-prog-wrap"><div class="dq-prog-fill" style="width:${pct}%"></div><span>${cur} / ${goal} · +${q.reward} 🪙 · +50 БП XP</span></div>
         </div>
         <button class="btn-small btn-pass-dq-claim" data-qid="${escHtml(q.id)}" ${q.claimed || !done ? "disabled" : ""}>${q.claimed ? "ЗАБРАНО" : done ? "ЗАБРАТЬ" : "В ПУТИ"}</button>
       </div>`;
@@ -500,7 +605,7 @@ function renderPassTab(body) {
     html += `</div></div>`;
   }
 
-  // 3. 20-Tier Season Pass
+  // 4. 20-Tier Season Pass
   const xpPct = sp.xp_per_tier > 0 ? Math.min(100, Math.round((sp.xp_in_tier / sp.xp_per_tier) * 100)) : 100;
   html += `<div class="mon-block">
     <div class="mon-block-head">
@@ -512,14 +617,16 @@ function renderPassTab(body) {
       <span class="muted">${sp.tier >= sp.max_tier ? "MAX" : `${sp.xp_in_tier} / ${sp.xp_per_tier} БП XP`}</span>
     </div>
     <div class="pity-bar-wrap" style="margin:6px 0 8px;">
-      <div class="pity-bar-fill" style="width:${xpPct}%;background:linear-gradient(90deg,#f5b942,#ff7e3e)"></div>
-      <span>Опыт смены: ${sp.xp} XP · Кейсы +15 XP · Задания +50 XP</span>
+      <div class="pity-bar-fill" style="width:${xpPct}%;background:linear-gradient(90deg,#5de2ff,#c77dff)"></div>
+      <span>Бесплатно до +500 💠 ЗТ · Премиум до +1 450 💠 ЗТ + 4 косметики</span>
     </div>
     <div class="bp-actions-row">
       ${sp.claimable_count > 0 ? `<button id="btn-bp-claim-all" class="btn-play" type="button">ЗАБРАТЬ ВСЁ (${sp.claimable_count})</button>` : ""}
-      ${!sp.is_premium ? `<button id="btn-bp-buy-prem" class="btn-secondary" type="button">⭐ КУПИТЬ ПРЕМИУМ (129 ⭐)</button>` : ""}
+      ${!sp.is_premium ? `
+        <button id="btn-bp-buy-zt" class="btn-zt" type="button">💠 1 800 ЗТ</button>
+        <button id="btn-bp-buy-prem" class="btn-stars" type="button">⭐ 199 Stars</button>
+      ` : ""}
     </div>
-    <div id="pass-pending-slot" class="stars-pending-slot"></div>
     <div class="bp-tiers-list">
       <div class="bp-tier-head-row">
         <span>УР.</span><span>БЕСПЛАТНО</span><span>★ ПРЕМИУМ</span>
@@ -567,6 +674,23 @@ function renderPassTab(body) {
     };
   }
 
+  body.querySelectorAll(".btn-pass-wq-claim").forEach((btn) => {
+    btn.onclick = async () => {
+      btn.disabled = true;
+      const res = await metaApiPost("/api/game/meta/weekly-quest/claim", { quest_id: btn.dataset.wqid });
+      if (!res.ok) { btn.disabled = false; sfx("error"); return showToast(res.error || "Ошибка", "error"); }
+      if (res.profile) META.profile = res.profile;
+      META.weekly_quests = res.weekly_quests;
+      if (META.profile.stats) META.profile.stats.weekly_quests = res.weekly_quests;
+      sfx("dailyClaim");
+      haptic("success");
+      showToast(`+${res.reward_zt} 💠 ЗТ · +${res.reward_tugriki} 🪙 · +${res.bp_xp} БП XP!`, "stamp");
+      await refreshMonetizationSilent();
+      renderShopScreen();
+      renderMenuProfile();
+    };
+  });
+
   body.querySelectorAll(".btn-pass-dq-claim").forEach((btn) => {
     btn.onclick = async () => {
       btn.disabled = true;
@@ -577,7 +701,7 @@ function renderPassTab(body) {
       if (META.profile.stats) META.profile.stats.daily_quests = res.daily_quests;
       sfx("coinClink");
       haptic("success");
-      showToast(`+${res.reward} Тугр. · +50 БП XP!`, "stamp");
+      showToast(`+${res.reward} 🪙 · +50 БП XP!`, "stamp");
       await refreshMonetizationSilent();
       renderShopScreen();
       renderMenuProfile();
@@ -600,14 +724,22 @@ function renderPassTab(body) {
     };
   }
 
+  const buyZtBtn = $("btn-bp-buy-zt");
+  if (buyZtBtn) {
+    buyZtBtn.onclick = () => buyProductWithZtAction({
+      sku: "bp_s1_premium",
+      title: "Премиум Пропуск Смены",
+      ztPrice: 1800,
+      btn: buyZtBtn,
+    });
+  }
   const buyPremBtn = $("btn-bp-buy-prem");
   if (buyPremBtn) {
     buyPremBtn.onclick = () => startStarsCheckout({
       sku: "bp_s1_premium",
       title: "Премиум Пропуск Смены",
-      stars: 129,
+      stars: 199,
       btn: buyPremBtn,
-      pendingSlot: $("pass-pending-slot"),
     });
   }
 
@@ -642,7 +774,7 @@ function renderDailyShowcase(body) {
     <div class="shop-top-row">
       <div class="muted">Ежедневная витрина · до сброса ${resetIn}</div>
       <button id="btn-daily-reroll" class="btn-small" aria-disabled="${canReroll ? "false" : "true"}">
-        ${hasVipFree ? "★ ОБНОВИТЬ (VIP 0 ₮)" : `ОБНОВИТЬ (${shop.reroll_cost} Тугр.)`}
+        ${hasVipFree ? "★ ОБНОВИТЬ (VIP 0 🪙)" : `ОБНОВИТЬ (${shop.reroll_cost} 🪙)`}
       </button>
     </div>
     <div class="daily-grid">
@@ -659,24 +791,17 @@ function renderDailyShowcase(body) {
       <div class="daily-card-short">${escHtml(card.short_desc || "")}</div>
       <div class="muted">${RARITY_LABEL_RU[sl.rarity] || RARITY_LABEL_RU.common} · ${curLv > 0 ? `Ур. ${curLv} → ${Math.min(10, curLv + 1)}` : "НОВАЯ"}</div>
       <button class="btn-play btn-daily-buy" data-slot="${sl.slot}" data-price="${sl.price || 0}" ${sl.bought ? "disabled" : ""} aria-disabled="${canBuy ? "false" : "true"}">
-        ${sl.bought ? "КУПЛЕНО" : `${sl.price} ТУГР.`}
+        ${sl.bought ? "КУПЛЕНО" : `🪙 ${sl.price} ТУГР.`}
       </button>
     </div>`;
   });
   html += `</div>
     <div class="shop-wardrobe-cta">
       <div>
-        <strong>ГАРДЕРОБ И СТИЛЬ</strong>
-        <div class="muted">Рамки, титулы, рубашки карт и эффекты крита — без P2W.</div>
+        <strong>🎨 ГАРДЕРОБ И СТИЛЬ</strong>
+        <div class="muted">Рамки, титулы, рубашки и крит-эффекты с предпросмотром — без P2W.</div>
       </div>
       <button id="btn-shop-to-wardrobe" class="btn-small" type="button">ОТКРЫТЬ →</button>
-    </div>
-    <div class="shop-wardrobe-cta">
-      <div>
-        <strong>⭐ VIP «КРЫША 90-Х» И ЗВЁЗДЫ</strong>
-        <div class="muted">Бесплатный реролл витрины каждый день + наборы за Telegram Stars.</div>
-      </div>
-      <button id="btn-shop-to-stars" class="btn-small" type="button">ЗВЁЗДЫ →</button>
     </div>`;
   body.innerHTML = html;
 
@@ -687,14 +812,6 @@ function renderDailyShowcase(body) {
       if (typeof profileTab !== "undefined") profileTab = "wardrobe";
       showScreen("profile");
       if (typeof renderProfileScreen === "function") renderProfileScreen();
-    };
-  }
-  const starsBtn = $("btn-shop-to-stars");
-  if (starsBtn) {
-    starsBtn.onclick = () => {
-      sfx("click");
-      shopTab = "stars";
-      renderShopScreen();
     };
   }
 
@@ -739,39 +856,6 @@ function renderDailyShowcase(body) {
   });
 }
 
-function renderPaymentPacks(targetId = "payment-packs") {
-  const host = $(targetId);
-  if (!host || (typeof GUEST_MODE !== "undefined" && GUEST_MODE)) return;
-  loadPaymentConfig().then((cfg) => {
-    if (!host.isConnected || !cfg || !cfg.enabled || !Array.isArray(cfg.products) || !cfg.products.length) return;
-    const packs = cfg.products.filter((p) => p.category === "tugriki");
-    const list = packs.length ? packs : cfg.products;
-    host.innerHTML = `<div class="stars-store-box">
-      <div class="shop-top-row">
-        <strong>⭐ БЫСТРОЕ ПОПОЛНЕНИЕ</strong>
-        <span class="stars-fair-chip">Telegram Stars</span>
-      </div>
-      <div class="stars-packs-grid">${list.map((p) => `
-        <button class="stars-pack-card ${p.sku === "tugriki_25000" ? "is-best" : p.sku === "tugriki_5000" ? "is-hit" : ""} btn-payment-pack" data-sku="${escHtml(p.sku)}" data-title="${escHtml(p.title)}" data-stars="${Number(p.stars) || 0}" type="button">
-          <span class="stars-pack-badge">${escHtml(p.badge || "STARS")}</span>
-          <strong class="stars-pack-title">${escHtml(p.short || p.title)}</strong>
-          <span class="stars-pack-price">${Number(p.stars) || 0} ⭐</span>
-        </button>`).join("")}</div>
-      <div id="${targetId}-pending" class="stars-pending-slot"></div>
-    </div>`;
-    const pendingSlot = host.querySelector(`#${targetId}-pending`);
-    host.querySelectorAll(".btn-payment-pack").forEach((btn) => {
-      btn.onclick = () => startStarsCheckout({
-        sku: btn.dataset.sku,
-        title: btn.dataset.title,
-        stars: Number(btn.dataset.stars) || 0,
-        btn,
-        pendingSlot,
-      });
-    });
-  });
-}
-
 function renderPromoTab(body) {
   const mon = META.monetization || {};
   const ref = mon.referrals || { ref_code: "", referred_by: null, invited_count: 0, claimed_milestones: [] };
@@ -787,7 +871,7 @@ function renderPromoTab(body) {
         <input id="promo-code-input" class="promo-input" type="text" maxlength="32" placeholder="Введи промокод (например DYMOK94)" autocomplete="off" />
         <button id="btn-promo-redeem" class="btn-play" type="button">ОК</button>
       </div>
-      <div class="muted" style="margin-top:6px;">Промокоды дают Тугрики, бесплатные кейсы и опыт Пропуска Смены.</div>
+      <div class="muted" style="margin-top:6px;">Промокоды дают 🪙 Тугрики, 💠 ЗТ, кейсы, опыт Пропуска и косметику.</div>
     </div>
 
     <div class="mon-block">
@@ -796,8 +880,8 @@ function renderPromoTab(body) {
         <span class="meta-chip meta-chip-lv">Приглашено: ${ref.invited_count || 0}</span>
       </div>
       <div class="muted" style="margin-bottom:8px;">
-        Друг получит: <b>${escHtml(formatRewardBundle(refDefs.invitee) || "+250 Тугр. · +1 Кейс")}</b><br/>
-        Ты получишь за каждого: <b>${escHtml(formatRewardBundle(refDefs.inviter) || "+350 Тугр. · +1 Кейс")}</b>
+        Друг получит: <b>${escHtml(formatRewardBundle(refDefs.invitee) || "+250 🪙 · +25 💠 ЗТ · +1 Кейс")}</b><br/>
+        Ты получишь за каждого: <b>${escHtml(formatRewardBundle(refDefs.inviter) || "+350 🪙 · +40 💠 ЗТ · +1 Кейс")}</b>
       </div>
       <div class="ref-link-box">
         <div>
@@ -871,7 +955,7 @@ function renderPromoTab(body) {
   if (shareBtn) {
     shareBtn.onclick = () => {
       sfx("click");
-      const text = `Залетай в «Таня против Бывших»! Введи мой код ${ref.ref_code} в Магазине → Промо и забери +250 Тугриков и бесплатный кейс!`;
+      const text = `Залетай в «Таня против Бывших»! Введи мой код ${ref.ref_code} в Магазине → Промо и забери +250 🪙, +25 💠 ЗТ и бесплатный кейс!`;
       const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(refLink)}&text=${encodeURIComponent(text)}`;
       const tg = window.Telegram && window.Telegram.WebApp;
       if (tg && typeof tg.openTelegramLink === "function") tg.openTelegramLink(shareUrl);
@@ -926,35 +1010,46 @@ function renderCasesTab(body, mc) {
   const pity = META.pity || {};
   const bal = getShopBalances();
   const freeStd = (META.profile.stats && META.profile.stats.free_standard_cases) || 0;
+  const freeVip = (META.profile.stats && META.profile.stats.free_vip_cases) || 0;
   let html = `<div class="cases-list">`;
   banners.forEach((b) => {
     const isPaid = String(b.currency || "") === "paid";
-    const accent = b.accent || (isPaid ? "#ffd24d" : "#5aa9ff");
+    const accent = b.accent || (isPaid ? "#5de2ff" : "#5aa9ff");
     const p = pity[b.id] || { pulls_since_leg: 0, leg_hard_pity: b.leg_hard_pity };
     const hardPity = Math.max(1, Number(p.leg_hard_pity || b.leg_hard_pity) || 25);
     const pct = Math.min(100, Math.round((p.pulls_since_leg / hardPity) * 100));
-    const useFree = !isPaid && b.id === "standard" && freeStd > 0;
+    const freeCnt = b.id === "standard" ? freeStd : b.id === "vip" ? freeVip : 0;
+    const useFree = freeCnt > 0;
     const caseIco = b.icon || b.art || `/game/assets/cases/case_${b.id}.png`;
-    const curUnit = isPaid ? "⭐" : "Тугр.";
-    const p5 = useFree ? Math.max(0, 5 - freeStd) * b.price : b.price * 5;
+    const curUnit = isPaid ? "💠 ЗТ" : "🪙";
+    const p5 = useFree ? Math.max(0, 5 - freeCnt) * b.price : b.price * 5;
+    const stars1 = Number(b.stars_price) || 50;
+    const stars5 = Number(b.stars_price_5) || 225;
     html += `<div class="case-banner-card ${isPaid ? "is-vip-case" : ""}" style="border-color:${accent}">
       <div class="case-head">
         <div class="case-head-left">
           <img class="case-banner-ico" src="${escHtml(caseIco)}" onerror="this.src='/game/assets/cases/case_standard.png'" alt="" />
           <div>
-            <strong>${isPaid ? "⭐ " : ""}${escHtml(b.name)}</strong>
+            <strong>${isPaid ? "💠 " : ""}${escHtml(b.name)}</strong>
             <div class="muted">${escHtml(b.subtitle || "")}</div>
           </div>
         </div>
         <div class="case-open-actions">
-          <button class="btn-primary btn-open-case" data-bid="${b.id}" data-count="1" data-price="${b.price}" data-paid="${isPaid ? 1 : 0}" data-free="${useFree ? 1 : 0}">
-            ${useFree ? `БЕСПЛАТНО (${freeStd})` : `×1 · ${b.price} ${curUnit}`}
+          <button class="${isPaid ? "btn-zt" : "btn-primary"} btn-open-case" data-bid="${b.id}" data-count="1" data-price="${b.price}" data-paid="${isPaid ? 1 : 0}" data-free="${useFree ? 1 : 0}">
+            ${useFree ? `ОТКРЫТЬ (${freeCnt} БИЛ.)` : `×1 · ${b.price} ${curUnit}`}
           </button>
-          <button class="btn-secondary btn-open-case" data-bid="${b.id}" data-count="5" data-price="${p5}" data-paid="${isPaid ? 1 : 0}" data-free="${useFree && freeStd >= 5 ? 1 : 0}">
+          <button class="btn-secondary btn-open-case" data-bid="${b.id}" data-count="5" data-price="${p5}" data-paid="${isPaid ? 1 : 0}" data-free="${useFree && freeCnt >= 5 ? 1 : 0}">
             ×5 · ${p5} ${curUnit}
           </button>
         </div>
       </div>
+      ${isPaid ? `<div class="case-direct-stars-row">
+        <span class="muted">Или купить билеты напрямую за Telegram Stars:</span>
+        <div class="dual-buy-row">
+          <button class="btn-stars btn-direct-vip-stars" data-sku="direct_vip_case_1" data-title="VIP-кейс ×1" data-stars="${stars1}" type="button">⭐ ${stars1} Stars (×1)</button>
+          <button class="btn-stars btn-direct-vip-stars" data-sku="direct_vip_case_5" data-title="VIP-кейс ×5" data-stars="${stars5}" type="button">⭐ ${stars5} Stars (×5)</button>
+        </div>
+      </div>` : ""}
       ${b.desc ? `<p class="muted case-desc-txt">${escHtml(b.desc)}</p>` : ""}
       ${formatOddsBar(b.odds)}
       <div class="pity-bar-wrap">
@@ -963,9 +1058,17 @@ function renderCasesTab(body, mc) {
       </div>
     </div>`;
   });
-  html += `</div><div id="cases-payment-packs"></div>`;
+  html += `</div>`;
   body.innerHTML = html;
-  renderPaymentPacks("cases-payment-packs");
+
+  body.querySelectorAll(".btn-direct-vip-stars").forEach((btn) => {
+    btn.onclick = () => startStarsCheckout({
+      sku: btn.dataset.sku,
+      title: btn.dataset.title,
+      stars: Number(btn.dataset.stars) || 50,
+      btn,
+    });
+  });
 
   body.querySelectorAll(".btn-open-case").forEach((btn) => {
     const price = Number(btn.dataset.price) || 0;
@@ -978,7 +1081,6 @@ function renderCasesTab(body, mc) {
       if (btn.dataset.busy === "1") return;
       if (btn.getAttribute("aria-disabled") === "true") {
         showShopNeedToast(price, isPaid);
-        if (isPaid) $("cases-payment-packs")?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
         return;
       }
       btn.dataset.busy = "1";
@@ -999,7 +1101,10 @@ function renderCasesTab(body, mc) {
       META.cards = res.cards;
       META.profile.tugriki = res.tugriki;
       if (res.tugriki_paid != null) META.profile.tugriki_paid = res.tugriki_paid;
-      if (META.profile.stats) META.profile.stats.free_standard_cases = res.free_standard_cases;
+      if (META.profile.stats) {
+        META.profile.stats.free_standard_cases = res.free_standard_cases;
+        if (res.free_vip_cases != null) META.profile.stats.free_vip_cases = res.free_vip_cases;
+      }
       renderShopScreen();
       renderMenuProfile();
       refreshMonetizationSilent();
@@ -1031,7 +1136,6 @@ function playGenshinCaseAnimation(res) {
   const rewards = res.rewards || [];
   const rankOrd = { common: 0, rare: 1, epic: 2, legendary: 3 };
   const topRw = rewards.slice().sort((a, b) => (rankOrd[b.rarity] || 0) - (rankOrd[a.rarity] || 0))[0] || rewards[0];
-  // Do NOT spoil the rarity glow until the spin finishes!
   modal.className = "modal";
   if (openTag) openTag.textContent = "КРУТИМ БАРАБАН…";
   if (cometStage) cometStage.classList.add("hidden");
@@ -1075,7 +1179,7 @@ function playGenshinCaseAnimation(res) {
       const slot = document.createElement("div");
       slot.className = `case-flip-card rarity-${rw.rarity}`;
       slot.style.animationDelay = `${VIS(idx * 55)}ms`;
-      const stampTxt = rw.status === "new" ? "НОВАЯ!" : rw.status === "upgrade" ? `+1 УР. (Ур.${rw.level})` : `MAX +${rw.tugriki} Тугр.`;
+      const stampTxt = rw.status === "new" ? "НОВАЯ!" : rw.status === "upgrade" ? `+1 УР. (Ур.${rw.level})` : `MAX +${rw.tugriki} 🪙`;
       slot.innerHTML = `
         <div class="case-flip-back"><span>?</span><small>${RARITY_LABEL_RU[rw.rarity] || RARITY_LABEL_RU.common}</small></div>
         <div class="case-flip-front hidden">
@@ -1118,7 +1222,6 @@ function playGenshinCaseAnimation(res) {
     };
   };
 
-  // TastyDrop-style spinning roulette tape (skip for x5 multi-pull)
   const spinMs = rewards.length > 3 ? 0 : VIS(2800 + Math.floor(Math.random() * 900));
   const pool = Object.values((CONFIG && CONFIG.cards) || {});
   const WIN_IDX = 30;
@@ -1143,7 +1246,6 @@ function playGenshinCaseAnimation(res) {
     }
     rouletteTrack.innerHTML = trackHtml;
     sfx("betSpin");
-    // Decelerating tick cadence synced to roulette easing
     [120, 260, 440, 680, 980, 1360, 1820, 2320].forEach((ms) => {
       if (ms < spinMs - 180) {
         caseTickTimers.push(setTimeout(() => sfx("rouletteTick"), ms));
@@ -1234,9 +1336,10 @@ function renderAchievementsScreen() {
   const items = META.achievements.filter((a) => achFilter === "all" || a.cat === achFilter);
   list.innerHTML = items.map((a) => {
     const pct = Math.min(100, Math.round((a.progress / a.target) * 100));
-    const rew = [`+${a.reward_tugriki} Тугр.`];
-    if (a.reward_cases) rew.push(`Кейсы: +${a.reward_cases}`);
-    if (a.reward_cosmetic) rew.push("Косметика");
+    const rew = [`+${a.reward_tugriki} 🪙`];
+    if (a.reward_tugriki_paid) rew.push(`+${a.reward_tugriki_paid} 💠 ЗТ`);
+    if (a.reward_cases) rew.push(`+${a.reward_cases} Кейс.`);
+    if (a.reward_cosmetic) rew.push("🎨 Косметика");
     return `<div class="ach-card ${a.claimed ? "is-claimed" : a.ready ? "is-ready" : ""}">
       <div class="ach-head">
         <img class="px-ico ach-icon" src="${escHtml(a.icon || "/game/assets/icons/icon_trophy.png")}" alt="" />
@@ -1263,7 +1366,8 @@ function renderAchievementsScreen() {
       META.achievements = res.achievements;
       sfx("achvFanfare");
       haptic("success");
-      showToast(claimed ? `${claimed.name} — ЗАБРАНО!` : "ДОСТИЖЕНИЕ ПОЛУЧЕНО!", "stamp");
+      const ztBonus = claimed && claimed.reward_tugriki_paid ? ` (+${claimed.reward_tugriki_paid} 💠 ЗТ!)` : "";
+      showToast(claimed ? `${claimed.name} — ЗАБРАНО!${ztBonus}` : "ДОСТИЖЕНИЕ ПОЛУЧЕНО!", "stamp");
       renderAchievementsScreen();
       renderMenuProfile();
     };

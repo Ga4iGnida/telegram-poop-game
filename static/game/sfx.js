@@ -141,10 +141,10 @@ window.GameSFX = (() => {
         ? (masterCompNode = ctx.createDynamicsCompressor())
         : ctx.destination;
       if (masterCompNode) {
-        masterCompNode.threshold.value = -10;
-        masterCompNode.knee.value = 18;
-        masterCompNode.ratio.value = 6;
-        masterCompNode.attack.value = 0.005;
+        masterCompNode.threshold.value = -14;
+        masterCompNode.knee.value = 16;
+        masterCompNode.ratio.value = 8;
+        masterCompNode.attack.value = 0.003;
         masterCompNode.release.value = 0.14;
         masterCompNode.connect(ctx.destination);
       }
@@ -242,7 +242,7 @@ window.GameSFX = (() => {
     Object.keys(SFX_SAMPLE_URLS).forEach(preloadSfxSample);
   }
 
-  function playSample(key, gainMul = 0.62, rateJitter = 0.05) {
+  function playSample(key, gainMul = 0.48, rateJitter = 0.05, lowpassHz = 0) {
     if (!masterEnabled || sfxVolume <= 0) return false;
     const ac = ensureCtx();
     if (!ac || !sfxGainNode) return false;
@@ -257,9 +257,19 @@ window.GameSFX = (() => {
       if (rateJitter > 0) src.playbackRate.value = jitter(1, rateJitter);
       const g = ac.createGain();
       g.gain.value = gainMul;
-      src.connect(g);
+      let flt = null;
+      if (lowpassHz > 0 && typeof ac.createBiquadFilter === "function") {
+        flt = ac.createBiquadFilter();
+        flt.type = "lowpass";
+        flt.frequency.value = lowpassHz;
+        flt.Q.value = 0.65;
+        src.connect(flt);
+        flt.connect(g);
+      } else {
+        src.connect(g);
+      }
       g.connect(sfxGainNode);
-      src.onended = () => { try { src.disconnect(); g.disconnect(); } catch (_) {} };
+      src.onended = () => { try { src.disconnect(); if (flt) flt.disconnect(); g.disconnect(); } catch (_) {} };
       src.start();
       return true;
     } catch (_) {
@@ -685,25 +695,25 @@ window.GameSFX = (() => {
     },
     ult() {
       duckMusic(2400);
-      if (playSample("ult", 0.72, 0.02)) return;
-      sfxTone(0, 180, 0.16, "sawtooth", 0.07, 680);
-      sfxNoise(0.14, 0.28, 0.13, 1400, "lowpass");
-      sfxTone(0.14, 115, 0.34, "sawtooth", 0.13, 36);
+      if (playSample("ult", 0.5, 0.02, 6500)) return;
+      sfxTone(0, 180, 0.16, "sawtooth", 0.06, 680);
+      sfxNoise(0.14, 0.28, 0.09, 1400, "lowpass");
+      sfxTone(0.14, 115, 0.34, "sawtooth", 0.09, 36);
       [220, 330, 440, 660].forEach((f, i) => {
-        sfxTone(0.16 + i * 0.05, f, 0.24, "square", 0.065);
+        sfxTone(0.16 + i * 0.05, f, 0.24, "square", 0.05);
       });
     },
     phase2() {
       duckMusic(1800);
-      if (playSample("phase2", 0.72, 0.02)) return;
-      sfxTone(0, 190, 0.14, "sawtooth", 0.07, 360);
-      sfxTone(0.09, 285, 0.22, "square", 0.06, 480);
-      sfxNoise(0.05, 0.2, 0.08, 1200, "lowpass");
+      if (playSample("phase2", 0.48, 0.02, 6000)) return;
+      sfxTone(0, 190, 0.14, "sawtooth", 0.06, 360);
+      sfxTone(0.09, 285, 0.22, "square", 0.05, 480);
+      sfxNoise(0.05, 0.2, 0.06, 1200, "lowpass");
     },
     stamp() {
-      if (playSample("stamp", 0.7, 0.03)) return;
-      sfxNoise(0, 0.09, 0.11, 900, "lowpass");
-      sfxTone(0, 130, 0.14, "triangle", 0.09, 48);
+      if (playSample("stamp", 0.44, 0.03, 4800)) return;
+      sfxNoise(0, 0.09, 0.08, 900, "lowpass");
+      sfxTone(0, 130, 0.14, "triangle", 0.075, 48);
     },
     betSpin() {
       if (!canPlaySfx("betSpin", 80)) return;
@@ -754,11 +764,11 @@ window.GameSFX = (() => {
       });
     },
     crit() {
-      if (playSample("crit", 0.68, 0.05)) return;
-      sfxNoise(0, 0.06, 0.13, 1700, "lowpass");
-      sfxTone(0, jitter(120, 0.04), 0.2, "sawtooth", 0.14, 34);
-      sfxTone(0.01, jitter(660, 0.05), 0.09, "square", 0.09, 180);
-      sfxTone(0.05, 990, 0.12, "triangle", 0.07, 1320);
+      if (playSample("crit", 0.38, 0.05, 4600)) return;
+      sfxNoise(0, 0.06, 0.08, 1600, "lowpass");
+      sfxTone(0, jitter(120, 0.04), 0.18, "sawtooth", 0.09, 36);
+      sfxTone(0.01, jitter(580, 0.05), 0.08, "triangle", 0.065, 180);
+      sfxTone(0.05, 880, 0.11, "triangle", 0.05, 1180);
     },
     cardDiscard() {
       const f = jitter(380, 0.08);
@@ -816,20 +826,21 @@ window.GameSFX = (() => {
       sfxTone(0, 520, 0.08, "sine", 0.04, 920);
     },
     shieldBreak() {
-      if (!canPlaySfx("shieldBreak")) return;
-      if (playSample("shieldBreak", 0.68, 0.05)) return;
-      sfxNoise(0, 0.12, 0.08, 2200, "highpass");
-      sfxTone(0, 480, 0.1, "sawtooth", 0.07, 140);
-      sfxTone(0.04, 340, 0.12, "square", 0.05, 90);
+      if (!canPlaySfx("shieldBreak", 90)) return;
+      // Softened & lowpass-filtered so shield shattering never pierces ears.
+      if (playSample("shieldBreak", 0.22, 0.04, 2600)) return;
+      sfxNoise(0, 0.09, 0.035, 1500, "lowpass");
+      sfxTone(0, 380, 0.09, "triangle", 0.048, 130);
+      sfxTone(0.035, 260, 0.1, "sine", 0.04, 95);
     },
     hit() {
       if (!canPlaySfx("hit")) return;
-      if (playSample("hit", 0.56, 0.07)) return;
+      if (playSample("hit", 0.42, 0.07, 5200)) return;
       hitCombo = (hitCombo + 1) % 3;
       const base = [195, 225, 175][hitCombo];
-      sfxNoise(0, 0.07, 0.075, 1200, "lowpass");
-      sfxTone(0, jitter(base, 0.07), 0.13, "sawtooth", 0.085, 58);
-      sfxTone(0.02, jitter(base * 1.6, 0.06), 0.07, "square", 0.04, 95);
+      sfxNoise(0, 0.07, 0.065, 1200, "lowpass");
+      sfxTone(0, jitter(base, 0.07), 0.13, "sawtooth", 0.07, 58);
+      sfxTone(0.02, jitter(base * 1.6, 0.06), 0.07, "square", 0.035, 95);
     },
     isAudible() {
       return Boolean(masterEnabled && (sfxVolume > 0 || musicVolume > 0));

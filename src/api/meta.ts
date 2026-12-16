@@ -3,6 +3,7 @@ import {
   getPlayerAllies, getTalentsState, unlockHero, handleCosmeticAction, unlockTalentNode,
   unlockAscendancyNode, resetTalents, resetHeroAscendancy, getOrCreateMetaProfile,
   getPlayerAchievements, claimAchievement, setActiveLoadout, ensureDailyQuests, claimDailyQuest,
+  ensureWeeklyQuests, claimWeeklyQuest,
 } from "../db/meta";
 import { getPlayerCards, getDailyShop, getPityStates, rerollDailyShop, buyDailyShopSlot, openCaseBanner } from "../db/shop";
 import { getCampaignProgress } from "../db/campaign";
@@ -37,7 +38,21 @@ async function metaBundle(env: Env, uid: number): Promise<Record<string, unknown
     getPlayerRelations(env, uid),
     getMonetizationState(env, uid),
   ]);
-  return { ok: true, profile, talents, allies, cards, daily_shop: daily, pity, achievements, daily_quests: ensureDailyQuests(profile.stats), campaign, relations, monetization };
+  return {
+    ok: true,
+    profile,
+    talents,
+    allies,
+    cards,
+    daily_shop: daily,
+    pity,
+    achievements,
+    daily_quests: ensureDailyQuests(profile.stats),
+    weekly_quests: ensureWeeklyQuests(profile.stats),
+    campaign,
+    relations,
+    monetization,
+  };
 }
 
 export async function handleMetaState(req: Request, env: Env): Promise<Response> {
@@ -91,6 +106,10 @@ export async function handleMetaApi(req: Request, env: Env): Promise<Response | 
     }
     if (p === "/api/game/meta/daily-quest/claim") {
       const res = await claimDailyQuest(env, uid, String(data.quest_id || ""));
+      return json(res, { status: res.ok ? 200 : 400 });
+    }
+    if (p === "/api/game/meta/weekly-quest/claim") {
+      const res = await claimWeeklyQuest(env, uid, String(data.quest_id || ""));
       return json(res, { status: res.ok ? 200 : 400 });
     }
     if (p === "/api/game/meta/loadout") {

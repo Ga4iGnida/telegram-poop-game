@@ -72,8 +72,8 @@
   </script>
   <script src="https://telegram.org/js/games.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="/game/fonts/fonts.css?v=d20ac552de" />
-  <link rel="stylesheet" href="/game/style.min.css?v=d20ac552de" />
+  <link rel="stylesheet" href="/game/fonts/fonts.css?v=fa8d58d398" />
+  <link rel="stylesheet" href="/game/style.min.css?v=fa8d58d398" />
 </head>
 <body>
   <div id="crt-overlay" aria-hidden="true"></div>
@@ -359,45 +359,54 @@
     <section id="screen-deckbuilder" class="screen">
       <div class="panel-header">
         <h2><img src="/game/assets/icons/icon_shield.png" class="px-ico-lg" alt="" /> СБОР КОЛОДЫ</h2>
-        <button class="btn-small" data-goto="menu">< Назад</button>
+        <button class="btn-small" data-goto="menu">&lt; Назад</button>
+      </div>
+      <div id="db-subtabs" class="db-tabs sub-tabs-bar" role="tablist" aria-label="Разделы колоды">
+        <button class="db-filter-btn active" data-db-tab="cards" type="button">🃏 КАРТЫ</button>
+        <button class="db-filter-btn" data-db-tab="deck" type="button">📦 В КОЛОДЕ</button>
+        <button class="db-filter-btn" data-db-tab="squad" type="button">👥 ОТРЯД И ПРЕСЕТЫ</button>
       </div>
       <div class="db-summary-bar">
         <span id="db-count-badge">Обычные: 10 / 10</span>
         <span id="db-leg-badge">Легенда: 0 / 1</span>
-        <button id="btn-db-show-all" class="btn-small" type="button" data-db-view="all">Все карты</button>
-        <button id="btn-db-view-owned" class="btn-small" type="button" data-db-view="owned">Доступные</button>
-        <button id="btn-db-view-deck" class="btn-small" type="button" data-db-view="deck">В колоде</button>
-        <button id="btn-db-reset" class="btn-small">Сброс</button>
+        <span id="db-squad-mini" class="muted"></span>
+        <button id="btn-db-show-all" class="btn-small" type="button" data-db-view="all">Все</button>
+        <button id="btn-db-view-owned" class="btn-small" type="button" data-db-view="owned">Открытые</button>
+        <button id="btn-db-reset" class="btn-small" type="button">Сброс</button>
       </div>
-      <div id="db-loadout-box" class="db-loadout-box"></div>
-      <div class="db-presets-box">
-        <div class="loadout-collapse-bar">
-          <span class="loadout-summary-txt">Пресеты колод (до 5)</span>
-          <button id="btn-toggle-presets" class="btn-small" type="button">Пресеты ▾</button>
-        </div>
-        <div id="db-presets-body" class="hidden">
-          <div class="db-preset-save-row">
-            <input id="db-preset-name" class="db-preset-input" type="text" maxlength="20" placeholder="Название колоды (до 20 символов)…" />
-            <button id="btn-db-save-preset" class="btn-small" type="button">+ Сохранить</button>
+      <div id="db-squad-panel" class="db-squad-panel hidden">
+        <div id="db-loadout-box" class="db-loadout-box"></div>
+        <div class="db-presets-box">
+          <div class="loadout-collapse-bar">
+            <span class="loadout-summary-txt">Пресеты колод (до 5)</span>
+            <button id="btn-toggle-presets" class="btn-small" type="button">Пресеты ▾</button>
           </div>
-          <div id="db-presets-list" class="db-presets-list"></div>
-          <div id="db-preset-hint" class="muted db-preset-hint hidden"></div>
+          <div id="db-presets-body">
+            <div class="db-preset-save-row">
+              <input id="db-preset-name" class="db-preset-input" type="text" maxlength="20" placeholder="Название колоды (до 20 символов)…" />
+              <button id="btn-db-save-preset" class="btn-small" type="button">+ Сохранить</button>
+            </div>
+            <div id="db-presets-list" class="db-presets-list"></div>
+            <div id="db-preset-hint" class="muted db-preset-hint hidden"></div>
+          </div>
         </div>
       </div>
-      <div class="db-search-row">
-        <input id="db-search" class="db-search-input" type="search" autocomplete="off" enterkeyhint="search" aria-label="Поиск карт по названию, эффекту или типу" placeholder="Поиск: название, эффект, тип…" />
-        <span id="db-search-count" class="db-search-count" aria-live="polite"></span>
-      </div>
-      <div id="db-filters" class="db-filters">
-        <button class="db-filter-btn active" data-filter="all">Все</button>
-        <button class="db-filter-btn" data-filter="attack">Атака</button>
-        <button class="db-filter-btn" data-filter="defense">Оборона</button>
-        <button class="db-filter-btn" data-filter="toxic">Токсик</button>
-        <button class="db-filter-btn" data-filter="control">Контроль</button>
-        <button class="db-filter-btn" data-filter="tactic">Тактика</button>
-        <button class="db-filter-btn" data-filter="support">Поддержка</button>
-        <button class="db-filter-btn" data-filter="summon">Призыв</button>
-        <button class="db-filter-btn" data-filter="legendary">Легендарки</button>
+      <div id="db-cards-controls" class="db-cards-controls">
+        <div class="db-search-row">
+          <input id="db-search" class="db-search-input" type="search" autocomplete="off" enterkeyhint="search" aria-label="Поиск карт по названию, эффекту или типу" placeholder="Поиск: название, эффект, тип…" />
+          <span id="db-search-count" class="db-search-count" aria-live="polite"></span>
+        </div>
+        <div id="db-filters" class="db-filters">
+          <button class="db-filter-btn active" data-filter="all">Все</button>
+          <button class="db-filter-btn" data-filter="attack">Атака</button>
+          <button class="db-filter-btn" data-filter="defense">Оборона</button>
+          <button class="db-filter-btn" data-filter="toxic">Токсик</button>
+          <button class="db-filter-btn" data-filter="control">Контроль</button>
+          <button class="db-filter-btn" data-filter="tactic">Тактика</button>
+          <button class="db-filter-btn" data-filter="support">Поддержка</button>
+          <button class="db-filter-btn" data-filter="summon">Призыв</button>
+          <button class="db-filter-btn" data-filter="legendary">Легендарки</button>
+        </div>
       </div>
       <div id="deckbuilder-list" class="scroll-list db-grid"></div>
     </section>
@@ -406,17 +415,25 @@
     <section id="screen-story" class="screen">
       <div class="panel-header">
         <h2><img src="/game/assets/icons/icon_home.png" class="px-ico-lg" alt="" /> ХРОНИКА БЫВШИХ</h2>
-        <button class="btn-small" data-goto="menu">< Назад</button>
+        <button class="btn-small" data-goto="menu">&lt; Назад</button>
       </div>
       <div id="story-tabs" class="db-tabs" role="tablist" aria-label="Разделы хроники">
         <button class="db-filter-btn active" data-story-tab="main" role="tab" aria-selected="true">ОСНОВНОЙ СЮЖЕТ</button>
         <button class="db-filter-btn" data-story-tab="raid" role="tab" aria-selected="false">ИВЕНТ</button>
         <button class="db-filter-btn" data-story-tab="archive" role="tab" aria-selected="false">АРХИВ (БЫВШИЙ РИТЫ)</button>
       </div>
-      <div id="story-act-picker" class="story-act-picker hidden"></div>
-      <div id="hardmode-picker" class="hardmode-picker hidden"></div>
-      <div id="story-chapter-rail" class="db-filters story-rail"></div>
-      <div id="story-chronicle-list" class="scroll-list"></div>
+      <div id="story-view-tabs" class="db-tabs sub-tabs-bar" role="tablist" aria-label="Режим экрана сюжета">
+        <button class="db-filter-btn active" data-story-view="campaign" type="button">⚔️ АКТЫ И БОЙ</button>
+        <button class="db-filter-btn" data-story-view="dialogue" type="button">📖 ДИАЛОГИ И ХРОНИКА</button>
+      </div>
+      <div id="story-campaign-pane" class="story-campaign-pane">
+        <div id="story-act-picker" class="story-act-picker hidden"></div>
+        <div id="hardmode-picker" class="hardmode-picker hidden"></div>
+      </div>
+      <div id="story-dialogue-pane" class="story-dialogue-pane hidden">
+        <div id="story-chapter-rail" class="db-filters story-rail"></div>
+        <div id="story-chronicle-list" class="scroll-list"></div>
+      </div>
     </section>
 
     <!-- SCREEN 2: DOSSIER / EXES LIST -->
@@ -1118,6 +1135,17 @@
     </div>
   </div>
 
+  <!-- In-Game Telegram Stars Payment Modal (never kicks player out of the game) -->
+  <div id="modal-stars-pay" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-box stars-pay-modal-box">
+      <div class="modal-head">
+        <h3>⭐ ОПЛАТА TELEGRAM STARS</h3>
+        <button id="btn-close-stars-pay" class="btn-small" type="button" aria-label="Закрыть оплату">✕</button>
+      </div>
+      <div id="stars-pay-modal-body" class="stars-pay-modal-body"></div>
+    </div>
+  </div>
+
   <!-- Auth / Guest Mode Modal (URL access without token) -->
   <div id="modal-auth-guest" class="modal hidden">
     <div class="modal-box" style="max-width:360px;">
@@ -1194,21 +1222,21 @@
     </div>
   </div>
 
-  <script src="/game/sfx.min.js?v=d20ac552de"></script>
-  <script src="/game/js/state_vfx.min.js?v=d20ac552de"></script>
-  <script src="/game/js/story_dossier.min.js?v=d20ac552de"></script>
-  <script src="/game/js/deck.min.js?v=d20ac552de"></script>
-  <script src="/game/js/raid.min.js?v=d20ac552de"></script>
-  <script src="/game/js/combat/combat-core.min.js?v=d20ac552de"></script>
-  <script src="/game/js/combat_dots.min.js?v=d20ac552de"></script>
-  <script src="/game/js/combat_ults.min.js?v=d20ac552de"></script>
-  <script src="/game/js/battle.min.js?v=d20ac552de"></script>
-  <script src="/game/js/live_update.min.js?v=d20ac552de"></script>
-  <script src="/game/js/events_hub.min.js?v=d20ac552de"></script>
-  <script src="/game/js/profile_tree.min.js?v=d20ac552de"></script>
-  <script src="/game/js/shop_cases.min.js?v=d20ac552de"></script>
-  <script src="/game/js/tutorial_hub.min.js?v=d20ac552de"></script>
-  <script src="/game/js/result_card.min.js?v=d20ac552de"></script>
-  <script src="/game/js/boot.min.js?v=d20ac552de"></script>
+  <script src="/game/sfx.min.js?v=fa8d58d398"></script>
+  <script src="/game/js/state_vfx.min.js?v=fa8d58d398"></script>
+  <script src="/game/js/story_dossier.min.js?v=fa8d58d398"></script>
+  <script src="/game/js/deck.min.js?v=fa8d58d398"></script>
+  <script src="/game/js/raid.min.js?v=fa8d58d398"></script>
+  <script src="/game/js/combat/combat-core.min.js?v=fa8d58d398"></script>
+  <script src="/game/js/combat_dots.min.js?v=fa8d58d398"></script>
+  <script src="/game/js/combat_ults.min.js?v=fa8d58d398"></script>
+  <script src="/game/js/battle.min.js?v=fa8d58d398"></script>
+  <script src="/game/js/live_update.min.js?v=fa8d58d398"></script>
+  <script src="/game/js/events_hub.min.js?v=fa8d58d398"></script>
+  <script src="/game/js/profile_tree.min.js?v=fa8d58d398"></script>
+  <script src="/game/js/shop_cases.min.js?v=fa8d58d398"></script>
+  <script src="/game/js/tutorial_hub.min.js?v=fa8d58d398"></script>
+  <script src="/game/js/result_card.min.js?v=fa8d58d398"></script>
+  <script src="/game/js/boot.min.js?v=fa8d58d398"></script>
 </body>
 </html>

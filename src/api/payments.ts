@@ -1,7 +1,8 @@
 import type { Env } from "../env";
 import { createPaymentOrder, deliverPaymentOrder, getPaymentOrder, listPaymentOrders, refundPaymentOrder } from "../db/payments";
+import { getOrCreateMetaProfile } from "../db/meta";
 import { hasBoughtOneTimeSku } from "../db/monetization";
-import { paymentProduct, PAYMENT_PRODUCTS } from "../payments/catalog";
+import { DIRECT_CASE_PRODUCTS, paymentProduct, PAYMENT_PRODUCTS } from "../payments/catalog";
 import { apiError, json, readJson, readTextLimited } from "../lib/http";
 import { allowRate } from "../lib/rate-limit";
 import { tgApi } from "../lib/telegram";
@@ -85,6 +86,7 @@ export async function handlePaymentsApi(req: Request, env: Env): Promise<Respons
         stars: product.stars,
         // Shown by the shop and used by the bot's admin comp grant.
         tugriki: product.tugriki,
+        zt_price: product.ztPrice || 0,
         category: product.category || "tugriki",
         badge: product.badge || "",
         short: product.short || product.title,
@@ -92,6 +94,12 @@ export async function handlePaymentsApi(req: Request, env: Env): Promise<Respons
         vip_days: product.vipDays || 0,
         season_premium: product.seasonPremium || null,
         one_time: Boolean(product.oneTime),
+      })),
+      direct_cases: Object.values(DIRECT_CASE_PRODUCTS).map((p) => ({
+        sku: p.sku,
+        title: p.title,
+        stars: p.stars,
+        free_vip_cases: p.freeVipCases || 0,
       })),
     });
   }
@@ -112,6 +120,12 @@ export async function handlePaymentsApi(req: Request, env: Env): Promise<Respons
     if (product.oneTime && (await hasBoughtOneTimeSku(env, user.uid, product.sku))) {
       return apiError(409, "already_purchased");
     }
+    if (product.cosmeticGrant && product.cosmeticGrant.id) {
+      const prof = await getOrCreateMetaProfile(env, user.uid);
+      if (prof.owned_cosmetics.includes(product.cosmeticGrant.id)) {
+        return apiError(409, "already_owned");
+      }
+    }
     const order = await createPaymentOrder(env, user.uid, product.sku, product.stars);
     try {
       const link = await tgApi<string>(env, "createInvoiceLink", {
@@ -121,10 +135,27 @@ export async function handlePaymentsApi(req: Request, env: Env): Promise<Respons
         currency: "XTR",
         prices: [{ label: product.title, amount: product.stars }],
       });
+      let dmSent = false;
+      if (body.send_dm) {
+        try {
+          await tgApi(env, "sendInvoice", {
+            chat_id: user.uid,
+            title: product.title,
+            description: product.description,
+            payload: order.id,
+            currency: "XTR",
+            prices: [{ label: product.title, amount: product.stars }],
+          });
+          dmSent = true;
+        } catch {
+          dmSent = false;
+        }
+      }
       return json({
         ok: true,
         order_id: order.id,
         invoice_link: link,
+        dm_sent: dmSent,
         amount_xtr: product.stars,
         currency: "XTR",
       });

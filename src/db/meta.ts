@@ -103,18 +103,18 @@ const DEFAULT_OWNED_COSMETICS = Object.values(DEFAULT_COSMETICS);
 
 // db/achievements.py:12 — wave-2 achievements, not present in config.json.
 const EXTRA_ACHIEVEMENTS: AnyObj[] = [
-  { id: "ach_hardmode_1", cat: "story", name: "Слово «нет» знаешь?", desc: "Пройти сюжет на ступени сложности +1.", metric: "hardmode_best_tier", target: 1, reward_tugriki: 250, reward_cases: 1, reward_cosmetic: null },
-  { id: "ach_hardmode_5", cat: "story", name: "Сюжет на нервах", desc: "Дойти до ступени сложности +5 в сюжете.", metric: "hardmode_best_tier", target: 5, reward_tugriki: 500, reward_cases: 2, reward_cosmetic: "title_don" },
-  { id: "ach_hardmode_10", cat: "story", name: "Предел подъезда", desc: "Пройти сюжет на максимальной ступени +5.", metric: "hardmode_best_tier", target: 5, reward_tugriki: 1000, reward_cases: 3, reward_cosmetic: "frame_toxic" },
-  { id: "ach_ap_12", cat: "story", name: "Шкала собрана", desc: "Собрать все 12 AP на ступенях сложности сюжета.", metric: "hardmode_ap", target: 12, reward_tugriki: 800, reward_cases: 0, reward_cosmetic: "frame_neon_hookah" },
-  { id: "ach_dmg_250k", cat: "combat", name: "Урон на весь двор", desc: "Нанести 250 000 чистого урона за всё время.", metric: "total_damage", target: 250000, reward_tugriki: 400, reward_cases: 1, reward_cosmetic: null },
-  { id: "ach_synergy_100", cat: "combat", name: "Комбинатор с опта", desc: "Активировать 100 парных синергий карт.", metric: "synergies_triggered", target: 100, reward_tugriki: 300, reward_cases: 1, reward_cosmetic: null },
-  { id: "ach_summons_150", cat: "combat", name: "Штат Дым'Ока", desc: "Призвать 150 суммонов в боях.", metric: "summons_spawned", target: 150, reward_tugriki: 300, reward_cases: 1, reward_cosmetic: null },
-  { id: "ach_endless_30", cat: "story", name: "Смена 30/30", desc: "Дойти до 30 волны в Бесконечном режиме.", metric: "max_endless_wave", target: 30, reward_tugriki: 500, reward_cases: 2, reward_cosmetic: null },
-  { id: "ach_cases_50", cat: "collection", name: "Кейсозависимость", desc: "Открыть 50 кейсов любого типа.", metric: "cases_opened", target: 50, reward_tugriki: 350, reward_cases: 1, reward_cosmetic: null },
-  { id: "ach_all_leg", cat: "collection", name: "Оптовая закупка", desc: "Собрать 5 Легендарных карт в коллекции.", metric: "legendaries_owned", target: 5, reward_tugriki: 700, reward_cases: 0, reward_cosmetic: "back_foil" },
-  { id: "ach_cards_max", cat: "collection", name: "Десятка — не приговор", desc: "Прокачать 10 карт до максимального 10 уровня.", metric: "cards_at_max", target: 10, reward_tugriki: 600, reward_cases: 1, reward_cosmetic: null },
-  { id: "ach_tugrich_10k", cat: "collection", name: "Тугричный магнат", desc: "Заработать 10 000 Тугриков за всё время.", metric: "tugriki_earned", target: 10000, reward_tugriki: 700, reward_cases: 1, reward_cosmetic: null },
+  { id: "ach_hardmode_1", cat: "story", name: "Слово «нет» знаешь?", desc: "Пройти сюжет на ступени сложности +1.", metric: "hardmode_best_tier", target: 1, reward_tugriki: 250, reward_tugriki_paid: 40, reward_cases: 1, reward_cosmetic: null },
+  { id: "ach_hardmode_5", cat: "story", name: "Сюжет на нервах", desc: "Дойти до ступени сложности +5 в сюжете.", metric: "hardmode_best_tier", target: 5, reward_tugriki: 500, reward_tugriki_paid: 100, reward_cases: 2, reward_cosmetic: "title_don" },
+  { id: "ach_hardmode_10", cat: "story", name: "Предел подъезда", desc: "Пройти сюжет на максимальной ступени +5.", metric: "hardmode_best_tier", target: 5, reward_tugriki: 1000, reward_tugriki_paid: 150, reward_cases: 3, reward_cosmetic: "frame_toxic" },
+  { id: "ach_ap_12", cat: "story", name: "Шкала собрана", desc: "Собрать все 12 AP на ступенях сложности сюжета.", metric: "hardmode_ap", target: 12, reward_tugriki: 800, reward_tugriki_paid: 120, reward_cases: 0, reward_cosmetic: "frame_neon_hookah" },
+  { id: "ach_dmg_250k", cat: "combat", name: "Урон на весь двор", desc: "Нанести 250 000 чистого урона за всё время.", metric: "total_damage", target: 250000, reward_tugriki: 400, reward_tugriki_paid: 60, reward_cases: 1, reward_cosmetic: null },
+  { id: "ach_synergy_100", cat: "combat", name: "Комбинатор с опта", desc: "Активировать 100 парных синергий карт.", metric: "synergies_triggered", target: 100, reward_tugriki: 300, reward_tugriki_paid: 45, reward_cases: 1, reward_cosmetic: null },
+  { id: "ach_summons_150", cat: "combat", name: "Штат Дым'Ока", desc: "Призвать 150 суммонов в боях.", metric: "summons_spawned", target: 150, reward_tugriki: 300, reward_tugriki_paid: 45, reward_cases: 1, reward_cosmetic: null },
+  { id: "ach_endless_30", cat: "story", name: "Смена 30/30", desc: "Дойти до 30 волны в Бесконечном режиме.", metric: "max_endless_wave", target: 30, reward_tugriki: 500, reward_tugriki_paid: 80, reward_cases: 2, reward_cosmetic: null },
+  { id: "ach_cases_50", cat: "collection", name: "Кейсозависимость", desc: "Открыть 50 кейсов любого типа.", metric: "cases_opened", target: 50, reward_tugriki: 350, reward_tugriki_paid: 50, reward_cases: 1, reward_cosmetic: null },
+  { id: "ach_all_leg", cat: "collection", name: "Оптовая закупка", desc: "Собрать 5 Легендарных карт в коллекции.", metric: "legendaries_owned", target: 5, reward_tugriki: 700, reward_tugriki_paid: 90, reward_cases: 0, reward_cosmetic: "back_foil" },
+  { id: "ach_cards_max", cat: "collection", name: "Десятка — не приговор", desc: "Прокачать 10 карт до максимального 10 уровня.", metric: "cards_at_max", target: 10, reward_tugriki: 600, reward_tugriki_paid: 80, reward_cases: 1, reward_cosmetic: null },
+  { id: "ach_tugrich_10k", cat: "collection", name: "Тугричный магнат", desc: "Заработать 10 000 Тугриков за всё время.", metric: "tugriki_earned", target: 10000, reward_tugriki: 700, reward_tugriki_paid: 80, reward_cases: 1, reward_cosmetic: null },
 ].map((a) => ({ ...a, icon: `/game/assets/ach/${a.id}.webp` }));
 
 const ACHIEVEMENTS: AnyObj[] = [...((META.achievements as AnyObj[]) || []), ...EXTRA_ACHIEVEMENTS];
@@ -885,6 +885,11 @@ export async function awardRunRewards(env: Env, args: AnyObj): Promise<AnyObj> {
     endless_waves: mode === "endless" && battleWon ? 1 : 0,
     case_files: caseFilesClosed,
   });
+  applyWeeklyQuestProgress(stats, {
+    bosses: battleWon && enemyKind === "boss" && damage > 0 ? 1 : 0,
+    synergies: Math.max(0, synergiesTriggered),
+    damage: Math.max(0, damage),
+  });
 
   // Only changed top-level stats keys are written; heroes/cosmetics are left untouched.
   const statsPatch: AnyObj = {};
@@ -1469,6 +1474,7 @@ export async function claimAchievement(
   const target = int(ach.target);
 
   const rewardTugriki = int(ach.reward_tugriki);
+  const rewardZt = Math.max(0, int(ach.reward_tugriki_paid));
   const rewardCases = int(ach.reward_cases);
   const rawCosmetic = ach.reward_cosmetic ? String(ach.reward_cosmetic) : "";
   const cosmeticId = rawCosmetic && cosmeticSlot(rawCosmetic) ? rawCosmetic : "";
@@ -1481,6 +1487,7 @@ export async function claimAchievement(
       env,
       `UPDATE player_meta SET
          tugriki = MAX(0, tugriki + ?),
+         tugriki_paid = MAX(0, COALESCE(tugriki_paid, 0) + ?),
          stats = json_set(COALESCE(stats, '{}'), '$.free_standard_cases',
            CAST(COALESCE(json_extract(stats, '$.free_standard_cases'), 0) + ? AS INTEGER)),
          owned_cosmetics = CASE
@@ -1493,7 +1500,8 @@ export async function claimAchievement(
            SELECT 1 FROM player_achievements
            WHERE user_id = ? AND achievement_id = ? AND claimed = 0 AND progress >= ?
          )`,
-      rewardTugriki,
+      rewardTugriki + rewardZt,
+      rewardZt,
       rewardCases,
       cosmeticId,
       JSON.stringify(cosmeticId),
@@ -1648,6 +1656,152 @@ export async function claimDailyQuest(env: Env, userId: number, questId: string)
       await addSeasonPassXp(env, uid, 50).catch(() => undefined);
       const fresh = await getOrCreateMetaProfile(env, uid);
       return { ok: true, tugriki: fresh.tugriki, reward, bp_xp: 50, daily_quests: dq };
+    }
+  }
+  return { ok: false, error: "Не удалось получить награду" };
+}
+
+// ---------------------------------------------------------------------------
+// Weekly quests (4 quests/week, Monday UTC+7 reset — free 💠 ЗТ like Fortnite!)
+// ---------------------------------------------------------------------------
+
+interface WeeklyQuestDef {
+  id: string;
+  metric: "bosses" | "damage" | "synergies" | "cases";
+  title: string;
+  goal: number;
+  reward_tugriki: number;
+  reward_zt: number;
+  bp_xp: number;
+}
+
+const WEEKLY_QUEST_POOL: WeeklyQuestDef[] = [
+  { id: "wq_bosses", metric: "bosses", title: "Победи 10 боссов за неделю", goal: 10, reward_tugriki: 250, reward_zt: 35, bp_xp: 120 },
+  { id: "wq_damage", metric: "damage", title: "Нанеси 10 000 урона за неделю", goal: 10000, reward_tugriki: 250, reward_zt: 35, bp_xp: 120 },
+  { id: "wq_synergy", metric: "synergies", title: "Активируй 15 синергий за неделю", goal: 15, reward_tugriki: 200, reward_zt: 35, bp_xp: 120 },
+  { id: "wq_cases", metric: "cases", title: "Открой 5 кейсов за неделю", goal: 5, reward_tugriki: 200, reward_zt: 35, bp_xp: 120 },
+];
+
+export function utc7WeekKey(now = Date.now()): string {
+  const shifted = new Date(now + 7 * 3600_000);
+  const dow = (shifted.getUTCDay() + 6) % 7; // Monday = 0
+  shifted.setUTCDate(shifted.getUTCDate() - dow);
+  return shifted.toISOString().slice(0, 10);
+}
+
+export function ensureWeeklyQuests(stats: AnyObj, week = utc7WeekKey()): { week: string; quests: AnyObj[] } {
+  const cur = stats?.weekly_quests;
+  if (cur && cur.week === week && Array.isArray(cur.quests) && cur.quests.length === WEEKLY_QUEST_POOL.length) {
+    return cur;
+  }
+  const next = {
+    week,
+    quests: WEEKLY_QUEST_POOL.map((d) => ({
+      id: d.id,
+      metric: d.metric,
+      title: d.title,
+      goal: d.goal,
+      reward_tugriki: d.reward_tugriki,
+      reward_zt: d.reward_zt,
+      bp_xp: d.bp_xp,
+      progress: 0,
+      claimed: false,
+    })),
+  };
+  if (stats) stats.weekly_quests = next;
+  return next;
+}
+
+export function applyWeeklyQuestProgress(stats: AnyObj, deltas: Partial<Record<WeeklyQuestDef["metric"], number>>): boolean {
+  const wq = ensureWeeklyQuests(stats);
+  let changed = false;
+  for (const q of wq.quests) {
+    const inc = Math.max(0, int(deltas[q.metric as WeeklyQuestDef["metric"]]));
+    if (inc > 0 && !q.claimed && q.progress < q.goal) {
+      q.progress = Math.min(q.goal, int(q.progress) + inc);
+      changed = true;
+    }
+  }
+  stats.weekly_quests = wq;
+  return changed;
+}
+
+export async function syncWeeklyQuests(
+  env: Env,
+  userId: number,
+  deltas: Partial<Record<WeeklyQuestDef["metric"], number>>,
+): Promise<void> {
+  const uid = int(userId);
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const prof = await getOrCreateMetaProfile(env, uid);
+    const rawRow = await first<{ raw_stats: string }>(
+      env,
+      "SELECT COALESCE(stats, '{}') AS raw_stats FROM player_meta WHERE user_id = ?",
+      uid,
+    );
+    const expectedStats = rawRow?.raw_stats ?? "{}";
+    const stats: AnyObj = { ...prof.stats };
+    if (!applyWeeklyQuestProgress(stats, deltas)) return;
+    const changed = await run(
+      env,
+      "UPDATE player_meta SET stats = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND COALESCE(stats, '{}') = ?",
+      JSON.stringify(stats),
+      uid,
+      expectedStats,
+    );
+    if (changed === 1) return;
+  }
+}
+
+export async function claimWeeklyQuest(env: Env, userId: number, questId: string): Promise<AnyObj> {
+  const uid = int(userId);
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const prof = await getOrCreateMetaProfile(env, uid);
+    const rawRow = await first<{ raw_stats: string }>(
+      env,
+      "SELECT COALESCE(stats, '{}') AS raw_stats FROM player_meta WHERE user_id = ?",
+      uid,
+    );
+    const expectedStats = rawRow?.raw_stats ?? "{}";
+    const stats: AnyObj = { ...prof.stats };
+    const wq = ensureWeeklyQuests(stats);
+    const q = wq.quests.find((x) => x.id === questId);
+    if (!q) return { ok: false, error: "Еженедельное задание не найдено" };
+    if (q.claimed) return { ok: false, error: "Награда уже получена" };
+    if (int(q.progress) < int(q.goal)) return { ok: false, error: "Задание ещё не выполнено" };
+
+    q.claimed = true;
+    stats.weekly_quests = wq;
+    const rewardTug = Math.max(0, int(q.reward_tugriki));
+    const rewardZt = Math.max(0, int(q.reward_zt));
+    const bpXp = Math.max(0, int(q.bp_xp || 120));
+    const changed = await run(
+      env,
+      `UPDATE player_meta
+          SET stats = ?,
+              tugriki = MAX(0, tugriki + ?),
+              tugriki_paid = MAX(0, COALESCE(tugriki_paid, 0) + ?),
+              updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = ? AND COALESCE(stats, '{}') = ?`,
+      JSON.stringify(stats),
+      rewardTug + rewardZt,
+      rewardZt,
+      uid,
+      expectedStats,
+    );
+    if (changed === 1) {
+      await addSeasonPassXp(env, uid, bpXp).catch(() => undefined);
+      const fresh = await getOrCreateMetaProfile(env, uid);
+      return {
+        ok: true,
+        profile: fresh,
+        tugriki: fresh.tugriki,
+        tugriki_paid: fresh.tugriki_paid,
+        reward_tugriki: rewardTug,
+        reward_zt: rewardZt,
+        bp_xp: bpXp,
+        weekly_quests: wq,
+      };
     }
   }
   return { ok: false, error: "Не удалось получить награду" };

@@ -2,7 +2,7 @@ import type { Env } from "../env";
 import type { AnyObj } from "../types";
 import { baseGameConfig } from "../game/config";
 import { all, batch, first, jparse, run, stmt } from "./client";
-import { addTugriki, getOrCreateMetaProfile, syncAchievementMetrics, syncDailyQuests } from "./meta";
+import { addTugriki, getOrCreateMetaProfile, syncAchievementMetrics, syncDailyQuests, syncWeeklyQuests } from "./meta";
 import { addSeasonPassXp, tryConsumeVipFreeReroll } from "./monetization";
 
 const META = baseGameConfig().meta_config as AnyObj;
@@ -509,7 +509,9 @@ async function caseResponse(env: Env, uid: number, row: CasePurchaseRow): Promis
     pity: await getPityStates(env, uid),
     cards: await getPlayerCards(env, uid),
     tugriki: Number(fresh.tugriki),
+    tugriki_paid: Number(fresh.tugriki_paid || 0),
     free_standard_cases: Math.max(0, Math.trunc(Number(((fresh.stats ?? {}) as AnyObj).free_standard_cases ?? 0))),
+    free_vip_cases: Math.max(0, Math.trunc(Number(((fresh.stats ?? {}) as AnyObj).free_vip_cases ?? 0))),
   };
 }
 
@@ -632,8 +634,11 @@ export async function openCaseBanner(
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const prof = await getOrCreateMetaProfile(env, uid);
     const stats = (prof.stats ?? {}) as AnyObj;
-    const freeBefore = bannerId === "standard"
-      ? Math.max(0, Math.trunc(Number(stats.free_standard_cases ?? 0)))
+    const freeKey = bannerId === "standard"
+      ? "free_standard_cases"
+      : bannerId === "vip" ? "free_vip_cases" : "";
+    const freeBefore = freeKey
+      ? Math.max(0, Math.trunc(Number(stats[freeKey] ?? 0)))
       : 0;
     const paidPulls = pulls - Math.min(pulls, freeBefore);
     const totalCost = price * paidPulls;
@@ -644,7 +649,7 @@ export async function openCaseBanner(
       await resetCaseClaim(env, uid, purchaseId, activeLease.args[2] as string, activeLease.args[3] as number);
       return {
         ok: false,
-        error: isPaidBanner ? `Не хватает ${totalCost} Звёздных Тугриков` : `Не хватает ${totalCost} заработанных Тугриков`,
+        error: isPaidBanner ? `Не хватает ${totalCost} 💠 ЗТ (Звёздных Тугриков)` : `Не хватает ${totalCost} заработанных Тугриков`,
         purchase_id: purchaseId,
       };
     }
@@ -722,13 +727,13 @@ export async function openCaseBanner(
 
     const usedFree = Math.min(pulls, freeBefore);
     const stmts: D1PreparedStatement[] = [];
-    if (usedFree > 0) {
+    if (usedFree > 0 && freeKey) {
       stmts.push(stmt(
         env,
         `UPDATE player_meta
-            SET tugriki = CASE WHEN COALESCE(json_extract(stats, '$.free_standard_cases'), 0) >= ? THEN tugriki ELSE -1 END,
-                stats = json_set(COALESCE(stats, '{}'), '$.free_standard_cases',
-                  CAST(COALESCE(json_extract(stats, '$.free_standard_cases'), 0) - ? AS INTEGER)),
+            SET tugriki = CASE WHEN COALESCE(json_extract(stats, '$.${freeKey}'), 0) >= ? THEN tugriki ELSE -1 END,
+                stats = json_set(COALESCE(stats, '{}'), '$.${freeKey}',
+                  CAST(COALESCE(json_extract(stats, '$.${freeKey}'), 0) - ? AS INTEGER)),
                 updated_at = CURRENT_TIMESTAMP
           WHERE user_id = ? AND ${activeLease.sql}`,
         usedFree,
@@ -841,6 +846,7 @@ export async function openCaseBanner(
     await syncAchievementMetrics(env, uid, { cases_opened: pulls });
     await syncCollectionAchievements(env, uid);
     await syncDailyQuests(env, uid, { cases: pulls });
+    await syncWeeklyQuests(env, uid, { cases: pulls });
     await addSeasonPassXp(env, uid, 15 * pulls).catch(() => undefined);
     return caseResponse(env, uid, done);
   }

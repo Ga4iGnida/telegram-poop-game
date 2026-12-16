@@ -118,6 +118,7 @@ async function grantRewardBundle(env: Env, userId: number, rw: RewardBundle): Pr
   const tug = Math.max(0, Math.trunc(Number(rw.tugriki || 0)));
   const tugPaid = Math.max(0, Math.trunc(Number(rw.tugriki_paid || 0)));
   const freeCases = Math.max(0, Math.trunc(Number(rw.free_cases || 0)));
+  const freeVipCases = Math.max(0, Math.trunc(Number(rw.free_vip_cases || 0)));
   const bpXp = Math.max(0, Math.trunc(Number(rw.bp_xp || 0)));
   const cosmetic = rw.cosmetic ? String(rw.cosmetic) : "";
 
@@ -135,27 +136,31 @@ async function grantRewardBundle(env: Env, userId: number, rw: RewardBundle): Pr
   if (tug + cosRefund > 0) granted.tugriki = tug + cosRefund;
   if (tugPaid > 0) granted.tugriki_paid = tugPaid;
   if (freeCases > 0) granted.free_cases = freeCases;
+  if (freeVipCases > 0) granted.free_vip_cases = freeVipCases;
   if (bpXp > 0) granted.bp_xp = bpXp;
 
   const stmts: D1PreparedStatement[] = [];
-  if (totalTug > 0 || tugPaid > 0 || freeCases > 0 || granted.cosmetic) {
+  if (totalTug > 0 || tugPaid > 0 || freeCases > 0 || freeVipCases > 0 || granted.cosmetic) {
     stmts.push(stmt(
       env,
       `UPDATE player_meta
           SET tugriki = MAX(0, tugriki + ?),
               tugriki_paid = MAX(0, COALESCE(tugriki_paid, 0) + ?),
               owned_cosmetics = ?,
-              stats = CASE WHEN ? > 0
-                THEN json_set(COALESCE(stats, '{}'), '$.free_standard_cases',
-                  CAST(COALESCE(json_extract(stats, '$.free_standard_cases'), 0) + ? AS INTEGER))
-                ELSE stats END,
+              stats = json_set(
+                COALESCE(stats, '{}'),
+                '$.free_standard_cases',
+                CAST(COALESCE(json_extract(stats, '$.free_standard_cases'), 0) + ? AS INTEGER),
+                '$.free_vip_cases',
+                CAST(COALESCE(json_extract(stats, '$.free_vip_cases'), 0) + ? AS INTEGER)
+              ),
               updated_at = CURRENT_TIMESTAMP
         WHERE user_id = ?`,
       totalTug,
       tugPaid,
       JSON.stringify(ownedCos),
       freeCases,
-      freeCases,
+      freeVipCases,
       uid,
     ));
   }
@@ -191,8 +196,33 @@ export async function addSeasonPassXp(env: Env, userId: number, xpGain: number):
 }
 
 export async function grantPurchaseEntitlements(env: Env, userId: number, product: PaymentProduct): Promise<void> {
-  if (!product.vipDays && !product.seasonPremium && !product.oneTime) return;
   const uid = Math.trunc(Number(userId));
+  if (product.freeStandardCases || product.freeVipCases) {
+    await grantRewardBundle(env, uid, {
+      free_cases: product.freeStandardCases || 0,
+      free_vip_cases: product.freeVipCases || 0,
+    });
+  }
+  if (product.cosmeticGrant && product.cosmeticGrant.id) {
+    const prof = await getOrCreateMetaProfile(env, uid);
+    const owned = Array.isArray(prof.owned_cosmetics) ? [...prof.owned_cosmetics] : [];
+    const cid = product.cosmeticGrant.id;
+    const slotPath = "$." + JSON.stringify(product.cosmeticGrant.slot);
+    if (!owned.includes(cid)) owned.push(cid);
+    await run(
+      env,
+      `UPDATE player_meta
+          SET owned_cosmetics = ?,
+              selected_cosmetics = json_set(COALESCE(selected_cosmetics, '{}'), ?, ?),
+              updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = ?`,
+      JSON.stringify(owned),
+      slotPath,
+      cid,
+      uid,
+    );
+  }
+  if (!product.vipDays && !product.seasonPremium && !product.oneTime) return;
   const row = await ensureMonetizationRow(env, uid);
   if (!row) return;
 
@@ -220,8 +250,37 @@ export async function grantPurchaseEntitlements(env: Env, userId: number, produc
 }
 
 export async function revokePurchaseEntitlements(env: Env, userId: number, product: PaymentProduct): Promise<void> {
-  if (!product.vipDays && !product.seasonPremium && !product.oneTime) return;
   const uid = Math.trunc(Number(userId));
+  if (product.freeStandardCases || product.freeVipCases) {
+    await run(
+      env,
+      `UPDATE player_meta
+          SET stats = json_set(
+                COALESCE(stats, '{}'),
+                '$.free_standard_cases',
+                MAX(0, CAST(COALESCE(json_extract(stats, '$.free_standard_cases'), 0) - ? AS INTEGER)),
+                '$.free_vip_cases',
+                MAX(0, CAST(COALESCE(json_extract(stats, '$.free_vip_cases'), 0) - ? AS INTEGER))
+              ),
+              updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = ?`,
+      product.freeStandardCases || 0,
+      product.freeVipCases || 0,
+      uid,
+    );
+  }
+  if (product.cosmeticGrant && product.cosmeticGrant.id) {
+    const prof = await getOrCreateMetaProfile(env, uid);
+    const cid = product.cosmeticGrant.id;
+    const owned = (Array.isArray(prof.owned_cosmetics) ? prof.owned_cosmetics : []).filter((x) => x !== cid);
+    await run(
+      env,
+      "UPDATE player_meta SET owned_cosmetics = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
+      JSON.stringify(owned),
+      uid,
+    );
+  }
+  if (!product.vipDays && !product.seasonPremium && !product.oneTime) return;
   const row = await ensureMonetizationRow(env, uid);
   if (!row) return;
 
@@ -247,6 +306,46 @@ export async function revokePurchaseEntitlements(env: Env, userId: number, produ
     JSON.stringify([...boughtOnce]),
     uid,
   );
+}
+
+export async function buyProductWithZt(env: Env, userId: number, product: PaymentProduct): Promise<AnyObj> {
+  const uid = Math.trunc(Number(userId));
+  const price = Math.max(0, Math.trunc(Number(product.ztPrice || 0)));
+  if (price <= 0) return { ok: false, error: "Этот товар нельзя купить за 💠 ЗТ" };
+  const row = await ensureMonetizationRow(env, uid);
+  if (!row) return { ok: false, error: "Магазин временно недоступен" };
+  const boughtOnce = jparse<string[]>(row.bought_once, []);
+  if (product.oneTime && boughtOnce.includes(product.sku)) {
+    return { ok: false, error: "Этот набор уже куплен" };
+  }
+  if (product.seasonPremium === SEASON_ID && row.bp_premium) {
+    return { ok: false, error: "Премиум Пропуск Смены уже активен" };
+  }
+  await getOrCreateMetaProfile(env, uid);
+  const charged = await run(
+    env,
+    `UPDATE player_meta
+        SET tugriki = tugriki - ?,
+            tugriki_paid = tugriki_paid - ?,
+            updated_at = CURRENT_TIMESTAMP
+      WHERE user_id = ? AND tugriki >= ? AND COALESCE(tugriki_paid, 0) >= ?`,
+    price,
+    price,
+    uid,
+    price,
+    price,
+  );
+  if (charged !== 1) {
+    return { ok: false, error: `Нужно ${price} 💠 ЗТ (Звёздных тугриков)` };
+  }
+  await grantPurchaseEntitlements(env, uid, product);
+  return {
+    ok: true,
+    sku: product.sku,
+    spent_zt: price,
+    profile: await getOrCreateMetaProfile(env, uid),
+    monetization: await getMonetizationState(env, uid),
+  };
 }
 
 export async function hasBoughtOneTimeSku(env: Env, userId: number, sku: string): Promise<boolean> {
@@ -513,6 +612,7 @@ export async function claimAllPassRewards(env: Env, userId: number): Promise<Any
     if (g.tugriki) total.tugriki = (total.tugriki || 0) + g.tugriki;
     if (g.tugriki_paid) total.tugriki_paid = (total.tugriki_paid || 0) + g.tugriki_paid;
     if (g.free_cases) total.free_cases = (total.free_cases || 0) + g.free_cases;
+    if (g.free_vip_cases) total.free_vip_cases = (total.free_vip_cases || 0) + g.free_vip_cases;
     if (g.cosmetic) cosmetics.push(g.cosmetic);
   }
   return {
