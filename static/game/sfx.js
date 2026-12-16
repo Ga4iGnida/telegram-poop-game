@@ -11,6 +11,7 @@ window.GameSFX = (() => {
   let sfxGainNode = null;
   let musicGainNode = null;
   let musicFilterNode = null;
+  let masterCompNode = null;
   let noiseBuffer = null;
 
   let schedulerId = null;
@@ -136,12 +137,24 @@ window.GameSFX = (() => {
       musicFilterNode.frequency.value = 2200;
       musicFilterNode.Q.value = 0.7;
 
-      sfxGainNode.connect(ctx.destination);
+      const outNode = typeof ctx.createDynamicsCompressor === "function"
+        ? (masterCompNode = ctx.createDynamicsCompressor())
+        : ctx.destination;
+      if (masterCompNode) {
+        masterCompNode.threshold.value = -10;
+        masterCompNode.knee.value = 18;
+        masterCompNode.ratio.value = 6;
+        masterCompNode.attack.value = 0.005;
+        masterCompNode.release.value = 0.14;
+        masterCompNode.connect(ctx.destination);
+      }
+
+      sfxGainNode.connect(outNode);
       musicGainNode.connect(musicFilterNode);
-      musicFilterNode.connect(ctx.destination);
+      musicFilterNode.connect(outNode);
       syncBusGains();
     }
-    if (ctx.state === "suspended") {
+    if (ctx.state === "suspended" || ctx.state === "interrupted") {
       ctx.resume().catch(() => {});
     }
     return ctx;
@@ -817,6 +830,37 @@ window.GameSFX = (() => {
       sfxNoise(0, 0.07, 0.075, 1200, "lowpass");
       sfxTone(0, jitter(base, 0.07), 0.13, "sawtooth", 0.085, 58);
       sfxTone(0.02, jitter(base * 1.6, 0.06), 0.07, "square", 0.04, 95);
+    },
+    isAudible() {
+      return Boolean(masterEnabled && (sfxVolume > 0 || musicVolume > 0));
+    },
+    error() {
+      if (!canPlaySfx("error", 80)) return;
+      sfxTone(0, 220, 0.09, "sawtooth", 0.06, 150);
+      sfxTone(0.08, 165, 0.14, "sawtooth", 0.065, 110);
+    },
+    coinClink() {
+      sfxTone(0, 1318, 0.055, "square", 0.045);
+      sfxTone(0.05, 1760, 0.12, "triangle", 0.055);
+    },
+    purchase() {
+      [587, 784, 988, 1175].forEach((f, i) => sfxTone(i * 0.045, f, 0.12, "triangle", 0.06));
+      sfxNoise(0.08, 0.08, 0.03, 4000, "highpass");
+    },
+    dailyClaim() {
+      [523, 659, 784, 1047, 1318].forEach((f, i) => {
+        sfxTone(i * 0.05, f, 0.14, "triangle", 0.065);
+      });
+    },
+    levelUp() {
+      [440, 554, 659, 880, 1109].forEach((f, i) => {
+        sfxTone(i * 0.055, f, 0.15, "square", 0.045);
+        sfxTone(i * 0.055, f * 0.5, 0.15, "triangle", 0.05);
+      });
+    },
+    rouletteTick(pitch = 1) {
+      const f = Math.max(320, Math.min(1800, 680 * (Number(pitch) || 1)));
+      sfxTone(0, jitter(f, 0.03), 0.025, "square", 0.032);
     },
   };
 })();

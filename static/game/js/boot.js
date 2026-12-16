@@ -234,6 +234,28 @@ document.querySelectorAll("[data-goto]").forEach((btn) => {
     showScreen(btn.dataset.goto);
   };
 });
+document.querySelectorAll("#bottom-nav [data-nav]").forEach((btn) => {
+  btn.onclick = () => {
+    sfx("click");
+    const target = btn.dataset.nav;
+    if (target === "menu") {
+      if (typeof renderMenuProfile === "function") renderMenuProfile();
+      showScreen("menu");
+    } else if (target === "deckbuilder") {
+      if (typeof renderDeckBuilder === "function") renderDeckBuilder();
+      showScreen("deckbuilder");
+    } else if (target === "shop") {
+      if (typeof renderShopScreen === "function") renderShopScreen();
+      showScreen("shop");
+    } else if (target === "events") {
+      if (typeof showEventsHub === "function") showEventsHub();
+      else showScreen("events");
+    } else if (target === "profile") {
+      if (typeof renderProfileScreen === "function") renderProfileScreen();
+      showScreen("profile");
+    }
+  };
+});
 document.querySelectorAll("#story-tabs .db-filter-btn").forEach((btn) => {
   btn.onclick = () => {
     window.GameSFX.click();

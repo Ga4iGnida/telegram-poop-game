@@ -6,6 +6,7 @@ import { all, batch, first, jparse, run, stmt } from "./client";
 import { seedStarterCards } from "./shop";
 import { claimRunReward } from "./scores";
 import { recordCampaignProgress } from "./campaign";
+import { addSeasonPassXp } from "./monetization";
 
 // Meta constants live in config.json (meta_config) except the few pure Python
 // constants (story reward table, ally XP curve, mode coefficients, hardmode AP rules).
@@ -1644,8 +1645,9 @@ export async function claimDailyQuest(env: Env, userId: number, questId: string)
       expectedStats,
     );
     if (changed === 1) {
+      await addSeasonPassXp(env, uid, 50).catch(() => undefined);
       const fresh = await getOrCreateMetaProfile(env, uid);
-      return { ok: true, tugriki: fresh.tugriki, reward, daily_quests: dq };
+      return { ok: true, tugriki: fresh.tugriki, reward, bp_xp: 50, daily_quests: dq };
     }
   }
   return { ok: false, error: "Не удалось получить награду" };

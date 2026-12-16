@@ -1360,6 +1360,70 @@ function renderDossier() {
     tb.setAttribute("aria-selected", selected ? "true" : "false");
   });
   list.innerHTML = "";
+  if (dossierTab === "heroes") {
+    const mc = (CONFIG && CONFIG.meta_config) || {};
+    const roster = Array.isArray(mc.hero_roster) && mc.hero_roster.length
+      ? mc.hero_roster
+      : Object.values((CONFIG && CONFIG.heroes) || {});
+    const unlocked = new Set((META && META.profile && META.profile.unlocked_heroes) || ["tanya"]);
+    const activeHero = (META && META.profile && META.profile.active_hero) || "tanya";
+    const unlockHints = {
+      liza: "Откроется после Акта I",
+      rita: "Откроется после Акта II",
+      jenya: "Откроется после Акта III",
+      alisa: "Откроется после Акта IV",
+      dasha: "Откроется в сюжетной кампании",
+    };
+    list.innerHTML = `<div class="muted" style="margin-bottom:8px;">Главные герои кампании. Разблокированные герои доступны как основной боец или напарник.</div>` +
+      roster.map((h) => {
+        const hDef = (CONFIG && CONFIG.heroes && CONFIG.heroes[h.id]) || h || {};
+        const isUnl = unlocked.has(h.id);
+        const isAct = h.id === activeHero;
+        const passive = hDef.passive || {};
+        const ult = hDef.ult || {};
+        const uCards = (hDef.unique_cards || []).map((c) => c.name).filter(Boolean).join(", ");
+        const ava = h.avatar || hDef.avatar || "/game/assets/chars/tanya.webp";
+        const badge = isAct
+          ? `<span class="meta-chip meta-chip-lv">АКТИВЕН</span>`
+          : isUnl
+            ? `<button class="btn-small btn-dossier-select-hero" data-hid="${escHtml(h.id)}" type="button">ВЫБРАТЬ</button>`
+            : `<span class="meta-chip">🔒 ЗАКРЫТ</span>`;
+        return `<div class="dossier-hero-card ${isUnl ? "is-unlocked" : "is-locked"} ${isAct ? "is-active-hero" : ""}">
+          <img class="dossier-hero-ava" src="${escHtml(ava)}" onerror="this.src='/game/assets/chars/tanya.webp'" alt="${escHtml(h.name || hDef.name || "")}" />
+          <div class="dossier-hero-body">
+            <div class="dossier-hero-head">
+              <div>
+                <strong>${escHtml(h.name || hDef.name || h.id)}</strong>
+                <div class="dossier-hero-role">${escHtml(h.role || hDef.role || "")}${hDef.max_hp ? ` · ${hDef.max_hp} HP` : ""}</div>
+              </div>
+              ${badge}
+            </div>
+            ${hDef.bio ? `<div class="muted dossier-hero-line">${escHtml(hDef.bio)}</div>` : ""}
+            ${passive.desc ? `<div class="dossier-hero-line"><b>Пассивка${passive.name ? ` «${escHtml(passive.name)}»` : ""}:</b> ${escHtml(passive.desc)}</div>` : ""}
+            ${ult.name ? `<div class="dossier-hero-line"><b>Ульта «${escHtml(ult.name)}»:</b> ${escHtml(ult.desc || "")}</div>` : ""}
+            ${uCards ? `<div class="muted dossier-hero-line"><b>Фирменные карты:</b> ${escHtml(uCards)}</div>` : ""}
+            ${!isUnl ? `<div class="dossier-hero-lock">${escHtml(h.unlock_hint || unlockHints[h.id] || "Откроется по ходу кампании")}</div>` : ""}
+          </div>
+        </div>`;
+      }).join("");
+    list.querySelectorAll(".btn-dossier-select-hero").forEach((btn) => {
+      btn.onclick = async () => {
+        const hid = btn.dataset.hid;
+        if (!hid || btn.disabled || typeof metaApiPost !== "function") return;
+        btn.disabled = true;
+        const allies = typeof getActiveAllies === "function" ? getActiveAllies(hid) : ["liza", "rita"].filter((x) => x !== hid);
+        const res = await metaApiPost("/api/game/meta/loadout", { hero_id: hid, allies });
+        btn.disabled = false;
+        if (!res.ok) return showToast(res.error || "Не удалось выбрать героя", "error");
+        META.profile = res.profile;
+        sfx("ally");
+        showToast(`Активный герой: ${(CONFIG?.heroes?.[hid]?.name) || hid}`, "stamp");
+        renderDossier();
+        if (typeof renderMenuProfile === "function") renderMenuProfile();
+      };
+    });
+    return;
+  }
   if (dossierTab === "main") {
     list.insertAdjacentHTML("beforeend", renderCaseArchiveCard());
     const secretClears = (META && META.profile && META.profile.stats && META.profile.stats.secret_boss_clears) || {};

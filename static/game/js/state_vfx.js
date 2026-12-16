@@ -700,6 +700,7 @@ function showScreen(name) {
   if ($("modal-ally")) $("modal-ally").classList.add("hidden");
   Object.values(screens).forEach((el) => el.classList.remove("active"));
   if (screens[name]) screens[name].classList.add("active");
+  if (typeof syncBottomNav === "function") syncBottomNav(name);
   if (name === "end" && screens.end) screens.end.scrollTop = 0;
   if (name !== "battle" && name !== "reward" && name !== "end" && document.body) {
     delete document.body.dataset.biome;
@@ -2253,9 +2254,58 @@ function checkAchievementToasts(achs) {
   });
 }
 
+function syncBottomNav(name) {
+  const nav = $("bottom-nav");
+  if (!nav) return;
+  const hideOn = name === "battle" || name === "reward" || name === "end";
+  nav.classList.toggle("hidden", hideOn);
+  const app = $("app");
+  if (app) app.classList.toggle("has-bottom-nav", !hideOn);
+  const map = {
+    menu: "menu",
+    story: "menu",
+    tutorial: "menu",
+    dossier: "menu",
+    deckbuilder: "deckbuilder",
+    shop: "shop",
+    events: "events",
+    leaderboard: "events",
+    profile: "profile",
+    achievements: "profile",
+  };
+  const activeKey = map[name] || "menu";
+  nav.querySelectorAll("[data-nav]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.nav === activeKey);
+  });
+}
+
+function syncBottomNavBadges() {
+  const shopNotifs = typeof getShopNotifCounts === "function" ? getShopNotifCounts() : { total: 0 };
+  const t = (META && META.talents) || {};
+  const readyAchs = (META && Array.isArray(META.achievements)) ? META.achievements.filter((a) => a.ready).length : 0;
+  const profCount = (Number(t.skill_points_avail) || 0) + (Number(t.ascendancy_points_avail) || 0) + readyAchs;
+  const setB = (id, count) => {
+    const el = $(id);
+    if (!el) return;
+    if (count > 0) {
+      el.textContent = count > 9 ? "9+" : String(count);
+      el.classList.remove("hidden");
+    } else {
+      el.textContent = "";
+      el.classList.add("hidden");
+    }
+  };
+  setB("nav-badge-shop", shopNotifs.total || 0);
+  setB("nav-badge-profile", profCount);
+}
+
 function renderMenuProfile() {
   const nameTxt = PLAYER.username ? `${PLAYER.display_name} (@${PLAYER.username})` : PLAYER.display_name;
-  $("player-name-label").textContent = nameTxt;
+  const vipActive = Boolean(META && META.monetization && META.monetization.vip && META.monetization.vip.active);
+  const nameEl = $("player-name-label");
+  if (nameEl) {
+    nameEl.innerHTML = `${escHtml(nameTxt)}${vipActive ? ` <span class="vip-pill">VIP</span>` : ""}`;
+  }
   const best = PLAYER.stats ? (PLAYER.stats.leaderboard_score ?? PLAYER.stats.best_score) : 0;
   const wins = PLAYER.stats ? PLAYER.stats.wins_count : 0;
   $("player-best-label").textContent = `Рекорд: ${best} · Побед: ${wins}`;
@@ -2293,7 +2343,7 @@ function renderMenuProfile() {
     if (shopLbl) {
       shopLbl.textContent = shopNotifs.freeCases > 0
         ? `МАГАЗИН (FREE!)`
-        : shopNotifs.quests > 0 ? `МАГАЗИН (${shopNotifs.quests}!)` : "МАГАЗИН И КЕЙСЫ";
+        : shopNotifs.total > 0 ? `МАГАЗИН (${shopNotifs.total}!)` : "МАГАЗИН И STARS";
     }
     $("btn-shop")?.classList.toggle("has-notif", shopNotifs.total > 0);
     const readyAchs = (META.achievements || []).filter((a) => a.ready).length;
@@ -2301,6 +2351,7 @@ function renderMenuProfile() {
     if (achLbl) achLbl.textContent = readyAchs > 0 ? `ДОСТИЖЕНИЯ (${readyAchs}!)` : "ДОСТИЖЕНИЯ";
     $("btn-achievements")?.classList.toggle("has-notif", readyAchs > 0);
   }
+  syncBottomNavBadges();
 
   const dossierLbl = $("btn-dossier-label");
   if (dossierLbl && typeof getCaseProgress === "function") {

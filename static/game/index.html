@@ -72,8 +72,8 @@
   </script>
   <script src="https://telegram.org/js/games.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="/game/fonts/fonts.css?v=5f92a2f865" />
-  <link rel="stylesheet" href="/game/style.min.css?v=5f92a2f865" />
+  <link rel="stylesheet" href="/game/fonts/fonts.css?v=d20ac552de" />
+  <link rel="stylesheet" href="/game/style.min.css?v=d20ac552de" />
 </head>
 <body>
   <div id="crt-overlay" aria-hidden="true"></div>
@@ -426,9 +426,10 @@
         <button class="btn-small" data-goto="menu">< Назад</button>
       </div>
       <div id="dossier-tabs" class="db-tabs" role="tablist" aria-label="Разделы досье">
-        <button class="db-filter-btn active" data-dossier-tab="main" role="tab" aria-selected="true">ОСНОВНОЕ ДОСЬЕ</button>
+        <button class="db-filter-btn active" data-dossier-tab="main" role="tab" aria-selected="true">БЫВШИЕ (1–12)</button>
+        <button class="db-filter-btn" data-dossier-tab="heroes" role="tab" aria-selected="false">НАШИ (6 ГГ)</button>
         <button class="db-filter-btn" data-dossier-tab="raid" role="tab" aria-selected="false">ИВЕНТ</button>
-        <button class="db-filter-btn" data-dossier-tab="archive" role="tab" aria-selected="false">АРХИВ (БЫВШИЙ РИТЫ)</button>
+        <button class="db-filter-btn" data-dossier-tab="archive" role="tab" aria-selected="false">АРХИВ</button>
       </div>
       <div id="dossier-list" class="scroll-list"></div>
     </section>
@@ -554,7 +555,7 @@
                 <span id="stat-crit-chance" class="combat-stat-pill" title="Крит — шанс критического удара" data-battle-tip-title="Крит" data-battle-tip="Шанс критического удара. Крит наносит повышенный урон (зависит от героя и бонусов) и может лечить или давать Ярость.">КРИТ: 8%</span>
               </div>
               <div id="hero-synergies" class="synergy-row"></div>
-              <button id="btn-ult" class="ult-btn ult-locked" title="Нажми для описания / активации при 100%"><img src="/game/assets/icons/icon_rage.png" class="px-ico-sm" alt="" /> <span>УЛЬТА ?</span></button>
+              <button id="btn-ult" class="ult-btn ult-locked" title="Нажми для описания / активации при 100%"><img src="/game/assets/icons/icon_rage.png" class="px-ico-sm" alt="" /> <span>УЛЬТА 🔒</span></button>
             </div>
           </div>
           <div id="hero-statuses" class="status-row"></div>
@@ -1035,17 +1036,20 @@
       <div id="profile-tab-body" class="profile-tab-body"></div>
     </section>
 
-    <!-- SCREEN 8: SHOP, DAILY SHOWCASE & GENSHIN CASES -->
+    <!-- SCREEN 8: SHOP, STARS, PASS, DAILY SHOWCASE & CASES -->
     <section id="screen-shop" class="screen">
       <div class="screen-header">
-        <button class="btn-small" data-goto="menu">< Назад</button>
-        <h2>Магазин и кейсы</h2>
+        <button class="btn-small" data-goto="menu">&lt; Назад</button>
+        <h2>Магазин</h2>
         <span id="shop-tugriki-pill" class="meta-chip meta-chip-tug">0 Тугр.</span>
       </div>
-      <div id="shop-tabs" class="db-filters">
-        <button class="db-filter-btn active" data-stab="daily">Ежедневная витрина</button>
-        <button class="db-filter-btn" data-stab="cases">Кейсы</button>
-        <button class="db-filter-btn" data-stab="heroes">Герои</button>
+      <div id="shop-tabs" class="db-filters shop-tabs-scroll">
+        <button class="db-filter-btn active" data-stab="stars">⭐ ЗВЁЗДЫ</button>
+        <button class="db-filter-btn" data-stab="pass">🎟 ПРОПУСК</button>
+        <button class="db-filter-btn" data-stab="daily">ВИТРИНА</button>
+        <button class="db-filter-btn" data-stab="cases">КЕЙСЫ</button>
+        <button class="db-filter-btn" data-stab="heroes">ГЕРОИ</button>
+        <button class="db-filter-btn" data-stab="promo">🎁 ПРОМО</button>
       </div>
       <div id="shop-tab-body" class="shop-tab-body"></div>
     </section>
@@ -1053,7 +1057,7 @@
     <!-- SCREEN 9: ACHIEVEMENTS -->
     <section id="screen-achievements" class="screen">
       <div class="screen-header">
-        <button class="btn-small" data-goto="menu">< Назад</button>
+        <button class="btn-small" data-goto="menu">&lt; Назад</button>
         <h2>Достижения</h2>
       </div>
       <div id="ach-tabs" class="db-filters">
@@ -1065,6 +1069,32 @@
       </div>
       <div id="ach-list" class="ach-list"></div>
     </section>
+
+    <!-- PERSISTENT BOTTOM NAVIGATION DOCK -->
+    <nav id="bottom-nav" class="bottom-nav" aria-label="Навигация">
+      <button class="nav-btn active" data-nav="menu" type="button">
+        <img src="/game/assets/icons/icon_home.png" class="px-ico-md" alt="" />
+        <span>Главная</span>
+      </button>
+      <button class="nav-btn" data-nav="deckbuilder" type="button">
+        <img src="/game/assets/icons/icon_shield.png" class="px-ico-md" alt="" />
+        <span>Колода</span>
+      </button>
+      <button class="nav-btn" data-nav="shop" type="button">
+        <img src="/game/assets/icons/icon_crown.png" class="px-ico-md" alt="" />
+        <span>Магазин</span>
+        <span id="nav-badge-shop" class="nav-badge hidden"></span>
+      </button>
+      <button class="nav-btn" data-nav="events" type="button">
+        <img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" />
+        <span>Рейды</span>
+      </button>
+      <button class="nav-btn" data-nav="profile" type="button">
+        <img src="/game/assets/icons/icon_rage.png" class="px-ico-md" alt="" />
+        <span>Профиль</span>
+        <span id="nav-badge-profile" class="nav-badge hidden"></span>
+      </button>
+    </nav>
   </div>
 
   <!-- TastyDrop-style Case Opening Modal -->
@@ -1164,21 +1194,21 @@
     </div>
   </div>
 
-  <script src="/game/sfx.min.js?v=5f92a2f865"></script>
-  <script src="/game/js/state_vfx.min.js?v=5f92a2f865"></script>
-  <script src="/game/js/story_dossier.min.js?v=5f92a2f865"></script>
-  <script src="/game/js/deck.min.js?v=5f92a2f865"></script>
-  <script src="/game/js/raid.min.js?v=5f92a2f865"></script>
-  <script src="/game/js/combat/combat-core.min.js?v=5f92a2f865"></script>
-  <script src="/game/js/combat_dots.min.js?v=5f92a2f865"></script>
-  <script src="/game/js/combat_ults.min.js?v=5f92a2f865"></script>
-  <script src="/game/js/battle.min.js?v=5f92a2f865"></script>
-  <script src="/game/js/live_update.min.js?v=5f92a2f865"></script>
-  <script src="/game/js/events_hub.min.js?v=5f92a2f865"></script>
-  <script src="/game/js/profile_tree.min.js?v=5f92a2f865"></script>
-  <script src="/game/js/shop_cases.min.js?v=5f92a2f865"></script>
-  <script src="/game/js/tutorial_hub.min.js?v=5f92a2f865"></script>
-  <script src="/game/js/result_card.min.js?v=5f92a2f865"></script>
-  <script src="/game/js/boot.min.js?v=5f92a2f865"></script>
+  <script src="/game/sfx.min.js?v=d20ac552de"></script>
+  <script src="/game/js/state_vfx.min.js?v=d20ac552de"></script>
+  <script src="/game/js/story_dossier.min.js?v=d20ac552de"></script>
+  <script src="/game/js/deck.min.js?v=d20ac552de"></script>
+  <script src="/game/js/raid.min.js?v=d20ac552de"></script>
+  <script src="/game/js/combat/combat-core.min.js?v=d20ac552de"></script>
+  <script src="/game/js/combat_dots.min.js?v=d20ac552de"></script>
+  <script src="/game/js/combat_ults.min.js?v=d20ac552de"></script>
+  <script src="/game/js/battle.min.js?v=d20ac552de"></script>
+  <script src="/game/js/live_update.min.js?v=d20ac552de"></script>
+  <script src="/game/js/events_hub.min.js?v=d20ac552de"></script>
+  <script src="/game/js/profile_tree.min.js?v=d20ac552de"></script>
+  <script src="/game/js/shop_cases.min.js?v=d20ac552de"></script>
+  <script src="/game/js/tutorial_hub.min.js?v=d20ac552de"></script>
+  <script src="/game/js/result_card.min.js?v=d20ac552de"></script>
+  <script src="/game/js/boot.min.js?v=d20ac552de"></script>
 </body>
 </html>

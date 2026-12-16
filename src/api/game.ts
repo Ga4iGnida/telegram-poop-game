@@ -9,6 +9,7 @@ import { getOrCreateMetaProfile, getTalentsState, awardRunRewards, markActCleare
 import { getPlayerRelations } from "../db/relations";
 import { getPlayerCards, getDailyShop, getPityStates } from "../db/shop";
 import { getCampaignProgress, recordCampaignProgress } from "../db/campaign";
+import { getMonetizationState } from "../db/monetization";
 import { beginRiskPurchase, claimRiskToken, completeRiskPurchase, getRiskResult, type RiskResult } from "../db/risk";
 import { baseGameConfig, buildGameConfig } from "../game/config";
 import { actForStage, finalCampaignStage, firstStageOfAct } from "../game/campaign";
@@ -98,7 +99,7 @@ export async function getGameConfigJson(_env: Env, overrides: Record<string, any
 
 export async function buildMetaBundle(env: Env, uid: number): Promise<Record<string, unknown>> {
   const profile = await getOrCreateMetaProfile(env, uid);
-  const [talents, allies, cards, daily, pity, achievements, campaign, relations] = await Promise.all([
+  const [talents, allies, cards, daily, pity, achievements, campaign, relations, monetization] = await Promise.all([
     getTalentsState(env, uid),
     getPlayerAllies(env, uid),
     getPlayerCards(env, uid),
@@ -107,8 +108,9 @@ export async function buildMetaBundle(env: Env, uid: number): Promise<Record<str
     getPlayerAchievements(env, uid),
     getCampaignProgress(env, uid, profile),
     getPlayerRelations(env, uid),
+    getMonetizationState(env, uid),
   ]);
-  return { profile, talents, allies, cards, daily_shop: daily, pity, achievements, daily_quests: ensureDailyQuests(profile.stats), campaign, relations };
+  return { profile, talents, allies, cards, daily_shop: daily, pity, achievements, daily_quests: ensureDailyQuests(profile.stats), campaign, relations, monetization };
 }
 
 export async function handleGameConfig(req: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {

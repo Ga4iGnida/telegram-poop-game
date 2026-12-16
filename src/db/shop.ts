@@ -3,6 +3,7 @@ import type { AnyObj } from "../types";
 import { baseGameConfig } from "../game/config";
 import { all, batch, first, jparse, run, stmt } from "./client";
 import { addTugriki, getOrCreateMetaProfile, syncAchievementMetrics, syncDailyQuests } from "./meta";
+import { addSeasonPassXp, tryConsumeVipFreeReroll } from "./monetization";
 
 const META = baseGameConfig().meta_config as AnyObj;
 const CARDS = baseGameConfig().cards as Record<string, AnyObj>;
@@ -136,6 +137,18 @@ export async function getDailyShop(env: Env, userId: number): Promise<AnyObj> {
 export async function rerollDailyShop(env: Env, userId: number): Promise<AnyObj> {
   const uid = Number(userId);
   const owned = await getPlayerCards(env, uid);
+  const shop0 = await getDailyShop(env, uid);
+  if (await tryConsumeVipFreeReroll(env, uid)) {
+    await run(
+      env,
+      "UPDATE player_daily_shop SET slots = ? WHERE user_id = ? AND shop_date = ?",
+      JSON.stringify(buildDailySlots(owned)),
+      uid,
+      String(shop0.shop_date),
+    );
+    const fresh = await getOrCreateMetaProfile(env, uid);
+    return { ok: true, used_vip_free: true, shop: await getDailyShop(env, uid), tugriki: Number(fresh.tugriki) };
+  }
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const prof = await getOrCreateMetaProfile(env, uid);
     const shop = await getDailyShop(env, uid);
@@ -828,6 +841,7 @@ export async function openCaseBanner(
     await syncAchievementMetrics(env, uid, { cases_opened: pulls });
     await syncCollectionAchievements(env, uid);
     await syncDailyQuests(env, uid, { cases: pulls });
+    await addSeasonPassXp(env, uid, 15 * pulls).catch(() => undefined);
     return caseResponse(env, uid, done);
   }
   return { ok: false, error: "Не удалось открыть кейс, попробуйте ещё раз", purchase_id: purchaseId };

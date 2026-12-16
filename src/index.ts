@@ -4,6 +4,7 @@ import { handleGameApi } from "./api/game";
 import { handleRaidApi } from "./api/raid";
 import { handleMetaApi } from "./api/meta";
 import { handlePaymentsApi } from "./api/payments";
+import { handleMonetizationApi } from "./api/monetization";
 import { handlePrivacyApi } from "./api/privacy";
 import { handleBattleApi } from "./api/battle";
 export { RaidFeed } from "./objects/raid_feed";
@@ -23,6 +24,7 @@ export default {
           || (await handleRaidApi(req, env))
           || (await handleMetaApi(req, env))
           || (await handlePaymentsApi(req, env))
+          || (await handleMonetizationApi(req, env))
           || (await handlePrivacyApi(req, env));
         return res || apiError(404, "not_found");
       }

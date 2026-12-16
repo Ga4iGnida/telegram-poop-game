@@ -1,5 +1,6 @@
 import type { Env } from "../env";
 import { createPaymentOrder, deliverPaymentOrder, getPaymentOrder, listPaymentOrders, refundPaymentOrder } from "../db/payments";
+import { hasBoughtOneTimeSku } from "../db/monetization";
 import { paymentProduct, PAYMENT_PRODUCTS } from "../payments/catalog";
 import { apiError, json, readJson, readTextLimited } from "../lib/http";
 import { allowRate } from "../lib/rate-limit";
@@ -84,6 +85,13 @@ export async function handlePaymentsApi(req: Request, env: Env): Promise<Respons
         stars: product.stars,
         // Shown by the shop and used by the bot's admin comp grant.
         tugriki: product.tugriki,
+        category: product.category || "tugriki",
+        badge: product.badge || "",
+        short: product.short || product.title,
+        featured: Boolean(product.featured),
+        vip_days: product.vipDays || 0,
+        season_premium: product.seasonPremium || null,
+        one_time: Boolean(product.oneTime),
       })),
     });
   }
@@ -101,6 +109,9 @@ export async function handlePaymentsApi(req: Request, env: Env): Promise<Respons
 
     const product = paymentProduct(String(body.sku || ""));
     if (!product) return apiError(400, "unknown_sku");
+    if (product.oneTime && (await hasBoughtOneTimeSku(env, user.uid, product.sku))) {
+      return apiError(409, "already_purchased");
+    }
     const order = await createPaymentOrder(env, user.uid, product.sku, product.stars);
     try {
       const link = await tgApi<string>(env, "createInvoiceLink", {

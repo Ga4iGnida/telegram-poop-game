@@ -2,6 +2,7 @@ import type { Env } from "../env";
 import { paymentProduct } from "../payments/catalog";
 import { all, batch, first, run, stmt } from "./client";
 import { getOrCreateMetaProfile } from "./meta";
+import { grantPurchaseEntitlements, revokePurchaseEntitlements } from "./monetization";
 
 export interface PaymentOrder {
   id: string;
@@ -129,6 +130,7 @@ export async function deliverPaymentOrder(
     console.error("payment delivery:", e);
     return { ok: false, error: "delivery_failed" };
   }
+  await grantPurchaseEntitlements(env, args.userId, product).catch((err) => console.error("entitlement grant:", err));
   const delivered = await getPaymentOrder(env, args.orderId);
   return delivered ? { ok: true, order: delivered, already: false } : { ok: false, error: "order_not_found" };
 }
@@ -173,6 +175,7 @@ export async function refundPaymentOrder(
     console.error("payment refund:", e);
     return { ok: false, error: "refund_failed" };
   }
+  await revokePurchaseEntitlements(env, order.user_id, product).catch((err) => console.error("entitlement revoke:", err));
   const refunded = await getPaymentOrder(env, args.orderId);
   return refunded ? { ok: true, order: refunded, already: false } : { ok: false, error: "order_not_found" };
 }

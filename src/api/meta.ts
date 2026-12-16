@@ -6,6 +6,7 @@ import {
 } from "../db/meta";
 import { getPlayerCards, getDailyShop, getPityStates, rerollDailyShop, buyDailyShopSlot, openCaseBanner } from "../db/shop";
 import { getCampaignProgress } from "../db/campaign";
+import { getMonetizationState } from "../db/monetization";
 import { adjustRelation, getPlayerRelations } from "../db/relations";
 import { apiError, json, readJson } from "../lib/http";
 import { allowRate } from "../lib/rate-limit";
@@ -25,7 +26,7 @@ async function authBody(req: Request, env: Env): Promise<{ user: { uid: number; 
 
 async function metaBundle(env: Env, uid: number): Promise<Record<string, unknown>> {
   const profile = await getOrCreateMetaProfile(env, uid);
-  const [talents, allies, cards, daily, pity, achievements, campaign, relations] = await Promise.all([
+  const [talents, allies, cards, daily, pity, achievements, campaign, relations, monetization] = await Promise.all([
     getTalentsState(env, uid),
     getPlayerAllies(env, uid),
     getPlayerCards(env, uid),
@@ -34,8 +35,9 @@ async function metaBundle(env: Env, uid: number): Promise<Record<string, unknown
     getPlayerAchievements(env, uid),
     getCampaignProgress(env, uid, profile),
     getPlayerRelations(env, uid),
+    getMonetizationState(env, uid),
   ]);
-  return { ok: true, profile, talents, allies, cards, daily_shop: daily, pity, achievements, daily_quests: ensureDailyQuests(profile.stats), campaign, relations };
+  return { ok: true, profile, talents, allies, cards, daily_shop: daily, pity, achievements, daily_quests: ensureDailyQuests(profile.stats), campaign, relations, monetization };
 }
 
 export async function handleMetaState(req: Request, env: Env): Promise<Response> {
