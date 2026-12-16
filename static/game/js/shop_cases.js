@@ -41,22 +41,35 @@ async function loadPaymentConfig() {
   return paymentConfigPromise;
 }
 
+const activePaymentPolls = new Set();
+
 async function waitForPayment(orderId) {
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    try {
-      const resp = await apiFetch(`/api/game/payments/status?order_id=${encodeURIComponent(orderId)}`, {
-        headers: authHeaders(), cache: "no-store",
-      }, 5000);
-      if (!resp.ok) continue;
-      const data = await resp.json();
-      if (data?.order?.status === "delivered") {
-        await refreshAfterPayment(true);
-        return;
-      }
-    } catch (_) {}
+  if (!orderId || activePaymentPolls.has(orderId)) return;
+  activePaymentPolls.add(orderId);
+  let sawPaid = false;
+  try {
+    for (let attempt = 0; attempt < 24; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      try {
+        const resp = await apiFetch(`/api/game/payments/status?order_id=${encodeURIComponent(orderId)}`, {
+          headers: authHeaders(), cache: "no-store",
+        }, 5000);
+        if (!resp.ok) continue;
+        const data = await resp.json();
+        const st = data?.order?.status;
+        if (st === "paid") sawPaid = true;
+        if (st === "delivered") {
+          await refreshAfterPayment(true);
+          return;
+        }
+      } catch (_) {}
+    }
+    if (sawPaid) {
+      showToast("Платёж ещё обрабатывается. Нажми «Проверить оплату» через минуту.");
+    }
+  } finally {
+    activePaymentPolls.delete(orderId);
   }
-  showToast("Платёж ещё обрабатывается. Загляни в магазин через минуту.");
 }
 
 async function refreshAfterPayment(celebrate = false) {
@@ -283,6 +296,7 @@ function renderPaymentPacks(targetId = "payment-packs") {
         </button>`;
       }).join("")}</div>
       <div class="muted stars-store-note">Идут на VIP-кейсы «Звёздный» и косметику в Гардеробе. Рейтинг и кампания остаются честными для всех.</div>
+      <div id="${targetId}-pending" class="stars-pending-slot"></div>
       <div id="payment-history" class="muted" style="margin-top:6px;"></div>
     </div>`;
     apiFetch("/api/game/payments/history", { headers: authHeaders(), cache: "no-store" }, 5000).then((r) => r.json()).then((data) => {
@@ -293,28 +307,113 @@ function renderPaymentPacks(targetId = "payment-packs") {
         `${escHtml(o.sku)} — ${Number(o.amount_xtr) || 0} ⭐ (${labels[o.status] || escHtml(o.status)})`
       ).join(" · ");
     }).catch(() => {});
+    const showPendingInvoiceBox = (orderId, invoiceUrl, title, stars) => {
+      const slot = host.querySelector(`#${targetId}-pending`);
+      if (!slot) return;
+      slot.innerHTML = `<div class="stars-pending-box">
+        <div>
+          <strong>Счёт готов: ${escHtml(title)} (${stars} ⭐)</strong>
+          <div class="muted">Если окно оплаты не открылось само, нажми кнопку ниже:</div>
+        </div>
+        <div class="stars-pending-actions">
+          <a class="btn-primary stars-open-link" href="${escHtml(invoiceUrl)}" target="_blank" rel="noopener">ОТКРЫТЬ СЧЁТ В TELEGRAM ⭐</a>
+          <button class="btn-small stars-check-btn" type="button">ПРОВЕРИТЬ ОПЛАТУ</button>
+        </div>
+      </div>`;
+      const linkEl = slot.querySelector(".stars-open-link");
+      if (linkEl) {
+        linkEl.onclick = () => {
+          sfx("click");
+          waitForPayment(orderId);
+        };
+      }
+      const chkBtn = slot.querySelector(".stars-check-btn");
+      if (chkBtn) {
+        chkBtn.onclick = async () => {
+          sfx("click");
+          chkBtn.disabled = true;
+          try {
+            const r = await apiFetch(`/api/game/payments/status?order_id=${encodeURIComponent(orderId)}`, {
+              headers: authHeaders(), cache: "no-store",
+            }, 5000);
+            const d = r.ok ? await r.json() : null;
+            if (d?.order?.status === "delivered") {
+              await refreshAfterPayment(true);
+              return;
+            }
+            showToast(d?.order?.status === "paid" ? "Платёж получен — ждём зачисление…" : "Счёт ещё не оплачен. Открой его в Telegram.");
+          } catch (_) {
+            showToast("Не удалось проверить статус счёта.");
+          } finally {
+            chkBtn.disabled = false;
+          }
+        };
+      }
+    };
     host.querySelectorAll(".btn-payment-pack").forEach((btn) => {
       btn.onclick = async () => {
         sfx("click");
         btn.disabled = true;
+        const packTitle = btn.querySelector(".stars-pack-title")?.textContent || btn.dataset.sku;
+        const packStars = btn.querySelector(".stars-pack-price")?.textContent?.replace(/[^\d]/g, "") || "";
         const res = await metaApiPost("/api/game/payments/invoice", { sku: btn.dataset.sku });
-        if (!res.ok) {
+        if (!res.ok || !res.invoice_link) {
           btn.disabled = false;
-          return showToast(res.error || "Не удалось создать счёт");
+          return showToast(res.error || "Не удалось создать счёт", "error");
         }
+        const invoiceUrl = String(res.invoice_link);
+        const orderId = String(res.order_id || "");
+        const starsNum = Number(res.amount_xtr) || Number(packStars) || 0;
         const tg = window.Telegram && window.Telegram.WebApp;
-        if (tg && typeof tg.openInvoice === "function") {
-          tg.openInvoice(res.invoice_link, (status) => {
+        // telegram-web-app.js always defines openInvoice even outside a real Mini App
+        // (e.g. regular browser or HTML5 Game webview), where calling it silently no-ops.
+        const isRealMiniApp = Boolean(
+          tg && typeof tg.openInvoice === "function"
+          && tg.initData && tg.platform && tg.platform !== "unknown"
+          && (typeof tg.isVersionAtLeast !== "function" || tg.isVersionAtLeast("6.1"))
+        );
+        showPendingInvoiceBox(orderId, invoiceUrl, packTitle, starsNum);
+        if (isRealMiniApp) {
+          let settled = false;
+          const fallbackTimer = setTimeout(() => {
+            if (!settled) btn.disabled = false;
+          }, 2500);
+          try {
+            tg.openInvoice(invoiceUrl, (status) => {
+              settled = true;
+              clearTimeout(fallbackTimer);
+              btn.disabled = false;
+              if (status === "paid") {
+                showToast("Оплата получена — проверяю зачисление…");
+                waitForPayment(orderId);
+              } else if (status === "cancelled") {
+                showToast("Оплата отменена.");
+              } else if (status === "failed") {
+                showToast("Оплата не прошла. Попробуй ещё раз.", "error");
+              }
+            });
+          } catch (_) {
+            settled = true;
+            clearTimeout(fallbackTimer);
             btn.disabled = false;
-            if (status === "paid") {
-              showToast("Оплата получена — проверяю зачисление…");
-              waitForPayment(res.order_id);
-            }
-          });
+            if (typeof tg.openTelegramLink === "function") tg.openTelegramLink(invoiceUrl);
+            else window.open(invoiceUrl, "_blank", "noopener");
+            waitForPayment(orderId);
+          }
         } else {
           btn.disabled = false;
-          window.open(res.invoice_link, "_blank", "noopener");
-          showToast("Оплата открыта в новой вкладке");
+          let opened = false;
+          if (tg && tg.platform && tg.platform !== "unknown" && typeof tg.openTelegramLink === "function") {
+            try { tg.openTelegramLink(invoiceUrl); opened = true; } catch (_) {}
+          }
+          if (!opened) {
+            const win = window.open(invoiceUrl, "_blank", "noopener");
+            opened = Boolean(win);
+          }
+          showToast(opened
+            ? "Счёт открыт в Telegram — после оплаты баланс обновится!"
+            : "Нажми «ОТКРЫТЬ СЧЁТ В TELEGRAM ⭐» ниже для оплаты.");
+          waitForPayment(orderId);
         }
       };
     });
