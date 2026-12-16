@@ -1,9 +1,69 @@
+<p align="center"><img src="README-banner.svg" alt="Таня vs Бывшие — Telegram Mini App" width="100%"></p>
+
+<p align="center">
+  <a href="https://telegram-poop-game.klaksivex.workers.dev/game/"><img src="https://img.shields.io/badge/PLAY-Open_the_game-c6a56b?style=for-the-badge&logo=html5&logoColor=181916" alt="Play the game"></a>
+  <a href="https://github.com/Ga4iGnida/telegram-poop-bot"><img src="https://img.shields.io/badge/TELEGRAM-Bot-229ED9?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram bot"></a>
+  <a href="https://github.com/Ga4iGnida/telegram-poop-game"><img src="https://img.shields.io/badge/SOURCE-GitHub-24292f?style=for-the-badge&logo=github&logoColor=white" alt="Source code"></a>
+</p>
+
+# Таня vs Бывшие — HTML5 Roguelite
+
+**A turn-based card roguelite built as a Telegram Mini App.** The game runs in a browser, while battle outcomes and progression are validated by the server.
+
+| | |
+|---|---|
+| **Game** | [Open the live game](https://telegram-poop-game.klaksivex.workers.dev/game/) |
+| **Telegram bot** | [Open bot repository](https://github.com/Ga4iGnida/telegram-poop-bot) |
+| **Architecture** | Separate Cloudflare Worker for the game client and API |
+| **Persistence** | Cloudflare D1 |
+| **Related design doc** | [GDD.md](GDD.md) |
+
+## What makes it tick
+
+- **Turn-based card combat** with a browser-based game client.
+- **Server-authoritative battles:** actions are validated and canonical battle state is stored server-side.
+- **Persistent progression:** game data and battle records are backed by D1.
+- **Separate services:** the bot and game deploy independently, while sharing the canonical D1 database.
+- **Idempotent actions:** retries do not silently reroll or duplicate accepted game actions.
+
+## Local development
+
+```powershell
+npm install
+copy .dev.vars.example .dev.vars
+# Fill in BOT_TOKEN, ADMIN_ID and ADMIN_USERNAME
+npm run db:migrate:local
+npm run dev
+```
+
+Open the game at `http://127.0.0.1:8788/game/`.
+
+Run checks:
+
+```powershell
+npm test
+npm run typecheck
+```
+
+## Repository map
+
+| Path | Purpose |
+|---|---|
+| `src/` | Worker and game API |
+| `static/game/` | HTML5 game client and static assets |
+| `migrations/` | Canonical game database schema |
+| `tests/` | Automated tests |
+| `GDD.md` | Game design document |
+
+<details>
+<summary><strong>Developer documentation — deployment, payments, protocol and staging</strong></summary>
+
 # Таня vs Бывшие — игра
 
 Отдельный Cloudflare Worker для игры: статика `/game/` и API `/api/game/*`.
 Бот живёт в отдельном репозитории и отдельном Worker:
 
-- бот: https://github.com/Ga4iGnida/telegram-poop-game
+- бот: https://github.com/Ga4iGnida/telegram-poop-bot
 - игра: https://telegram-poop-game.klaksivex.workers.dev/game/
 
 Оба Worker'а используют одну D1-базу `telegram-poop-bot`. Канонический
@@ -164,3 +224,8 @@ user and verify: one action wins, the other gets `stale_state`, only one
 `game_battle_actions` row per version exists, and a repeated action returns the
 same `rolls`. Repeat for score/reward claims, shop buys, case pulls and refunds.
 Never point this run at production D1.
+
+
+</details>
+
+<p align="center"><sub>Built with curiosity, Cloudflare Workers and a slightly unreasonable amount of game logic.</sub></p>
