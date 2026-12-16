@@ -84,22 +84,24 @@ describe("config.json integrity", () => {
     expect(story.interludes && story.interludes.act2).toBeTruthy();
   });
 
-  it("has one ally reaction after each non-final boss with unique lines", () => {
+  it("has an ally reaction after each non-final boss with unique lines", () => {
     const story = JSON.parse(fs.readFileSync(path.join(ROOT, "static", "game", "data", "story.json"), "utf8")) as any;
     const bosses = (cfg.bosses || []) as any[];
     const aftermath = story.boss_aftermath || {};
-    const allies = new Set(["Лиза", "Рита", "Женя", "Руслан"]);
+    const allies = new Set(["Лиза", "Рита", "Женя", "Руслан", "Таня"]);
     const texts: string[] = [];
     bosses.slice(0, -1).forEach((b) => {
       const scene = aftermath[b.id];
       expect(scene && scene.tag && scene.title, `missing aftermath scene for ${b.id}`).toBeTruthy();
-      expect(scene.lines, `bad aftermath lines for ${b.id}`).toHaveLength(1);
-      const line = scene.lines[0];
-      expect(allies.has(line.speaker), `unexpected speaker for ${b.id}`).toBe(true);
-      expect(Boolean(line.text && line.role && line.avatar), `incomplete aftermath line for ${b.id}`).toBe(true);
-      const fp = path.join(ROOT, "static", String(line.avatar).slice(1));
-      expect(fs.existsSync(fp), `missing aftermath avatar ${line.avatar}`).toBe(true);
-      texts.push(line.text);
+      // Scenes may be a one-liner or a short multi-line beat (e.g. the Act I finale).
+      expect(Array.isArray(scene.lines) && scene.lines.length > 0, `bad aftermath lines for ${b.id}`).toBe(true);
+      for (const line of scene.lines) {
+        expect(allies.has(line.speaker), `unexpected speaker for ${b.id}`).toBe(true);
+        expect(Boolean(line.text && line.role && line.avatar), `incomplete aftermath line for ${b.id}`).toBe(true);
+        const fp = path.join(ROOT, "static", String(line.avatar).slice(1));
+        expect(fs.existsSync(fp), `missing aftermath avatar ${line.avatar}`).toBe(true);
+        texts.push(line.text);
+      }
     });
     expect(new Set(texts).size, "duplicate aftermath line").toBe(texts.length);
   });
