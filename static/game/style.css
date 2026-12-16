@@ -8972,15 +8972,47 @@ body:has(#screen-battle.active) #btn-home { display: none; }
   .route-picker #fork-title, .route-picker #fork-desc { margin: 6px 0; }
 }
 
-/* Each tape uses an existing compressed background and its own ink colour. */
+/* Each Act uses its dedicated compressed background and tape ink colour. */
+body[data-biome="act2"] {
+  background-image: linear-gradient(135deg,#0d1f2e7a,#0a0c12d8),url("/game/assets/bg/bg_act2_liza_archive_opt.jpg");
+}
 body[data-biome="act3"] {
-  background-image: linear-gradient(135deg,#54172775,#100c13da),url("/game/assets/bg_act1_day.webp");
+  background-image: linear-gradient(135deg,#47142275,#0f0a12d8),url("/game/assets/bg/bg_act3_rita_opt.jpg");
 }
 body[data-biome="act4"] {
-  background-image: linear-gradient(110deg,#0e343c88,#10091bc9),url("/game/assets/bg_endless_vhs.webp");
+  background-image: linear-gradient(110deg,#0c2c3480,#0e0819cc),url("/game/assets/bg/bg_act4_lounge_opt.jpg");
 }
 body[data-biome="act5"] {
-  background-image: radial-gradient(ellipse at 68% 32%,#8d332d40,#080711e0),url("/game/assets/bg_act2_night.webp");
+  background-image: radial-gradient(ellipse at 68% 32%,#8d282848,#07060fe2),url("/game/assets/bg/bg_act5_abyss_opt.jpg");
+}
+body[data-biome="secret"] {
+  background-image: radial-gradient(ellipse at 50% 30%,#4e247a44,#07060ee6),url("/game/assets/bg/bg_secret_arena_opt.jpg");
+}
+.intro-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  z-index: 6;
+  pointer-events: none;
+}
+#intro-progress-fill {
+  display: block;
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #ffcf5c, #ff7b4a);
+  box-shadow: 0 0 8px rgba(255, 207, 92, 0.7);
+  transition: width 180ms linear;
+}
+@keyframes camRecBlink {
+  0%, 55% { opacity: 1; }
+  65%, 95% { opacity: 0.25; }
+  100% { opacity: 1; }
+}
+.intercom .story-modal-title::after {
+  animation: camRecBlink 1.3s steps(2, end) infinite;
 }
 .story-box { --tape-ink: #e6bd77; }
 .story-box[data-act="act2"] { --tape-ink: #92d8ff; }
@@ -8992,12 +9024,19 @@ body[data-biome="act5"] {
   background: linear-gradient(120deg,#1d2626,#0b0f11);
   max-width: 550px;
 }
+.modal-story .story-dialog-box { cursor: pointer; }
 .tape-track {
   height: 4px;
   margin: 0 0 9px;
   background: #394240;
+  overflow: hidden;
 }
-#story-playhead { display: block; height: 100%; background: var(--tape-ink); }
+#story-playhead {
+  display: block;
+  height: 100%;
+  background: var(--tape-ink);
+  transition: width 220ms cubic-bezier(.2,.8,.2,1);
+}
 .story-box .story-tag { background: var(--tape-ink); color: #14191a; }
 .modal-story:not(.intercom) .story-portrait-frame {
   width: clamp(68px, 19vw, 106px);
@@ -9043,13 +9082,36 @@ body[data-biome="act5"] {
   position: absolute;
   height: 100%;
   width: 3px;
-  background: linear-gradient(#ffe69d 30%,transparent 30% 70%,#ffe69d 70%);
+  background: linear-gradient(#ffe69d 32%, transparent 32% 68%, #ffe69d 68%);
+  box-shadow: 0 0 6px rgba(255, 230, 157, 0.75);
 }
 .end-actions .next-encounter {
   order: -1;
-  background: #286053;
+  background: linear-gradient(180deg, #327a6a, #235348);
   border-color: #9df0c6;
   color: #fffce5;
+  box-shadow: 0 0 14px rgba(157, 240, 198, 0.28);
+}
+.reward-choice {
+  transition: transform 130ms ease, border-color 130ms ease, box-shadow 130ms ease;
+}
+.reward-choice:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+.reward-choice:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+@keyframes endTurnPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 207, 92, 0.55); border-color: #ffcf5c; }
+  50% { box-shadow: 0 0 14px 2px rgba(255, 207, 92, 0.85); border-color: #fff2b2; }
+}
+#btn-end-turn.is-ready-end {
+  animation: endTurnPulse 1.35s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .intercom .story-modal-title::after, #btn-end-turn.is-ready-end { animation: none; }
+  #story-playhead, #intro-progress-fill, .reward-choice { transition: none; }
 }
 @media (max-width: 420px) {
   #btn-story-skip, #btn-story-next { font-size: calc(8px * var(--fs)); }

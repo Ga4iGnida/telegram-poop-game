@@ -27,12 +27,27 @@ window.GameSFX = (() => {
     battle: "/game/assets/music/bgm_battle.mp3",
     boss: "/game/assets/music/bgm_boss.mp3",
     act2: "/game/assets/music/bgm_boss.mp3",
+    act3: "/game/assets/music/bgm_boss.mp3",
+    act4: "/game/assets/music/bgm_endless.mp3",
+    act5: "/game/assets/music/bgm_boss_p2.mp3",
     phase2: "/game/assets/music/bgm_boss_p2.mp3",
     endless: "/game/assets/music/bgm_endless.mp3",
     raid: "/game/assets/music/bgm_raid.mp3",
     victory: "/game/assets/music/bgm_victory.mp3",
     defeat: "/game/assets/music/bgm_defeat.mp3",
   };
+  const SFX_SAMPLE_URLS = {
+    hit: "/game/assets/sfx/sfx_hit.mp3",
+    crit: "/game/assets/sfx/sfx_crit.mp3",
+    ult: "/game/assets/sfx/sfx_ult.mp3",
+    phase2: "/game/assets/sfx/sfx_phase2.mp3",
+    shieldBreak: "/game/assets/sfx/sfx_shield_break.mp3",
+    stamp: "/game/assets/sfx/sfx_stamp.mp3",
+    status: "/game/assets/sfx/sfx_status.mp3",
+    betSpin: "/game/assets/sfx/sfx_bet_spin.mp3",
+  };
+  const sfxBuffers = Object.create(null);
+  const sfxLoading = Object.create(null);
   const trackBuffers = Object.create(null);
   const trackLoading = Object.create(null);
   const trackFailed = Object.create(null);
@@ -100,10 +115,11 @@ window.GameSFX = (() => {
       sfxGainNode.gain.setTargetAtTime(active ? sfxVolume : 0, now, 0.015);
     }
     if (musicGainNode) {
-      musicGainNode.gain.setTargetAtTime(active ? musicVolume * 0.24 * duckFactor : 0, now, 0.04);
+      musicGainNode.gain.setTargetAtTime(active ? musicVolume * 0.28 * duckFactor : 0, now, 0.04);
     }
     if (musicFilterNode) {
-      const cutoff = moodCfg().cutoff;
+      // Real MP3 tracks play at full bandwidth; chiptune fallback uses the warm lowpass cutoff.
+      const cutoff = activeTrackSrc ? 18000 : moodCfg().cutoff;
       musicFilterNode.frequency.setTargetAtTime(cutoff, now, 0.08);
     }
   }
@@ -192,6 +208,50 @@ window.GameSFX = (() => {
 
   function jitter(base, pct = 0.06) {
     return base * (1 + (Math.random() * 2 - 1) * pct);
+  }
+
+  function preloadSfxSample(key) {
+    const url = SFX_SAMPLE_URLS[key];
+    if (!url || !ctx || sfxBuffers[key] || sfxLoading[key]) return;
+    if (typeof ctx.decodeAudioData !== "function" || typeof fetch !== "function") return;
+    sfxLoading[key] = true;
+    fetch(url)
+      .then((res) => (res && res.ok ? res.arrayBuffer() : Promise.reject(new Error("http"))))
+      .then((buf) => ctx.decodeAudioData(buf))
+      .then((decoded) => {
+        sfxBuffers[key] = decoded;
+        sfxLoading[key] = false;
+      })
+      .catch(() => { sfxLoading[key] = false; });
+  }
+
+  function preloadAllSfxSamples() {
+    Object.keys(SFX_SAMPLE_URLS).forEach(preloadSfxSample);
+  }
+
+  function playSample(key, gainMul = 0.62, rateJitter = 0.05) {
+    if (!masterEnabled || sfxVolume <= 0) return false;
+    const ac = ensureCtx();
+    if (!ac || !sfxGainNode) return false;
+    const buf = sfxBuffers[key];
+    if (!buf) {
+      preloadSfxSample(key);
+      return false;
+    }
+    try {
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      if (rateJitter > 0) src.playbackRate.value = jitter(1, rateJitter);
+      const g = ac.createGain();
+      g.gain.value = gainMul;
+      src.connect(g);
+      g.connect(sfxGainNode);
+      src.onended = () => { try { src.disconnect(); g.disconnect(); } catch (_) {} };
+      src.start();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   // --- 8-bit 90s Chiptune Music Sequencer (Am - F - C - G / Dm - Am - E7 - Am) ---
@@ -295,6 +355,9 @@ window.GameSFX = (() => {
     battle:  { bpm: 114, bars: CHORD_BARS,     lead: LEAD_A,       wave: "square",   cutoff: 2600, leadPeak: 0.15, arpPeak: 0.11, leadDur: 1.15, drums: true },
     boss:    { bpm: 124, bars: CHORD_BARS,     lead: LEAD_BOSS,    wave: "sawtooth", cutoff: 3100, leadPeak: 0.15, arpPeak: 0.11, leadDur: 1.15, drums: true, extraKick: true },
     act2:    { bpm: 122, bars: CHORD_BARS,     lead: LEAD_BOSS,    wave: "square",   cutoff: 3000, leadPeak: 0.15, arpPeak: 0.11, leadDur: 1.1,  drums: true },
+    act3:    { bpm: 126, bars: CHORD_BARS,     lead: LEAD_BOSS,    wave: "sawtooth", cutoff: 3200, leadPeak: 0.15, arpPeak: 0.11, leadDur: 1.1,  drums: true, extraKick: true },
+    act4:    { bpm: 132, bars: CHORD_BARS,     lead: LEAD_BOSS,    wave: "sawtooth", cutoff: 3400, leadPeak: 0.15, arpPeak: 0.12, leadDur: 1.05, drums: true, extraKick: true },
+    act5:    { bpm: 140, bars: CHORDS_RAID,    lead: LEAD_BOSS,    wave: "sawtooth", cutoff: 3600, leadPeak: 0.16, arpPeak: 0.12, leadDur: 1.0,  drums: true, extraKick: true },
     phase2:  { bpm: 138, bars: CHORDS_RAID,    lead: LEAD_BOSS,    wave: "sawtooth", cutoff: 3600, leadPeak: 0.16, arpPeak: 0.12, leadDur: 1.0,  drums: true, extraKick: true },
     endless: { bpm: 136, bars: CHORD_BARS,     lead: LEAD_BOSS,    wave: "sawtooth", cutoff: 3400, leadPeak: 0.15, arpPeak: 0.12, leadDur: 1,    drums: true, extraKick: true },
     raid:    { bpm: 118, bars: CHORDS_RAID,    lead: LEAD_BOSS,    wave: "sawtooth", cutoff: 2900, leadPeak: 0.14, arpPeak: 0.11, leadDur: 1.1,  drums: true },
@@ -366,30 +429,36 @@ window.GameSFX = (() => {
       src.loop = true;
       const fade = ac.createGain();
       fade.gain.setValueAtTime(0, ac.currentTime);
-      fade.gain.linearRampToValueAtTime(1, ac.currentTime + 0.32);
+      fade.gain.linearRampToValueAtTime(1, ac.currentTime + 0.45);
       src.connect(fade);
       fade.connect(musicGainNode);
-      src.onended = () => { src.disconnect(); fade.disconnect(); };
+      src.onended = () => { try { src.disconnect(); fade.disconnect(); } catch (_) {} };
       src.start();
       activeTrackGain = fade;
       activeTrackSrc = src;
       activeTrackMood = mood;
+      syncBusGains();
     } catch (_) {
       activeTrackSrc = null;
       activeTrackMood = null;
+      activeTrackGain = null;
     }
   }
 
   function stopMenuTrack() {
     if (!activeTrackSrc) return;
     try {
-      const now = ctx.currentTime;
-      const gain = activeTrackGain.gain;
-      const level = gain.value;
-      gain.cancelScheduledValues(now);
-      gain.setValueAtTime(level, now);
-      gain.linearRampToValueAtTime(0, now + 0.22);
-      activeTrackSrc.stop(now + 0.23);
+      const now = ctx ? ctx.currentTime : 0;
+      if (activeTrackGain && ctx) {
+        const gain = activeTrackGain.gain;
+        const level = gain.value;
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(level, now);
+        gain.linearRampToValueAtTime(0, now + 0.34);
+        activeTrackSrc.stop(now + 0.36);
+      } else {
+        activeTrackSrc.stop();
+      }
     } catch (_) {}
     activeTrackSrc = null;
     activeTrackMood = null;
@@ -458,6 +527,7 @@ window.GameSFX = (() => {
     if (!unlocked) unlocked = true;
     const ac = ensureCtx();
     if (ac) {
+      preloadAllSfxSamples();
       ensureMenuTrack();
       if (masterEnabled && musicVolume > 0) {
         startMusicLoop();
@@ -566,6 +636,7 @@ window.GameSFX = (() => {
       });
     },
     poison() {
+      if (playSample("status", 0.5, 0.07)) return;
       [0, 0.06, 0.13].forEach((d, i) => {
         const f = jitter(260 + i * 70, 0.1);
         sfxNoise(d, 0.055, 0.035, 2800, "highpass");
@@ -573,6 +644,7 @@ window.GameSFX = (() => {
       });
     },
     debuff() {
+      if (playSample("status", 0.48, 0.06)) return;
       sfxTone(0, 410, 0.09, "square", 0.05, 260);
       sfxTone(0.07, 300, 0.12, "sawtooth", 0.05, 165);
     },
@@ -600,12 +672,30 @@ window.GameSFX = (() => {
     },
     ult() {
       duckMusic(2400);
+      if (playSample("ult", 0.72, 0.02)) return;
       sfxTone(0, 180, 0.16, "sawtooth", 0.07, 680);
       sfxNoise(0.14, 0.28, 0.13, 1400, "lowpass");
       sfxTone(0.14, 115, 0.34, "sawtooth", 0.13, 36);
       [220, 330, 440, 660].forEach((f, i) => {
         sfxTone(0.16 + i * 0.05, f, 0.24, "square", 0.065);
       });
+    },
+    phase2() {
+      duckMusic(1800);
+      if (playSample("phase2", 0.72, 0.02)) return;
+      sfxTone(0, 190, 0.14, "sawtooth", 0.07, 360);
+      sfxTone(0.09, 285, 0.22, "square", 0.06, 480);
+      sfxNoise(0.05, 0.2, 0.08, 1200, "lowpass");
+    },
+    stamp() {
+      if (playSample("stamp", 0.7, 0.03)) return;
+      sfxNoise(0, 0.09, 0.11, 900, "lowpass");
+      sfxTone(0, 130, 0.14, "triangle", 0.09, 48);
+    },
+    betSpin() {
+      if (!canPlaySfx("betSpin", 80)) return;
+      if (playSample("betSpin", 0.6, 0.04)) return;
+      [520, 640, 780, 920].forEach((f, i) => sfxTone(i * 0.045, f, 0.05, "square", 0.04));
     },
     bossHit() {
       sfxNoise(0, 0.09, 0.09, 800, "lowpass");
@@ -651,6 +741,7 @@ window.GameSFX = (() => {
       });
     },
     crit() {
+      if (playSample("crit", 0.68, 0.05)) return;
       sfxNoise(0, 0.06, 0.13, 1700, "lowpass");
       sfxTone(0, jitter(120, 0.04), 0.2, "sawtooth", 0.14, 34);
       sfxTone(0.01, jitter(660, 0.05), 0.09, "square", 0.09, 180);
@@ -713,12 +804,14 @@ window.GameSFX = (() => {
     },
     shieldBreak() {
       if (!canPlaySfx("shieldBreak")) return;
+      if (playSample("shieldBreak", 0.68, 0.05)) return;
       sfxNoise(0, 0.12, 0.08, 2200, "highpass");
       sfxTone(0, 480, 0.1, "sawtooth", 0.07, 140);
       sfxTone(0.04, 340, 0.12, "square", 0.05, 90);
     },
     hit() {
       if (!canPlaySfx("hit")) return;
+      if (playSample("hit", 0.56, 0.07)) return;
       hitCombo = (hitCombo + 1) % 3;
       const base = [195, 225, 175][hitCombo];
       sfxNoise(0, 0.07, 0.075, 1200, "lowpass");

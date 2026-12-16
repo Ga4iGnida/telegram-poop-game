@@ -79,7 +79,7 @@ if ($("btn-intro-mute")) {
 if ($("btn-intro-skip")) $("btn-intro-skip").onclick = () => {
   sfx("unlockAudio"); sfx("click");
   closeIntroVideo();
-  showToast("ЦЕЛЬ: пройти 12 бывших, опустить Никиту 10/10 и закрыть Бывшую, с которой пять лет.");
+  showToast("ЦЕЛЬ: пройти все 5 Актов — от подъезда Немировича, 147 до Супер-Бывшей!");
 };
 if ($("btn-intro-gate-skip")) $("btn-intro-gate-skip").onclick = () => {
   sfx("unlockAudio"); sfx("click");
@@ -119,6 +119,53 @@ $("btn-story-back").onclick = () => {
   sfx("storyNext");
   renderStoryLine();
 };
+
+const storyDialogEl = document.querySelector("#modal-story .story-dialog-box");
+if (storyDialogEl) {
+  storyDialogEl.onclick = () => {
+    if ($("modal-story") && !$("modal-story").classList.contains("hidden")) {
+      $("btn-story-next").click();
+    }
+  };
+}
+
+document.addEventListener("keydown", (event) => {
+  const tag = event.target && event.target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  const storyModal = $("modal-story");
+  if (storyModal && !storyModal.classList.contains("hidden")) {
+    if (event.key === " " || event.key === "Enter" || event.key === "ArrowRight") {
+      event.preventDefault();
+      $("btn-story-next")?.click();
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      $("btn-story-back")?.click();
+    }
+    return;
+  }
+  if (!screens || !screens.battle || !screens.battle.classList.contains("active")) return;
+  if (document.querySelector(".modal:not(.hidden)")) return;
+  if (state && state.busy) return;
+  if (event.key >= "1" && event.key <= "9") {
+    const idx = Number(event.key) - 1;
+    if (state && Array.isArray(state.hand) && idx < state.hand.length) {
+      event.preventDefault();
+      if (selectedHandIdx === idx) $("btn-play-selected")?.click();
+      else if (typeof selectHandCard === "function") selectHandCard(idx);
+    }
+  } else if ((event.key === "Enter" || event.key === " ") && selectedHandIdx !== null) {
+    event.preventDefault();
+    $("btn-play-selected")?.click();
+  } else if (event.key === "e" || event.key === "E" || event.key === "у" || event.key === "У") {
+    event.preventDefault();
+    $("btn-end-turn")?.click();
+  } else if (event.key === "q" || event.key === "Q" || event.key === "й" || event.key === "Й") {
+    if ($("btn-ult") && !$("btn-ult").disabled) {
+      event.preventDefault();
+      $("btn-ult").click();
+    }
+  }
+});
 
 $("btn-story-next").onclick = () => {
   sfx("storyNext");

@@ -703,7 +703,7 @@ function maybeTriggerPhase2(b) {
   if (p2.summon) spawnEnemySummon(p2.summon);
   if (Array.isArray(p2.summons)) p2.summons.forEach((s) => spawnEnemySummon(s));
 
-  sfx("bossBuff");
+  sfx("phase2");
   sfx("setMusicMood", "phase2");
   if (b.id !== "super_ex" && typeof showPhase2Cutin === "function") showPhase2Cutin(b, p2);
   playAnimeFX("boss_charge", "boss-float-layer", { label: `ФАЗА 2: ${p2.title || "ЯРОСТЬ"}!`, color: "#ff4733" });
@@ -1014,7 +1014,7 @@ function dealDamageToBoss(rawDmg, { pierce = false, direct = true, applyDepressi
     playAnimeFX("heavy", "boss-float-layer", { label: door ? "ЗАМОК СБИТ!" : "ЩИТ СЛОМАН!", color: "#ffcf5c" });
     if (door) sfx("doorRelease");
     flashScreenOverlay("anime-impact-flash", 220);
-    sfx("heavyHit");
+    sfx("shieldBreak");
     logMsg(`Щит ${b.name} пробит! +${shatterBonus} ур. от осколков и +10% Ярости!`);
   }
   if (hid === "tanya" && (isCrit || (wasBlock > 0 && b.block === 0))) {
@@ -2651,7 +2651,6 @@ async function endTurn() {
           break;
         case "buff_atk":
           sfx("bossBuff");
-  sfx("setMusicMood", "phase2");
           playAnimeFX("boss_charge", "boss-float-layer", { label: `+${m.atk_up} АТК!`, color: "#ff4733" });
           dealDamageToHero(m.dmg);
           addBossAtk(b, m.atk_up);
@@ -2668,7 +2667,6 @@ async function endTurn() {
           break;
         case "drain":
           sfx("bossBuff");
-  sfx("setMusicMood", "phase2");
           playAnimeFX("boss_charge", "boss-float-layer", { label: "ВАМПИРИЗМ!", color: "#6ae08c" });
           dealDamageToHero(m.dmg);
           b.hp = Math.min(b.max_hp, b.hp + m.heal);
@@ -4778,7 +4776,9 @@ function renderBattle() {
   if (typeof document !== "undefined" && document.body) {
     const biome = (state.mode === "raid" || state.mode === "archive")
       ? "raid"
-      : (state.mode === "endless" ? "endless" : state.actId || (campaignActForStage(Number(state.stageIndex) + 1) === 2 ? "act2" : "act1"));
+      : (state.mode === "endless"
+        ? "endless"
+        : (state.secretBossId ? "secret" : (state.actId || (campaignActForStage(Number(state.stageIndex) + 1) === 2 ? "act2" : "act1"))));
     document.body.dataset.biome = biome;
   }
 
@@ -5398,7 +5398,15 @@ function renderBattle() {
     };
     $("btn-hand-sort").textContent = sortLabels[uiPrefs.handSort] || "Сорт: Порядок";
   }
-  $("btn-end-turn").disabled = state.busy;
+  const endBtn = $("btn-end-turn");
+  endBtn.disabled = state.busy;
+  const anyPlayable = Array.isArray(state.hand) && state.hand.some((cid, idx) => {
+    if (idx === state.lockedCardIdx) return false;
+    if (state.cardCooldowns && state.cardCooldowns[cid] > 0) return false;
+    return getCardCost(getCardView(cid)) <= h.energy;
+  });
+  const ultReady = $("btn-ult") && !$("btn-ult").disabled;
+  endBtn.classList.toggle("is-ready-end", !state.busy && !anyPlayable && !ultReady);
   if (tutActive) {
     if (state.mode === "story" && b.id === "creep_vanya_1") renderTutorialStep();
     else positionTutorialUI();

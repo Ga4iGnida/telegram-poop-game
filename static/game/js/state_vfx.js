@@ -521,11 +521,15 @@ function syncIntroVolume() {
   }
 }
 
-function updateIntroSubtitles(t) {
+function updateIntroSubtitles(t, dur = 0) {
   const subBox = $("intro-sub-box");
   const spkEl = $("intro-sub-speaker");
   const txtEl = $("intro-sub-text");
   const titleEl = $("intro-title-card");
+  const progEl = $("intro-progress-fill");
+  if (progEl && dur > 0) {
+    progEl.style.width = `${Math.max(0, Math.min(100, (t / dur) * 100)).toFixed(1)}%`;
+  }
   if (!subBox || !txtEl) return;
 
   if (titleEl) {
@@ -564,7 +568,7 @@ function closeIntroVideo() {
   syncMusicMood("menu");
 }
 
-function openIntroVideo() {
+function openIntroVideo(withSound = false) {
   const overlay = $("intro-overlay");
   const vid = $("intro-video");
   const tapGate = $("intro-tap-gate");
@@ -577,13 +581,14 @@ function openIntroVideo() {
   if (tapGate) tapGate.classList.add("hidden");
   if ($("intro-title-card")) $("intro-title-card").classList.add("hidden");
   if ($("intro-sub-box")) $("intro-sub-box").classList.add("hidden");
+  if ($("intro-progress-fill")) $("intro-progress-fill").style.width = "0%";
 
-  introSoundOn = false;
+  introSoundOn = !!withSound;
   try { vid.currentTime = 0; } catch (_) {}
   syncIntroVolume();
-  updateIntroSubtitles(0);
+  updateIntroSubtitles(0, 0);
 
-  vid.ontimeupdate = () => updateIntroSubtitles(vid.currentTime || 0);
+  vid.ontimeupdate = () => updateIntroSubtitles(vid.currentTime || 0, vid.duration || 0);
   vid.onended = () => closeIntroVideo();
   vid.onerror = () => closeIntroVideo();
 
@@ -591,7 +596,20 @@ function openIntroVideo() {
     const res = vid.play();
     if (res && typeof res.catch === "function") {
       res.catch(() => {
-        if (tapGate) tapGate.classList.remove("hidden");
+        if (introSoundOn) {
+          introSoundOn = false;
+          syncIntroVolume();
+          try {
+            const retry = vid.play();
+            if (retry && typeof retry.catch === "function") {
+              retry.catch(() => { if (tapGate) tapGate.classList.remove("hidden"); });
+            }
+          } catch (_) {
+            if (tapGate) tapGate.classList.remove("hidden");
+          }
+        } else if (tapGate) {
+          tapGate.classList.remove("hidden");
+        }
       });
     }
   } catch (_) {
@@ -637,8 +655,8 @@ function syncMusicMood(screenName = null) {
       sfx("setMusicMood", "endless");
     } else if (state?.boss?.phase2) {
       sfx("setMusicMood", "phase2");
-    } else if (state && state.actId === "act2") {
-      sfx("setMusicMood", "act2");
+    } else if (state && state.actId && ["act2", "act3", "act4", "act5"].includes(state.actId)) {
+      sfx("setMusicMood", state.actId);
     } else if (state && state.boss && !state.boss.isCreep && (state.boss.rating >= 8 || state.actId)) {
       sfx("setMusicMood", "boss");
     } else if (state && state.boss) {
@@ -1141,7 +1159,7 @@ function showToast(text, variant = "") {
     plate.textContent = msg;
   }
   layer.appendChild(plate);
-  sfx("toast");
+  sfx(variant === "stamp" ? "stamp" : "toast");
   if (!isError) setTimeout(() => plate.remove(), VIS(900));
 }
 
@@ -1151,6 +1169,7 @@ function markEndResult(won) {
   if (!scr) return;
   scr.classList.toggle("end-win", !!won);
   scr.classList.toggle("end-lose", !won);
+  if (won) sfx("stamp");
   maybeShowGuestLinkBanner();
 }
 

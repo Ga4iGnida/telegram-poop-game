@@ -182,6 +182,7 @@ async function triggerUlt() {
     applied.push("Ход врага пропущен", `+${Math.round((ult.dmg_buff_pct || 0.5) * 100)}% урона (${ult.dmg_buff_turns || 1} х.)`);
     extraLog = ` · ${applied.join(", ")}`;
   } else if (hid === "jenya") {
+    sfx("betSpin");
     const totalBefore = state.totalDamage || 0;
     const rolls = [];
     const outcomes = [];
