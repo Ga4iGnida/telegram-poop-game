@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="330" viewBox="0 0 1200 330">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#171916"/><stop offset="1" stop-color="#252a25"/></linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c6a56b"/><stop offset="1" stop-color="#6f9c91"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#c6a56b" stop-opacity=".22"/><stop offset="1" stop-color="#c6a56b" stop-opacity="0"/></radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#d7ddce" stroke-opacity=".055" stroke-width="1"/></pattern>
+  </defs>
+  <rect width="1200" height="330" rx="22" fill="url(#bg)"/>
+  <rect width="1200" height="330" rx="22" fill="url(#grid)"/>
+  <circle cx="1010" cy="160" r="285" fill="url(#glow)"/>
+  <path d="M0 292H1200" stroke="url(#edge)" stroke-opacity=".8" stroke-width="2"/>
+  <rect x="70" y="62" width="7" height="31" rx="3" fill="#c6a56b"/>
+  <text x="98" y="82" fill="#c6a56b" font-size="15" font-weight="700" letter-spacing="3" font-family="Arial, sans-serif">TELEGRAM MINI APP  /  TURN-BASED CARD ROGUELITE</text>
+  <text x="94" y="158" fill="#f1eee5" font-size="53" font-weight="700" letter-spacing="-1.5" font-family="Arial, 'Segoe UI', sans-serif">Таня vs Бывшие</text>
+  <text x="98" y="205" fill="#c1c5bb" font-size="19" font-family="Arial, 'Segoe UI', sans-serif">A browser game with server-owned combat and progression</text>
+  <rect x="98" y="249" width="126" height="3" rx="2" fill="#c6a56b"/>
+  <text x="98" y="273" fill="#8f9a8f" font-size="12" letter-spacing="3" font-family="monospace">GA4IGNIDA  /  OPEN SOURCE PROJECT</text>
+  <g transform="translate(790 54)">
+      <rect x="30" y="34" width="118" height="190" rx="12" fill="#26302b" stroke="#6f9c91" stroke-width="2" transform="rotate(-12 89 129)"/>
+      <rect x="96" y="18" width="126" height="198" rx="12" fill="#302b25" stroke="#c6a56b" stroke-width="2" transform="rotate(8 159 117)"/>
+      <rect x="167" y="45" width="116" height="178" rx="12" fill="#202c2b" stroke="#8da79b" stroke-width="2" transform="rotate(16 225 134)"/>
+      <text x="158" y="116" text-anchor="middle" fill="#e1c58f" font-size="46" font-family="Georgia,serif">♠</text>
+      <text x="158" y="151" text-anchor="middle" fill="#e1c58f" font-size="13" letter-spacing="3" font-family="monospace">YOUR TURN</text>
+      <path d="M92 183h130" stroke="#c6a56b" opacity=".65" stroke-width="2"/>
+      <circle cx="45" cy="236" r="4" fill="#c6a56b"/><circle cx="62" cy="236" r="4" fill="#6f9c91"/><circle cx="79" cy="236" r="4" fill="#c6a56b"/>
+    </g>
+  <rect x="1" y="1" width="1198" height="328" rx="21" fill="none" stroke="#ffffff" stroke-opacity=".12"/>
+</svg>
