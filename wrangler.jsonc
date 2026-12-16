@@ -20,7 +20,8 @@
   "vars": {
     "PUBLIC_URL": "https://telegram-poop-game.klaksivex.workers.dev",
     "GAME_SHORT_NAME": "tanya_vs_ex",
-    "BOT_USERNAME": "Ga4iGnida_bot"
+    "BOT_USERNAME": "Ga4iGnida_bot",
+    "PAYMENTS_ENABLED": "true"
   },
   "d1_databases": [
     {
