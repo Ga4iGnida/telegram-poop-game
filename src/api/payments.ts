@@ -82,6 +82,8 @@ export async function handlePaymentsApi(req: Request, env: Env): Promise<Respons
         title: product.title,
         description: product.description,
         stars: product.stars,
+        // Shown by the shop and used by the bot's admin comp grant.
+        tugriki: product.tugriki,
       })),
     });
   }

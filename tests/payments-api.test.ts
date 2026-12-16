@@ -36,7 +36,10 @@ describe("Telegram Stars payments", () => {
     const res = await post(env, "/api/game/payments/invoice", { token: tok, sku: "tugriki_1500" });
     expect(res.status).toBe(404);
     const config = await call(env, "/api/game/payments/config");
-    expect((await config.json() as any).enabled).toBe(false);
+    const cfg = await config.json() as any;
+    expect(cfg.enabled).toBe(false);
+    expect(cfg.products.length).toBeGreaterThan(0);
+    expect(cfg.products.every((p: any) => p.stars > 0 && p.tugriki > 0)).toBe(true);
   });
 
   it("validates a signed internal pre-checkout and refund", async () => {
