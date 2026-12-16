@@ -38,6 +38,7 @@ window.GameSFX = (() => {
   const trackFailed = Object.create(null);
   let activeTrackSrc = null;
   let activeTrackMood = null;
+  let activeTrackGain = null;
 
   function loadAudioPrefs() {
     try {
@@ -363,8 +364,14 @@ window.GameSFX = (() => {
       const src = ac.createBufferSource();
       src.buffer = buf;
       src.loop = true;
-      src.connect(musicGainNode);
+      const fade = ac.createGain();
+      fade.gain.setValueAtTime(0, ac.currentTime);
+      fade.gain.linearRampToValueAtTime(1, ac.currentTime + 0.32);
+      src.connect(fade);
+      fade.connect(musicGainNode);
+      src.onended = () => { src.disconnect(); fade.disconnect(); };
       src.start();
+      activeTrackGain = fade;
       activeTrackSrc = src;
       activeTrackMood = mood;
     } catch (_) {
@@ -376,15 +383,22 @@ window.GameSFX = (() => {
   function stopMenuTrack() {
     if (!activeTrackSrc) return;
     try {
-      activeTrackSrc.stop();
-      activeTrackSrc.disconnect();
+      const now = ctx.currentTime;
+      const gain = activeTrackGain.gain;
+      const level = gain.value;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(level, now);
+      gain.linearRampToValueAtTime(0, now + 0.22);
+      activeTrackSrc.stop(now + 0.23);
     } catch (_) {}
     activeTrackSrc = null;
     activeTrackMood = null;
+    activeTrackGain = null;
   }
 
   function ensureMenuTrack(mood = musicMood) {
     const url = MOOD_TRACK_URLS[mood];
+    if (!unlocked || !masterEnabled || musicVolume <= 0) return;
     if (!url || trackBuffers[mood] || trackLoading[mood] || trackFailed[mood]) return;
     const ac = ctx;
     if (!ac) return;
@@ -402,9 +416,15 @@ window.GameSFX = (() => {
       })
       .then((buf) => ac.decodeAudioData(buf))
       .then((decoded) => {
-        trackBuffers[mood] = decoded;
         trackLoading[mood] = false;
-        if (musicMood === mood) startMenuTrack();
+        if (musicMood !== mood || !masterEnabled || musicVolume <= 0) return;
+        // A decoded stereo song can take tens of MB. Keep just this pair.
+        const previous = Object.keys(trackBuffers).pop();
+        for (const key of Object.keys(trackBuffers)) {
+          if (key !== previous) delete trackBuffers[key];
+        }
+        trackBuffers[mood] = decoded;
+        startMenuTrack();
       })
       .catch(() => {
         trackLoading[mood] = false;
@@ -413,6 +433,7 @@ window.GameSFX = (() => {
   }
 
   function startMusicLoop() {
+    ensureMenuTrack();
     if (schedulerId || !masterEnabled || musicVolume <= 0) return;
     const ac = ensureCtx();
     if (!ac) return;
@@ -496,7 +517,7 @@ window.GameSFX = (() => {
       if (next === musicMood) return;
       musicMood = next;
       ensureMenuTrack(musicMood);
-      if (trackBuffers[musicMood]) {
+      if (unlocked && masterEnabled && musicVolume > 0 && trackBuffers[musicMood]) {
         startMenuTrack();
       } else {
         stopMenuTrack();
@@ -598,6 +619,21 @@ window.GameSFX = (() => {
       sfxNoise(0, 0.04, 0.035, 1400, "bandpass");
       sfxTone(0, 290, 0.06, "triangle", 0.045, 190);
       sfxTone(0.06, 360, 0.08, "triangle", 0.045, 440);
+    },
+    formShift(stage) {
+      const root = [0, 0, 165, 196, 247][stage] || 165;
+      [1, 1.5, 2, 1.5].forEach((ratio, i) => sfxTone(i * 0.075, root * ratio, 0.19, "triangle", 0.048));
+      sfxNoise(0, 0.22, 0.035, 760);
+    },
+    doorCall() {
+      // Two short intercom tones, answered by the same interval on unlock.
+      sfxNoise(0, 0.08, 0.035, 1400);
+      sfxTone(0, 659, 0.14, "square", 0.025);
+      sfxTone(0.16, 494, 0.22, "triangle", 0.06);
+    },
+    doorRelease() {
+      sfxNoise(0, 0.065, 0.06, 950);
+      [494, 659, 988].forEach((freq, i) => sfxTone(0.07 + i * 0.085, freq, 0.16, "triangle", 0.055));
     },
     storyNext() {
       const f = jitter(600, 0.05);

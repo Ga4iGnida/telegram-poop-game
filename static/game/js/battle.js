@@ -673,6 +673,11 @@ function maybeTriggerPhase2(b) {
           || state.teamRoster.find((hid) => hid !== state.heroId && !injured.includes(hid));
         if (nextHero && typeof swapLocalHero === "function") swapLocalHero(nextHero, 0.85);
       }
+      const form = CONFIG.act5_super_ex?.stages?.[nextStage - 1];
+      if (form) {
+        showPhase2Cutin(b, { art: form.art, title: form.name, kicker: `ФОРМА ${nextStage}/4` });
+        sfx("formShift", nextStage);
+      }
       const sLetters = ["Б (Гуманоид)", "А (Из плоти)", "Г (Гибрид)", "В (Нечто невообразимое)"];
       if (typeof playHeroPose === "function") playHeroPose("phase2", 650);
       logMsg(`СУПЕР-БЫВШАЯ — СТАДИЯ ${nextStage}/4: Форма ${sLetters[nextStage - 1] || nextStage}!`);
@@ -700,7 +705,7 @@ function maybeTriggerPhase2(b) {
 
   sfx("bossBuff");
   sfx("setMusicMood", "phase2");
-  if (typeof showPhase2Cutin === "function") showPhase2Cutin(b, p2);
+  if (b.id !== "super_ex" && typeof showPhase2Cutin === "function") showPhase2Cutin(b, p2);
   playAnimeFX("boss_charge", "boss-float-layer", { label: `ФАЗА 2: ${p2.title || "ЯРОСТЬ"}!`, color: "#ff4733" });
   flashScreenOverlay("anime-speedlines", 620);
   flashScreenOverlay("anime-impact-flash", 240);
@@ -1005,7 +1010,9 @@ function dealDamageToBoss(rawDmg, { pierce = false, direct = true, applyDepressi
       spawnFloat("hero-float-layer", `+${stripE} ОД`, "shield");
     }
     spawnFloat("boss-float-layer", `ПРОБИТ ЩИТ -${shatterBonus}!`, "crit");
-    playAnimeFX("heavy", "boss-float-layer", { label: "ЩИТ СЛОМАН!", color: "#ffcf5c" });
+    const door = state.mode === "story" && b.id === "creep_vanya_1";
+    playAnimeFX("heavy", "boss-float-layer", { label: door ? "ЗАМОК СБИТ!" : "ЩИТ СЛОМАН!", color: "#ffcf5c" });
+    if (door) sfx("doorRelease");
     flashScreenOverlay("anime-impact-flash", 220);
     sfx("heavyHit");
     logMsg(`Щит ${b.name} пробит! +${shatterBonus} ур. от осколков и +10% Ярости!`);
@@ -3350,6 +3357,10 @@ function openRewardScreen(defeatedEnemy, earned, opts = {}) {
   $("reward-summary").textContent = state.mode === "raid" && state.raid
     ? `Урон за рейд: ${(state.raid.runDamage || 0).toLocaleString("ru-RU")} · Кентов: ${state.raid.kentsKilled || 0}`
     : `+${earned} очков · Текущий счёт: ${state.score}`;
+  if (state.mode === "story" && state.boss?.id === "creep_vanya_1" && defeatedEnemy.isCreep) {
+    if (stampEl) stampEl.textContent = "147 · ДВЕРЬ ОТКРЫТА";
+    $("reward-title").textContent = "Таня: «Теперь свободен».";
+  }
   const rewardCase = $("reward-case");
   if (rewardCase) {
     const closedStage = Number(state.caseClosedNow) || 0;
@@ -3373,6 +3384,7 @@ function openRewardScreen(defeatedEnemy, earned, opts = {}) {
 
   const solo = !!(state.mode === "raid" && state.raid && state.raid.isSolo);
   const restHeal = solo ? Math.max(1, Math.round(state.hero.maxHp * 0.2)) : (defeatedEnemy.isCreep ? 16 : 30);
+  const effectiveHeal = Math.max(0, Math.min(restHeal, state.hero.maxHp - state.hero.hp));
   const restBtn = document.createElement("button");
   restBtn.className = "reward-choice";
   restBtn.innerHTML = solo
@@ -3381,7 +3393,7 @@ function openRewardScreen(defeatedEnemy, earned, opts = {}) {
     <img src="/game/assets/cards/card_carbonara.webp" onerror="this.src='/game/assets/card_back.jpg'" />
     <div>
       <strong>Кухня с Ритой (Отдых)</strong>
-      <div class="muted">Восстанавливает +${restHeal} HP Выдержки перед следующим боем!</div>
+      <div class="muted">${effectiveHeal ? `+${effectiveHeal} HP · ${state.hero.hp} → ${state.hero.hp + effectiveHeal}` : "Здоровье полное. Отдых не добавит HP."}</div>
     </div>
   `;
   restBtn.onclick = () => {
@@ -3693,6 +3705,8 @@ function pickWeightedItems(pool, count) {
 
   sfx("rewardEnter");
   showScreen("reward");
+  // A previous choice near the bottom must not hide the next case clue.
+  $("screen-reward").scrollTop = 0;
   triggerAnim($("reward-stamp"), "stamp-entry");
 }
 
@@ -3756,9 +3770,13 @@ function useLocalCombatFallback(reason = "") {
     trackEvent("combat_sync_error", { where: "run_start", reason: String(reason || "unknown"), stage: state ? (Number(state.stageIndex) + 1) : 0 });
   }
   if (typeof showToast === "function") {
-    showToast(reason
-      ? `Серверная проверка недоступна (${reason}). Результат не попадёт в рейтинг.`
-      : "Серверная проверка недоступна. Результат не попадёт в рейтинг.");
+    if (!TOKEN) {
+      showToast("Гостевой забег · без рейтинга");
+    } else {
+      showToast(reason
+        ? `Серверная проверка недоступна (${reason}). Результат не попадёт в рейтинг.`
+        : "Серверная проверка недоступна. Результат не попадёт в рейтинг.");
+    }
   }
 }
 
@@ -4488,7 +4506,19 @@ async function finishSoloRaid(won) {
   showScreen("end");
 }
 
+function specialBossPool(act) {
+  if (act === "act2") return CONFIG.act2_liza_bosses || [];
+  if (act === "act3") return CONFIG.act3_rita_bosses || [];
+  if (act === "act4") return CONFIG.act4_bosses || [];
+  if (act === "act5" && CONFIG.act5_super_ex) return [CONFIG.act5_super_ex];
+  return [];
+}
+
 async function finishRun(won) {
+  specialReplay = null;
+  const replayLabel = $("btn-play-again")?.querySelector("span:last-child");
+  if (replayLabel) replayLabel.textContent = "СЫГРАТЬ ЕЩЁ РАЗ";
+  $("btn-play-again")?.classList.remove("next-encounter");
   // The server battle is complete even if the score POST later needs a retry.
   if (state.mode !== "raid" && typeof SERVER_ACTIVE_BATTLE !== "undefined") SERVER_ACTIVE_BATTLE = null;
   // Raid/solo saves are cleared immediately; story/endless keeps its save
@@ -4576,7 +4606,7 @@ async function finishRun(won) {
       $("end-title").innerHTML = `${escHtml(state.boss.name)} ОПУЩЕН!`;
       $("end-desc").textContent = `Босс ${state.actId.toUpperCase()} закрыт! Переходи к следующему сопернику или в Хронику.`;
     } else {
-      $("end-title").innerHTML = `ВСЕ БЫВШИЕ ОПУЩЕНЫ В ${ico("poop", "px-ico-md")}!`;
+      $("end-title").textContent = state.boss?.id === "nikita" ? "АКТ I · ДЕЛО ТАНИ ЗАКРЫТО" : "КАССЕТА ПРОЙДЕНА!";
       $("end-desc").textContent = state.boss && campaignActForStage(state.boss.stage) === 2
         ? "Бывшая, с которой пять лет, разъехалась, Хор Бывших умолк, а Акт II закрыт. +2 Очка Восхождения!"
         : "Никита 10/10 повержен, Лиза и Рита празднуют у Немировича, 147, а в Бийске снова спокойно.";
@@ -4605,48 +4635,36 @@ async function finishRun(won) {
   `;
 
   showScreen("end");
-  let nextSpecial = null;
-  let nextSpecialOpts = null;
   if (isSpecialRun && typeof $("btn-play-again") === "object" && $("btn-play-again")) {
-    const pool = state.actId === "act2" ? (CONFIG.act2_liza_bosses || [])
-      : state.actId === "act3" ? (CONFIG.act3_rita_bosses || [])
-      : state.actId === "act4" ? (CONFIG.act4_bosses || [])
-      : [];
+    const pool = specialBossPool(state.actId);
     const curIdx = pool.findIndex((x) => x.id === state.boss.id);
-    nextSpecial = won && curIdx >= 0 && curIdx + 1 < pool.length ? pool[curIdx + 1] : null;
+    const nextSpecial = won && curIdx >= 0 && curIdx + 1 < pool.length ? pool[curIdx + 1] : null;
     const retryTarget = nextSpecial || pool[curIdx] || (state.actId === "act5" ? CONFIG.act5_super_ex : (CONFIG.secret_bosses || []).find((x) => x.id === state.boss.id));
     const againBtn = $("btn-play-again");
     const againSpan = againBtn.querySelector("span:last-child");
+    againBtn.classList.toggle("next-encounter", !!nextSpecial);
     if (againSpan) againSpan.textContent = nextSpecial ? `ДАЛЕЕ: ${nextSpecial.name}` : "СЫГРАТЬ ЕЩЁ РАЗ";
     if (retryTarget) {
       const retryOpts = { actId: state.actId, secretBossId: state.secretBossId, soloMode: Boolean(retryTarget.solo), teamRoster: retryTarget.team_roster || null, difficulty: Number(state.difficulty || 0) };
-      nextSpecialOpts = retryOpts;
-      againBtn.onclick = () => {
-        if (typeof sfx === "function") sfx("click");
-        window.startSpecialBossBattle(retryTarget, retryOpts);
-      };
-      if (nextSpecial && typeof showToast === "function") {
-        showToast(`${state.boss.name} повержен! Следующий: ${nextSpecial.name}`);
-      }
+      // Keep the result and the last line on screen until the player is ready.
+      specialReplay = { run: state, target: retryTarget, options: retryOpts };
+      if (nextSpecial) $("end-desc").textContent = `Дальше — ${nextSpecial.name}. Можно продолжить или вернуться в Хронику.`;
     }
   }
   if (state.legacyRun || (scoreResult && scoreResult.verification === "legacy")) {
     $("end-desc").textContent += " Офлайн-забег: рейтинг и награды недоступны.";
   }
   markEndResult(won);
-  if (won && CONFIG.story) {
+  if (won && state.mode === "story") {
     if (isSpecialRun) {
-      const aftermath = state.boss && state.boss.aftermath;
-      const isAct5Victory = state.boss && state.boss.id === "super_ex" && typeof STORY !== "undefined" && STORY && STORY.epilogue;
-      if (isAct5Victory) {
-        openStoryScene(STORY.epilogue, "К ИТОГАМ!");
-      } else if (aftermath && Array.isArray(aftermath.lines) && aftermath.lines.length) {
-        const nextBtnLabel = nextSpecial ? `ДАЛЕЕ: ${nextSpecial.name}` : "К ИТОГАМ!";
-        const onAftermathDone = nextSpecial && nextSpecialOpts
-          ? () => window.startSpecialBossBattle(nextSpecial, nextSpecialOpts)
-          : null;
-        openStoryScene(aftermath, nextBtnLabel, onAftermathDone);
-      }
+      // These outros travel with their encounters, even if story.json is offline.
+      const aftermath = state.boss?.aftermath;
+      if (aftermath?.lines?.length) openStoryScene(aftermath, "К ИТОГАМ!");
+      return;
+    }
+    if (!CONFIG.story) return;
+    if (state.boss?.id === "nikita" && CONFIG.story.boss_aftermath?.nikita) {
+      openStoryScene(CONFIG.story.boss_aftermath.nikita, "К ИТОГАМ!");
       return;
     }
     const tier = Number(window.HARDMODE_TIER) || 0;
@@ -4760,13 +4778,13 @@ function renderBattle() {
   if (typeof document !== "undefined" && document.body) {
     const biome = (state.mode === "raid" || state.mode === "archive")
       ? "raid"
-      : (state.mode === "endless" ? "endless" : (campaignActForStage(Number(state.stageIndex) + 1) === 2 ? "act2" : "act1"));
+      : (state.mode === "endless" ? "endless" : state.actId || (campaignActForStage(Number(state.stageIndex) + 1) === 2 ? "act2" : "act1"));
     document.body.dataset.biome = biome;
   }
 
   const spBar = $("stage-progress-bar");
   if (spBar) {
-    if (state.mode === "story") {
+    if (state.mode === "story" && !state.actId && !state.secretBossId) {
       const wi = b.isCreep ? (b.isElite ? 1 : ((b.creepIdx ?? 0) > 0 ? 2 : 0)) : 3;
       const labels = ["Крип 1", "Развилка", "Крип 2", "Босс"];
       spBar.innerHTML = labels.map((lbl, idx) => {
@@ -4794,6 +4812,13 @@ function renderBattle() {
     : (state.mode === "endless"
       ? `КРУГ ${(state.endless && state.endless.cycle) || 1} · УЗЕЛ ${((state.endless && state.endless.node) || 0) + 1}/5${b.isElite ? " · ЭЛИТА" : (state.endless && state.endless.kind === "boss" ? " · БОСС" : "")}`
       : (b.isCreep ? `ЭТ.${sp.stage}/${sp.total} · ${b.isElite ? "ЭЛИТА" : `КРИП ${(b.creepIdx ?? 0) + 1}/${b.creepTotal || 2}`}` : `ЭТ.${sp.stage}/${sp.total} · БОСС`));
+  if (state.mode === "story" && (state.actId || state.secretBossId)) {
+    const pool = specialBossPool(state.actId);
+    const pos = pool.findIndex(row => row.id === b.id);
+    const act = { act2: "II", act3: "III", act4: "IV", act5: "V" }[state.actId];
+    $("stage-badge").textContent = state.secretBossId ? "СЕКРЕТ" :
+      `АКТ ${act || "?"}` + (pos >= 0 ? ` · ${pos + 1}/${pool.length}` : "");
+  }
   $("score-badge").textContent = state.mode === "raid" && state.raid
     ? `Урон: ${(state.raid.runDamage || 0).toLocaleString("ru-RU")}`
     : (state.mode === "endless" && state.endless
@@ -4839,6 +4864,17 @@ function renderBattle() {
   }
   $("boss-hp-text").textContent = bBlock > 0 ? `${bHpCur}+${bBlock}` : `${bHpCur} / ${bHpMax}`;
 
+  const marks = $("boss-phase-marks");
+  if (marks) {
+    const stops = b.id === "super_ex" ? [0.75, 0.5, 0.25].slice((b.superStage || 1) - 1)
+      : (!b.phase2 && b.phase2Cfg && !b.isCreep && !b.isElite ? [Number(b.phase2Cfg.threshold || 0.5)] : []);
+    const key = stops.join(",");
+    if (marks.dataset.stops !== key) {
+      marks.dataset.stops = key;
+      marks.innerHTML = stops.filter(x => x > 0 && x < 1).map(x => `<i style="left:${100 * x}%"></i>`).join("");
+    }
+  }
+
   const bSt = [];
   const bossChip = (html, tip, cls = "") => `<span class="status-chip ${cls}" title="${escHtml(tip)}" data-battle-tip-title="${escHtml(tip.split(":")[0])}" data-battle-tip="${escHtml(tip)}">${html}</span>`;
   if (b.id === "super_ex") {
@@ -4849,8 +4885,8 @@ function renderBattle() {
   if (b.phase2 && b.phase2Cfg) {
     bSt.push(bossChip(`${ico("rage", "px-ico-sm")} ФАЗА 2: ${escHtml(b.phase2Cfg.title || "")}`, "Фаза 2: у босса новые механики и усиление. Следи за его намерением.", "boss-phase-chip"));
   }
-  if (!b.phase2 && b.phase2Cfg && b.phase2Cfg.threshold && !b.isCreep && !b.isElite) {
-    const phaseHp = Math.max(1, Math.round(b.hp - b.max_hp * b.phase2Cfg.threshold));
+  if (b.id !== "super_ex" && !b.phase2 && b.phase2Cfg && b.phase2Cfg.threshold && !b.isCreep && !b.isElite) {
+    const phaseHp = Math.max(1, Math.ceil(b.hp - b.max_hp * b.phase2Cfg.threshold));
     bSt.push(bossChip(`${ico("rage", "px-ico-sm")} ФАЗА 2 ЧЕРЕЗ ${phaseHp} HP`, "Фаза 2 начнётся, когда у босса останется указанное количество HP.", "phase2-soon"));
   }
   if (b.poison > 0) bSt.push(bossChip(`${ico("poison", "px-ico-sm")} Яд: ${b.poison}`, "Яд: босс теряет HP каждый ход. Складывается."));
@@ -5363,7 +5399,10 @@ function renderBattle() {
     $("btn-hand-sort").textContent = sortLabels[uiPrefs.handSort] || "Сорт: Порядок";
   }
   $("btn-end-turn").disabled = state.busy;
-  if (tutActive) positionTutorialUI();
+  if (tutActive) {
+    if (state.mode === "story" && b.id === "creep_vanya_1") renderTutorialStep();
+    else positionTutorialUI();
+  }
 }
 
 function renderCardPreview(card, cost, isLocked, cardCd = 0) {
@@ -5884,6 +5923,11 @@ window.startSpecialBossBattle = function startSpecialBossBattle(bossDef, opts = 
     turn: 1,
     busy: false,
   };
+  // The encounter already owns its opening summons. Preserve them on first render.
+  state._summonBossRef = state.boss;
+  selectedHandIdx = null;
+  previewingUlt = false;
+  dealAnimationNeeded = true;
   applyEnemyInitialMechanics(state.boss, false);
   pickNextBossMove();
   drawCards(4);
@@ -5897,6 +5941,7 @@ window.startSpecialBossBattle = function startSpecialBossBattle(bossDef, opts = 
 
 function showPhase2Cutin(boss, p2) {
   if (typeof document === "undefined" || !document.body) return;
+  if (prefersReducedMotion()) return;
   const old = document.getElementById("phase2-cutin-overlay");
   if (old) old.remove();
   const el = document.createElement("div");
@@ -5909,7 +5954,7 @@ function showPhase2Cutin(boss, p2) {
     <div class="phase2-cutin-card">
       <img class="phase2-cutin-art" src="${escHtml(art)}" onerror="this.src='/game/assets/card_back.jpg'" alt="" />
       <div class="phase2-cutin-text">
-        <span class="phase2-cutin-kicker">ФАЗА 2</span>
+        <span class="phase2-cutin-kicker">${escHtml(p2?.kicker || "ФАЗА 2")}</span>
         <strong>${escHtml(name)}</strong>
         <span>${escHtml(title)}</span>
       </div>

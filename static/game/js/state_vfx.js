@@ -38,7 +38,7 @@ function ensureStoryLoaded() {
   if (CONFIG && CONFIG.story) return Promise.resolve(CONFIG.story);
   if (_storyLoadPromise) return _storyLoadPromise;
   if (typeof fetch !== "function") return Promise.resolve(null);
-  _storyLoadPromise = fetch("/game/data/story.json?v=20261203_1")
+  _storyLoadPromise = fetch("/game/data/story.json?v=20261215_2")
     .then((r) => (r.ok ? r.json() : null))
     .then((st) => {
       if (st && CONFIG) CONFIG.story = st;
@@ -190,6 +190,7 @@ let selectedHandIdx = null;
 let previewingUlt = false;
 let dealAnimationNeeded = false;
 let storyQueue = null;
+let specialReplay = null;
 let storySkipAll = false;
 let introSoundOn = false;
 let tutActive = false;
@@ -634,6 +635,8 @@ function syncMusicMood(screenName = null) {
       sfx("setMusicMood", state.raid && state.raid.isSolo ? "archive" : "raid");
     } else if (state && state.mode === "endless") {
       sfx("setMusicMood", "endless");
+    } else if (state?.boss?.phase2) {
+      sfx("setMusicMood", "phase2");
     } else if (state && state.actId === "act2") {
       sfx("setMusicMood", "act2");
     } else if (state && state.boss && !state.boss.isCreep && (state.boss.rating >= 8 || state.actId)) {
@@ -643,6 +646,8 @@ function syncMusicMood(screenName = null) {
     } else {
       sfx("setMusicMood", "story");
     }
+  } else if (screenName === "reward" && state?.mode === "story") {
+    sfx("setMusicMood", state.boss?.isCreep ? "story" : "victory");
   } else if (screenName === "end") {
     sfx("setMusicMood", state && state.runWon ? "victory" : "defeat");
   } else if (screenName === "story") {
@@ -677,6 +682,7 @@ function showScreen(name) {
   if ($("modal-ally")) $("modal-ally").classList.add("hidden");
   Object.values(screens).forEach((el) => el.classList.remove("active"));
   if (screens[name]) screens[name].classList.add("active");
+  if (name === "end" && screens.end) screens.end.scrollTop = 0;
   if (name !== "battle" && name !== "reward" && name !== "end" && document.body) {
     delete document.body.dataset.biome;
   }

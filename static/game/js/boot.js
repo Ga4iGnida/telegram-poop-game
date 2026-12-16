@@ -113,6 +113,13 @@ if ($("modal-daily-tape")) $("modal-daily-tape").onclick = (event) => {
   if (event.target === $("modal-daily-tape")) $("modal-daily-tape").classList.add("hidden");
 };
 
+$("btn-story-back").onclick = () => {
+  if (!storyQueue || storyQueue.idx === 0) return;
+  storyQueue.idx -= 1;
+  sfx("storyNext");
+  renderStoryLine();
+};
+
 $("btn-story-next").onclick = () => {
   sfx("storyNext");
   if (!storyQueue) {
@@ -268,6 +275,13 @@ $("btn-cancel-selected").onclick = () => {
 };
 
 $("btn-play-again").onclick = () => {
+  if (specialReplay && specialReplay.run === state) {
+    const { target, options } = specialReplay;
+    specialReplay = null;
+    sfx("click");
+    window.startSpecialBossBattle(target, options);
+    return;
+  }
   if (state && state.mode === "raid" && state.raid && state.raid.isSolo) {
     if (typeof showEventsHub === "function") showEventsHub();
     else showScreen("menu");

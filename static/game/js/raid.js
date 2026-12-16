@@ -1594,7 +1594,10 @@ function startEncounter(stageIdx, waveIndex = 0, eliteCfg = null) {
   // В начале каждой волны: пролог/шестёрка -> вторая шестёрка -> выход босса этапа
   const story = CONFIG.story || {};
   let scene = null;
-  if (stageIdx === 0 && waveIndex === 0) {
+  if (state.mode === "story" && stageIdx === 0 && waveIndex === 0
+      && tpl.id === "creep_vanya_1" && story.intercom?.lines?.length) {
+    scene = { ...story.intercom, intercom: true };
+  } else if (stageIdx === 0 && waveIndex === 0) {
     const prol = story.prologue;
     const creep1 = story.creeps && story.creeps[tpl.id];
     const mergedLines = [
