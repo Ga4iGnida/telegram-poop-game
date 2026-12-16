@@ -18321,7 +18321,7 @@
       "vip": {
         "id": "vip",
         "name": "VIP-кейс «Звёздный»",
-        "subtitle": "За Звёздные тугрики · высокий шанс на легендарки",
+        "subtitle": "За Звёздные тугрики · 10% шанс на Легендарку",
         "currency": "paid",
         "price": 50,
         "cards_count": 3,
@@ -18333,7 +18333,10 @@
           "epic": 0.25,
           "legendary": 0.1
         },
-        "art": "/game/assets/cases/ui_vip_case.jpg"
+        "accent": "#ffd24d",
+        "icon": "/game/assets/cases/ui_vip_case.jpg",
+        "art": "/game/assets/cases/ui_vip_case.jpg",
+        "desc": "Премиальный кейс за Звёздные тугрики: повышенный дроп Эпиков (25%) и Легендарок (10%), гарант Легендарки на 8-й кейс."
       }
     },
     "daily_shop_prices": {

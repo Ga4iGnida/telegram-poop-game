@@ -2275,11 +2275,31 @@ function renderMenuProfile() {
     const pct = p.xp_next > 0 ? Math.min(100, Math.round((p.xp / p.xp_next) * 100)) : 100;
     if (xpFill) xpFill.style.width = `${pct}%`;
     if (xpTxt) xpTxt.textContent = p.xp_next > 0 ? `${p.xp}/${p.xp_next} XP` : "MAX LV";
-    if (tugEl) tugEl.textContent = `${p.tugriki} Тугр.`;
-    if (spEl) spEl.textContent = `${t.skill_points_avail || 0} SP`;
+    if (tugEl) {
+      const paidTug = Math.max(0, Number(p.tugriki_paid) || 0);
+      tugEl.textContent = paidTug > 0 ? `${Math.max(0, (p.tugriki || 0) - paidTug)} Тугр. · ⭐${paidTug}` : `${p.tugriki} Тугр.`;
+    }
+    const availSp = Number(t.skill_points_avail) || 0;
+    const availAp = Number(t.ascendancy_points_avail) || 0;
+    if (spEl) spEl.textContent = `${availSp} SP`;
+    const profLbl = $("btn-profile-label");
+    if (profLbl) {
+      const pts = availSp + availAp;
+      profLbl.textContent = pts > 0 ? `ПРОФИЛЬ (+${pts})` : "ПРОФИЛЬ И ДЕРЕВО";
+    }
+    $("btn-profile")?.classList.toggle("has-notif", availSp + availAp > 0);
+    const shopNotifs = typeof getShopNotifCounts === "function" ? getShopNotifCounts() : { quests: 0, freeCases: 0, total: 0 };
+    const shopLbl = $("btn-shop-label");
+    if (shopLbl) {
+      shopLbl.textContent = shopNotifs.freeCases > 0
+        ? `МАГАЗИН (FREE!)`
+        : shopNotifs.quests > 0 ? `МАГАЗИН (${shopNotifs.quests}!)` : "МАГАЗИН И КЕЙСЫ";
+    }
+    $("btn-shop")?.classList.toggle("has-notif", shopNotifs.total > 0);
     const readyAchs = (META.achievements || []).filter((a) => a.ready).length;
     const achLbl = $("btn-ach-label");
     if (achLbl) achLbl.textContent = readyAchs > 0 ? `ДОСТИЖЕНИЯ (${readyAchs}!)` : "ДОСТИЖЕНИЯ";
+    $("btn-achievements")?.classList.toggle("has-notif", readyAchs > 0);
   }
 
   const dossierLbl = $("btn-dossier-label");

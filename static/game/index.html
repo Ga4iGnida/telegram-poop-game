@@ -72,8 +72,8 @@
   </script>
   <script src="https://telegram.org/js/games.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="/game/fonts/fonts.css?v=364659ab40" />
-  <link rel="stylesheet" href="/game/style.min.css?v=364659ab40" />
+  <link rel="stylesheet" href="/game/fonts/fonts.css?v=89a1e3ede7" />
+  <link rel="stylesheet" href="/game/style.min.css?v=89a1e3ede7" />
 </head>
 <body>
   <div id="crt-overlay" aria-hidden="true"></div>
@@ -249,7 +249,7 @@
         <div class="menu-poster">
           <div class="poster-tag">БИЙСКАЯ ЗАКАЛКА · 1994</div>
           <h1 aria-label="Таня против всех бывших">ТАНЯ ПРОТИВ<br/>ВСЕХ БЫВШИХ</h1>
-          <p class="subtitle">Карточный рогалик от Вани (1/10) до Бывшей, с которой пять лет (10/10). На подхвате Лиза, Рита и бабушкина бита.</p>
+          <p class="subtitle">Карточный рогалик на 5 Актов: от подъезда на Немировича, 147 до Супер-Бывшей. Шесть героев, комбо-колоды и бабушкина бита.</p>
         </div>
 
         <div id="player-pill" class="player-pill">
@@ -270,7 +270,7 @@
           <div class="menu-group" role="group" aria-labelledby="menu-group-play">
             <div id="menu-group-play" class="menu-group-title">ИГРАТЬ</div>
             <button id="btn-continue-run" class="btn-primary btn-continue hidden"><span class="btn-ico"><img src="/game/assets/icons/icon_next.png" class="px-ico-md" alt="" /></span><span id="btn-continue-label">ПРОДОЛЖИТЬ ЗАБЕГ</span></button>
-            <button id="btn-start-run" class="btn-primary" aria-label="Начать кампанию: сюжет, 12 бывших" title="Кампания: сюжет, 12 бывших"><span class="btn-ico"><img src="/game/assets/icons/icon_sword.png" class="px-ico-md" alt="" /></span><span>НАЧАТЬ СЮЖЕТ</span></button>
+            <button id="btn-start-run" class="btn-primary" aria-label="Начать кампанию: 5 Актов" title="Кампания: 5 Актов и секретные боссы"><span class="btn-ico"><img src="/game/assets/icons/icon_sword.png" class="px-ico-md" alt="" /></span><span>НАЧАТЬ СЮЖЕТ</span></button>
             <button id="btn-raid-event" class="btn-secondary btn-raid-event"><span class="btn-ico"><img src="/game/assets/icons/icon_crown.png" class="px-ico-md" alt="" /></span><span id="btn-raid-label">ИВЕНТ</span></button>
             <div id="menu-raid-bar" class="menu-raid-bar">
               <div class="menu-raid-meta">
@@ -287,10 +287,10 @@
             <div id="menu-group-progress" class="menu-group-title">ПРОГРЕСС</div>
             <div class="menu-row-2">
               <button id="btn-deckbuilder" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_shield.png" class="px-ico-md" alt="" /></span><span id="btn-deck-label">КОЛОДА (10/10)</span></button>
-              <button id="btn-profile" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_rage.png" class="px-ico-md" alt="" /></span><span>ПРОФИЛЬ И ДЕРЕВО</span></button>
+              <button id="btn-profile" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_rage.png" class="px-ico-md" alt="" /></span><span id="btn-profile-label">ПРОФИЛЬ И ДЕРЕВО</span></button>
             </div>
             <div class="menu-row-2">
-              <button id="btn-shop" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_crown.png" class="px-ico-md" alt="" /></span><span>МАГАЗИН И КЕЙСЫ</span></button>
+              <button id="btn-shop" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_crown.png" class="px-ico-md" alt="" /></span><span id="btn-shop-label">МАГАЗИН И КЕЙСЫ</span></button>
               <button id="btn-achievements" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span id="btn-ach-label">ДОСТИЖЕНИЯ</span></button>
             </div>
             <div class="menu-row-2">
@@ -487,6 +487,7 @@
             <span id="raid-daily-hint" class="raid-daily-hint">Рекорд дня: 0</span>
           </div>
           <div class="hp-bar-wrap">
+            <div id="boss-hp-trail" class="hp-trail"></div>
             <div id="boss-hp-fill" class="hp-fill hp-boss"></div>
             <div id="boss-shield-fill" class="hp-shield-fill"></div>
             <div id="boss-phase-marks" aria-hidden="true"></div>
@@ -539,6 +540,7 @@
                 <strong id="battle-hero-name">Таня</strong>
               </div>
               <div class="hp-bar-wrap">
+                <div id="hero-hp-trail" class="hp-trail"></div>
                 <div id="hero-hp-fill" class="hp-fill hp-hero"></div>
                 <div id="hero-shield-fill" class="hp-shield-fill"></div>
                 <span id="hero-hp-text" class="hp-text">90 / 90</span>
@@ -1079,6 +1081,7 @@
       </div>
       <div id="case-cards-stage" class="case-cards-stage hidden"></div>
       <div class="case-open-actions">
+        <button id="btn-case-skip-spin" class="btn-small hidden" type="button">ПРОПУСТИТЬ ⏭</button>
         <button id="btn-case-reveal-all" class="btn-secondary hidden">ОТКРЫТЬ ВСЕ</button>
         <button id="btn-case-close" class="btn-primary hidden">ЗАБРАТЬ</button>
       </div>
@@ -1161,21 +1164,21 @@
     </div>
   </div>
 
-  <script src="/game/sfx.min.js?v=364659ab40"></script>
-  <script src="/game/js/state_vfx.min.js?v=364659ab40"></script>
-  <script src="/game/js/story_dossier.min.js?v=364659ab40"></script>
-  <script src="/game/js/deck.min.js?v=364659ab40"></script>
-  <script src="/game/js/raid.min.js?v=364659ab40"></script>
-  <script src="/game/js/combat/combat-core.min.js?v=364659ab40"></script>
-  <script src="/game/js/combat_dots.min.js?v=364659ab40"></script>
-  <script src="/game/js/combat_ults.min.js?v=364659ab40"></script>
-  <script src="/game/js/battle.min.js?v=364659ab40"></script>
-  <script src="/game/js/live_update.min.js?v=364659ab40"></script>
-  <script src="/game/js/events_hub.min.js?v=364659ab40"></script>
-  <script src="/game/js/profile_tree.min.js?v=364659ab40"></script>
-  <script src="/game/js/shop_cases.min.js?v=364659ab40"></script>
-  <script src="/game/js/tutorial_hub.min.js?v=364659ab40"></script>
-  <script src="/game/js/result_card.min.js?v=364659ab40"></script>
-  <script src="/game/js/boot.min.js?v=364659ab40"></script>
+  <script src="/game/sfx.min.js?v=89a1e3ede7"></script>
+  <script src="/game/js/state_vfx.min.js?v=89a1e3ede7"></script>
+  <script src="/game/js/story_dossier.min.js?v=89a1e3ede7"></script>
+  <script src="/game/js/deck.min.js?v=89a1e3ede7"></script>
+  <script src="/game/js/raid.min.js?v=89a1e3ede7"></script>
+  <script src="/game/js/combat/combat-core.min.js?v=89a1e3ede7"></script>
+  <script src="/game/js/combat_dots.min.js?v=89a1e3ede7"></script>
+  <script src="/game/js/combat_ults.min.js?v=89a1e3ede7"></script>
+  <script src="/game/js/battle.min.js?v=89a1e3ede7"></script>
+  <script src="/game/js/live_update.min.js?v=89a1e3ede7"></script>
+  <script src="/game/js/events_hub.min.js?v=89a1e3ede7"></script>
+  <script src="/game/js/profile_tree.min.js?v=89a1e3ede7"></script>
+  <script src="/game/js/shop_cases.min.js?v=89a1e3ede7"></script>
+  <script src="/game/js/tutorial_hub.min.js?v=89a1e3ede7"></script>
+  <script src="/game/js/result_card.min.js?v=89a1e3ede7"></script>
+  <script src="/game/js/boot.min.js?v=89a1e3ede7"></script>
 </body>
 </html>

@@ -9109,9 +9109,259 @@ body[data-biome="secret"] {
 #btn-end-turn.is-ready-end {
   animation: endTurnPulse 1.35s ease-in-out infinite;
 }
+
+/* === Combat HP Damage Trail, Low-HP Tension & In-Hand Combo Cues === */
+.hp-bar-wrap .hp-fill {
+  position: relative;
+  z-index: 1;
+  transition: width 210ms cubic-bezier(.2, .8, .2, 1);
+}
+.hp-trail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  z-index: 0;
+  background: linear-gradient(90deg, #ff8f3f, #ffe8a3);
+  pointer-events: none;
+  transition: width 640ms cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes lowHpPulse {
+  0%, 100% { box-shadow: inset 0 0 0 1px rgba(255, 71, 51, 0.35), 0 0 6px rgba(255, 71, 51, 0.25); }
+  50% { box-shadow: inset 0 0 12px rgba(255, 71, 51, 0.55), 0 0 14px rgba(255, 71, 51, 0.55); }
+}
+#hero-stats-box.is-low-hp .hp-bar-wrap {
+  border-color: #ff5b4d;
+  animation: lowHpPulse 1.15s ease-in-out infinite;
+}
+#hero-stats-box.is-low-hp .hp-hero {
+  background: linear-gradient(90deg, #c9332b, #ff5d47);
+}
+.play-card.synergy-pair-ready {
+  border-color: #7de8c8;
+  box-shadow: 0 0 10px rgba(125, 232, 200, 0.38);
+}
+.synergy-pair-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 3px;
+  padding: 0 4px;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: #0e1e1a;
+  background: linear-gradient(90deg, #7de8c8, #ffe58f);
+  border-radius: 3px;
+  vertical-align: middle;
+}
+
+/* === Menu Notification Glow === */
+@keyframes menuNotifGlow {
+  0%, 100% { border-color: #d8b870; box-shadow: 0 0 0 0 rgba(255, 210, 77, 0.35); }
+  50% { border-color: #ffe885; box-shadow: 0 0 12px rgba(255, 210, 77, 0.55); }
+}
+.menu-buttons button.has-notif {
+  animation: menuNotifGlow 2.2s ease-in-out infinite;
+}
+
+/* === Shop, Daily Quests, Fair-Odds Cases & Telegram Stars Storefront === */
+.tab-dot {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 99px;
+  background: #ffd24d;
+  color: #14120c;
+  font-size: 9px;
+  font-weight: 800;
+  vertical-align: middle;
+}
+.shop-timer-pill {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #1b221e;
+  border: 1px solid #49574e;
+  color: #e6bd77;
+  white-space: nowrap;
+}
+.dq-prog-wrap {
+  position: relative;
+  height: 15px;
+  margin-top: 4px;
+  background: #0d1210;
+  border: 1px solid #39443e;
+  border-radius: 4px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+}
+.dq-prog-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, #3c8c62, #7ae582);
+  transition: width 260ms ease;
+}
+.dq-prog-wrap span {
+  position: relative;
+  z-index: 1;
+  font-size: 10px;
+  color: #f4f0e6;
+  text-shadow: 0 1px 2px #000;
+}
+.daily-cost-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(14, 18, 22, 0.9);
+  border: 1px solid #75b9ff;
+  color: #cde6ff;
+  font-size: 10px;
+  font-weight: 700;
+}
+.daily-card-short {
+  font-size: 10px;
+  line-height: 1.25;
+  color: #d6dfd8;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 25px;
+}
+.shop-wardrobe-cta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 9px 11px;
+  background: linear-gradient(110deg, #1b1729, #151f1c);
+  border: 1px solid #594a7a;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.stars-store-box {
+  margin-top: 10px;
+  padding: 11px;
+  background: linear-gradient(145deg, #1f1a10, #13111c);
+  border: 2px solid #d9ab43;
+  border-radius: 10px;
+  box-shadow: 0 4px 18px rgba(255, 207, 92, 0.14);
+}
+.stars-fair-chip {
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: rgba(255, 210, 77, 0.16);
+  border: 1px solid rgba(255, 210, 77, 0.55);
+  color: #ffe58f;
+}
+.stars-packs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.stars-pack-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 12px 8px 10px;
+  background: linear-gradient(180deg, #211d2c, #15121d);
+  border: 2px solid #574a75;
+  border-radius: 8px;
+  color: #f6f0de;
+  cursor: pointer;
+  text-align: center;
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.stars-pack-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #ffd24d;
+  box-shadow: 0 4px 14px rgba(255, 210, 77, 0.25);
+}
+.stars-pack-card.is-hit {
+  border-color: #7de8c8;
+  background: linear-gradient(180deg, #162a28, #12181c);
+}
+.stars-pack-card.is-best {
+  border-color: #ffd24d;
+  background: linear-gradient(180deg, #2d230e, #181312);
+  box-shadow: 0 0 14px rgba(255, 210, 77, 0.22);
+}
+.stars-pack-badge {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #332c45;
+  color: #d8d0ec;
+  letter-spacing: 0.4px;
+}
+.stars-pack-card.is-hit .stars-pack-badge { background: #1c5e4e; color: #b9ffe8; }
+.stars-pack-card.is-best .stars-pack-badge { background: #ffd24d; color: #191306; }
+.stars-pack-title { font-size: 13px; color: #fff8e3; }
+.stars-pack-price {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: rgba(255, 210, 77, 0.18);
+  border: 1px solid #ffd24d;
+  color: #ffe58f;
+  font-weight: 800;
+  font-size: 12px;
+}
+.stars-store-note { margin-top: 8px; font-size: 11px; line-height: 1.35; }
+.case-banner-card.is-vip-case {
+  background: linear-gradient(135deg, #271e0f, #171222);
+  box-shadow: 0 0 16px rgba(255, 210, 77, 0.2);
+}
+.case-desc-txt { margin: 4px 0 6px; font-size: 11px; line-height: 1.3; }
+.case-odds-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 7px;
+}
+.odds-chip {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #0f1218;
+  border: 1px solid #3b4252;
+  color: #c7d0dd;
+}
+.odds-chip.odds-rare { border-color: #4f94e8; color: #9ecbff; }
+.odds-chip.odds-epic { border-color: #a95ef2; color: #ddb8ff; }
+.odds-chip.odds-leg { border-color: #e6b83c; color: #ffe58f; font-weight: 700; }
+.case-card-meta {
+  font-size: 9px;
+  line-height: 1.2;
+  color: #cbd5cf;
+  margin: 2px 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .intercom .story-modal-title::after, #btn-end-turn.is-ready-end { animation: none; }
-  #story-playhead, #intro-progress-fill, .reward-choice { transition: none; }
+  .intercom .story-modal-title::after,
+  #btn-end-turn.is-ready-end,
+  #hero-stats-box.is-low-hp .hp-bar-wrap,
+  .menu-buttons button.has-notif { animation: none; }
+  #story-playhead, #intro-progress-fill, .reward-choice,
+  .hp-bar-wrap .hp-fill, .hp-trail, .stars-pack-card { transition: none; }
 }
 @media (max-width: 420px) {
   #btn-story-skip, #btn-story-next { font-size: calc(8px * var(--fs)); }
@@ -9123,4 +9373,183 @@ body[data-biome="secret"] {
   .story-box .modal-head, .story-box .story-dialog-box, .story-box .story-modal-title, .tape-track { margin-bottom: 5px; }
   .story-box .story-speech p { font-size: calc(15px * var(--fs)); }
   .story-box .story-controls { padding: 2px 0; }
+}
+
+/* === Live QA Visual Polish Fixes (Portrait 390px & Landscape 844x390) === */
+.topbar .icon-btn {
+  background: rgba(26, 33, 29, 0.92);
+  border-color: rgba(216, 184, 112, 0.45);
+}
+.intro-top-bar {
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+}
+.intro-top-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 480px) {
+  .intro-top-bar { left: 8px; right: 8px; justify-content: flex-end; }
+  .intro-ctrl-btn, .intro-skip-btn {
+    padding: 7px 8px;
+    font-size: 9.5px;
+    white-space: nowrap;
+    min-width: 0;
+  }
+}
+
+/* Shop buttons & Case reveal modal alignment */
+#btn-daily-reroll,
+.shop-wardrobe-cta button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.case-cards-stage {
+  align-items: stretch;
+}
+.case-flip-card {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 158px;
+}
+.case-flip-back {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+}
+.case-flip-front {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  width: 100%;
+  text-align: center;
+}
+.case-flip-front img {
+  display: block;
+  margin: 0 auto 2px;
+  flex-shrink: 0;
+}
+.case-flip-front strong {
+  display: block;
+  width: 100%;
+  font-size: 10.5px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.case-open-actions {
+  display: flex;
+  width: 100%;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.case-open-actions > button {
+  margin: 0;
+  flex: 0 1 auto;
+}
+
+/* Profile & Wardrobe crisp alignment */
+#btn-copy-uid {
+  min-height: 0;
+  padding: 2px 7px;
+  font-size: 10px;
+  line-height: 1.3;
+  vertical-align: middle;
+}
+@media (max-width: 480px) {
+  .wardrobe-preview-card .wp-right {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+}
+
+/* Story Chronicle contrast & non-clipping chapter rail */
+.story-rail {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  gap: 5px;
+}
+.story-rail .db-filter-btn {
+  min-height: 36px;
+  padding: 5px 9px;
+}
+.hm-tier-chip:disabled,
+#story-act-picker button:disabled {
+  opacity: 0.72 !important;
+  color: #b4beb7 !important;
+  border-color: #616d66 !important;
+}
+
+/* Battle Portrait (390x844): never occlude #card-preview / СЫГРАТЬ behind topbar */
+@media (orientation: portrait) {
+  #screen-battle > #card-preview {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    top: auto;
+    bottom: calc(176px + max(0px, env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)));
+    z-index: 95;
+    max-height: 36dvh;
+    overflow-y: auto;
+    background: rgba(16, 15, 13, 0.97);
+    border: 2px solid var(--nicotine);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.88);
+    padding: 8px 10px;
+  }
+  #screen-battle .stage-step { white-space: nowrap; }
+  #screen-battle .deck-counts { font-size: 11px; }
+  #screen-battle .battle-footer { align-items: center; }
+}
+
+/* Battle Landscape (844x390): fix clipped card tops, AP orb clearance, and boss quote clipping */
+@media (orientation: landscape) {
+  #screen-battle .hand-cards {
+    max-height: none !important;
+    overflow-y: visible !important;
+    contain: none !important;
+    padding: 8px 2px 2px !important;
+    align-items: flex-end;
+  }
+  #screen-battle .hand-cards .play-card {
+    height: clamp(84px, 27vh, 195px);
+    max-height: none !important;
+  }
+  #screen-battle .battle-log {
+    max-height: 68px;
+    padding: 5px 10px !important;
+    line-height: 1.28;
+    -webkit-line-clamp: 3;
+  }
+  #screen-battle .hero-energy-orbs {
+    position: relative;
+    z-index: 57;
+  }
+}
+@media (orientation: landscape) and (max-height: 440px) {
+  #screen-battle .hero-bars {
+    width: clamp(150px, 20vw, 210px);
+    padding: 3px 6px;
+    gap: 2px;
+  }
+  #screen-battle .hero-stats-box { margin-left: 6px; }
+  #screen-battle .hero-bars .hp-bar-wrap { height: 15px; }
+  #screen-battle .hero-bars .ult-btn { padding: 2px 6px; font-size: 8px; }
+  #screen-battle #hero-synergies { padding: 1px 3px; gap: 2px; }
+  #screen-battle .synergy-chip { font-size: 7.5px; padding: 0 4px; }
 }

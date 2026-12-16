@@ -28,11 +28,20 @@ function getResultCardData() {
     modeLine = `РЕЙД · ${bossName}`;
   } else if (mode === "endless") {
     modeLine = `БЕСКОНЕЧНОСТЬ · ВОЛНА ${Math.max(1, Number(st.endlessWave) || 1)}`;
+  } else if (st.secretBossId) {
+    modeLine = `СЕКРЕТ · ${String((st.boss && st.boss.name) || "ТАЙНЫЙ БОСС").toUpperCase()}`;
+  } else if (st.actId) {
+    const sp = typeof getActStageProgress === "function" ? getActStageProgress(st) : { stage: 1, total: 1 };
+    const actRoman = { act2: "АКТ II", act3: "АКТ III", act4: "АКТ IV", act5: "АКТ V" }[st.actId] || String(st.actId).toUpperCase();
+    const bossTag = st.boss && st.boss.name ? ` · ${String(st.boss.name).toUpperCase()}` : "";
+    modeLine = sp.total > 1 ? `${actRoman} (${sp.stage}/${sp.total})${bossTag}` : `${actRoman}${bossTag}`;
+    const hm = Number(window.HARDMODE_TIER) || 0;
+    if (hm > 0) modeLine += ` · HM+${hm}`;
   } else {
     const sp = typeof getActStageProgress === "function"
       ? getActStageProgress(st)
       : { stage: Math.max(1, (Number(st.stageIndex) || 0) + 1), total: 8 };
-    modeLine = `СЮЖЕТ · ЭТАП ${sp.stage}/${sp.total}`;
+    modeLine = `АКТ I · ЭТАП ${sp.stage}/${sp.total}`;
     const hm = Number(window.HARDMODE_TIER) || 0;
     if (hm > 0) modeLine += ` · ХАРДМОД +${hm}`;
   }
@@ -56,7 +65,8 @@ function getResultCardData() {
     hero: String(hero.name || "ТАНЯ").toUpperCase(),
     modeLine,
     statA: mode === "raid" ? { label: "УРОН ЗА ЗАХОД", value: damage } : { label: "ОЧКОВ ЗА ЗАБЕГ", value: score },
-    statB: mode === "raid" ? { label: "КЕНТОВ УБИТО", value: killed } : { label: "НАНОСИМЫЙ УРОН", value: damage },
+    statB: mode === "raid" ? { label: "КЕНТОВ УБИТО", value: killed } : { label: "НАНЕСЁННЫЙ УРОН", value: damage },
+    turns: Math.max(1, Math.round(Number(st.totalTurns) || 1)),
     cards,
     synergies: Math.max(0, Math.round(Number(st.synergiesTriggered) || 0)),
     won: !!st.runWon,
@@ -101,8 +111,9 @@ function buildResultCard() {
   // Base, glow, frame.
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, W, H);
-  const glow = ctx.createLinearGradient(0, 0, 0, 520);
-  glow.addColorStop(0, "rgba(49,82,78,0.45)");
+  const glow = ctx.createLinearGradient(0, 0, 0, 560);
+  glow.addColorStop(0, d.won ? "rgba(216,184,112,0.28)" : "rgba(224,93,56,0.26)");
+  glow.addColorStop(0.55, "rgba(49,82,78,0.28)");
   glow.addColorStop(1, "rgba(49,82,78,0)");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, 520);
@@ -205,8 +216,8 @@ function buildResultCard() {
   vignette.addColorStop(1, "rgba(0,0,0,0.35)");
   ctx.fillStyle = vignette;
   ctx.fillRect(0, 0, W, H);
-  text("SP 0:00:47", 64, 1302, 22, "rgba(216,184,112,0.8)", { font: FC });
-  text("© 2026", W - 64, 1302, 22, "rgba(216,184,112,0.8)", { font: FC, align: "right" });
+  text(`ХОДОВ: ${d.turns || 1}`, 64, 1302, 22, "rgba(216,184,112,0.8)", { font: FC });
+  text("VHS·94 · 2026", W - 64, 1302, 22, "rgba(216,184,112,0.8)", { font: FC, align: "right" });
 
   return canvas;
 }

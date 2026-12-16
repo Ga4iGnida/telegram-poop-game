@@ -61,8 +61,8 @@ function renderEventsHubCard(ev, isActive) {
   const bossName = escHtml(ev.boss_name || "Босс");
   const rating = boss.rating ? `<span class="rating-chip">${boss.rating}/10</span>` : "";
   const phases = (boss.phases || []).map((p) => `
-    <button class="dossier-creep-btn" type="button">
-      <img src="${escHtml(p.art || art)}" alt="Фаза ${p.phase}" />
+    <button class="dossier-creep-btn js-event-phase" type="button" data-phase-title="${escHtml(p.title || `Фаза ${p.phase}`)}" data-phase-desc="${escHtml(p.desc || `Фаза ${p.phase} босса ${boss.name || ""}`)}">
+      <img src="${escHtml(p.art || art)}" onerror="this.src='/game/assets/card_back.jpg'" alt="Фаза ${p.phase}" />
       <span>Фаза ${p.phase}</span>
     </button>`).join("");
 
@@ -103,6 +103,10 @@ function renderEventsHub() {
   renderEventsHubTabs();
   const body = $("events-hub-body");
   if (!body) return;
+  if (!TOKEN) {
+    body.innerHTML = `<div class="dossier-item"><div class="dossier-meta"><strong>Мировые ивенты и Зал славы</strong><div class="muted" style="margin:6px 0;">Войди через Telegram, чтобы участвовать в мировых рейдах и перепроходить архивных боссов.</div><button class="btn-secondary" data-open-auth type="button">ВОЙТИ ЧЕРЕЗ TELEGRAM</button></div></div>`;
+    return;
+  }
   if (!eventsHubData) {
     body.innerHTML = `<div class="dossier-item"><div class="dossier-meta">${eventsHubLoading ? "Загрузка ивентов…" : "Не удалось загрузить ивенты. Попробуй ещё раз."}</div></div>`;
     return;
@@ -115,6 +119,14 @@ function renderEventsHub() {
   body.innerHTML = list.map((ev) => renderEventsHubCard(ev, eventsHubTab !== "archive")).join("");
   const fightBtn = $("events-active-fight");
   if (fightBtn) fightBtn.onclick = () => { sfx("click"); startRaidRun(); };
+  document.querySelectorAll("#events-hub-body .js-event-phase").forEach((btn) => {
+    btn.onclick = () => {
+      sfx("click");
+      if (typeof showToast === "function") {
+        showToast(`${btn.dataset.phaseTitle}: ${btn.dataset.phaseDesc}`);
+      }
+    };
+  });
   document.querySelectorAll("#events-hub-body .js-events-solo").forEach((btn) => {
     btn.onclick = () => {
       sfx("click");

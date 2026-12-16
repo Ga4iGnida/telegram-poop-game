@@ -416,7 +416,7 @@ function renderProfileTree(body, p, t, mc) {
   $("btn-tree-reset").onclick = async () => {
     if (!window.confirm("Сбросить все таланты? Потраченные SP вернутся, стоимость списания — по правилам дерева.")) return;
     const res = await metaApiPost("/api/game/meta/talents/reset");
-    if (!res.ok) return alert(res.error || "Ошибка сброса");
+    if (!res.ok) return showToast(res.error || "Ошибка сброса", "error");
     META.talents = res.talents;
     META.profile.tugriki = res.tugriki;
     sfx("deal");
@@ -444,7 +444,7 @@ function renderTreeInspector(node, isUnl, isAv, spAvail) {
   if (btn) {
     btn.onclick = async () => {
       const res = await metaApiPost("/api/game/meta/talents/unlock", { node_id: node.id });
-      if (!res.ok) return alert(res.error || "Ошибка");
+      if (!res.ok) return showToast(res.error || "Ошибка", "error");
       META.talents = res.talents;
       sfx("ally");
       renderProfileScreen();
@@ -656,7 +656,7 @@ function renderProfileAscendancies(body, p, t, mc) {
     resetBtn.onclick = async () => {
       if (!window.confirm("Сбросить восхождение героя? Потраченные AP вернутся.")) return;
       const res = await metaApiPost("/api/game/meta/talents/ascendancy/reset", { hero_id: activeHero });
-      if (!res.ok) return alert(res.error || "Ошибка сброса");
+      if (!res.ok) return showToast(res.error || "Ошибка сброса", "error");
       META.talents = res.talents;
       sfx("deal");
       renderProfileScreen();
@@ -686,7 +686,7 @@ function renderAscInspector(asc, node, isUnl, isAv, lockedOther, apAvail, missin
         ascendancy_id: asc.id,
         node_id: node.id,
       });
-      if (!res.ok) return alert(res.error || "Ошибка");
+      if (!res.ok) return showToast(res.error || "Ошибка", "error");
       META.talents = res.talents;
       sfx("ult");
       renderProfileScreen();
@@ -763,9 +763,16 @@ function renderProfileWardrobe(body, p, mc) {
   body.querySelectorAll(".btn-cos-act").forEach((btn) => {
     btn.onclick = async () => {
       const res = await metaApiPost("/api/game/meta/cosmetic", { slot: btn.dataset.slot, cosmetic_id: btn.dataset.cid });
-      if (!res.ok) return alert(res.error || "Не хватает Тугриков");
+      if (!res.ok) return showToast(res.error || "Не хватает Тугриков", "error");
+      const wasOwned = owned.has(btn.dataset.cid);
       META.profile = res.profile;
-      sfx("cardSelect");
+      if (!wasOwned) {
+        sfx("achvFanfare");
+        haptic("success");
+        showToast("КОСМЕТИКА КУПЛЕНА И НАДЕТА!", "stamp");
+      } else {
+        sfx("cardSelect");
+      }
       renderProfileScreen();
       renderMenuProfile();
     };

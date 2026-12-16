@@ -4858,6 +4858,20 @@ function renderBattle() {
   const bHpMax = Math.max(1, Math.round(Number(b.max_hp) || 1));
   const bBlock = Math.max(0, Math.round(Number(b.block) || 0));
   const bPct = Math.max(0, Math.min(100, (bHpCur / bHpMax) * 100));
+  const bTrail = $("boss-hp-trail");
+  if (bTrail) {
+    const prevPct = parseFloat(bTrail.dataset.pct || "100");
+    if (bPct > prevPct || bTrail.dataset.bossId !== String(b.id || "")) {
+      bTrail.style.transition = "none";
+      bTrail.style.width = `${bPct}%`;
+      bTrail.dataset.bossId = String(b.id || "");
+      void bTrail.offsetWidth;
+      bTrail.style.transition = "";
+    } else {
+      bTrail.style.width = `${bPct}%`;
+    }
+    bTrail.dataset.pct = String(bPct);
+  }
   $("boss-hp-fill").style.width = `${bPct}%`;
   if ($("boss-shield-fill")) {
     $("boss-shield-fill").style.width = bBlock > 0 ? `${Math.min(100, (bBlock / bHpMax) * 100)}%` : "0%";
@@ -5005,7 +5019,10 @@ function renderBattle() {
     const extraTxt = extras.length ? ` · ${extras.join(", ")}` : "";
     const lethalTag = isLethal ? ` <span class="intent-lethal-badge">ЛЕТАЛ!</span>` : "";
     const dangerTag = isDanger ? ` <span class="intent-danger-badge">ОПАСНО</span>` : "";
-    intentEl.innerHTML = `<span class="${intentIcoCls}">${ico(intentIcoName, "px-ico-sm")}</span> ${escHtml(m.name)} (${calcDmg} урона${hitsLabel}${extraTxt})${lethalTag}${dangerTag}`;
+    const moveSummary = calcDmg > 0
+      ? `${calcDmg} урона${hitsLabel}${extraTxt}`
+      : (extras.length ? extras.join(", ") : "подготовка");
+    intentEl.innerHTML = `<span class="${intentIcoCls}">${ico(intentIcoName, "px-ico-sm")}</span> ${escHtml(m.name)} (${moveSummary})${lethalTag}${dangerTag}`;
   } else {
     intentEl.classList.remove("is-lethal", "is-danger");
   }
@@ -5014,7 +5031,22 @@ function renderBattle() {
   const hHpMax = Math.max(1, Math.round(Number(h.maxHp) || 1));
   const hBlock = Math.max(0, Math.round(Number(h.block) || 0));
   const hPct = Math.max(0, Math.min(100, (hHpCur / hHpMax) * 100));
+  const hTrail = $("hero-hp-trail");
+  if (hTrail) {
+    const prevPct = parseFloat(hTrail.dataset.pct || "100");
+    if (hPct > prevPct) {
+      hTrail.style.transition = "none";
+      hTrail.style.width = `${hPct}%`;
+      void hTrail.offsetWidth;
+      hTrail.style.transition = "";
+    } else {
+      hTrail.style.width = `${hPct}%`;
+    }
+    hTrail.dataset.pct = String(hPct);
+  }
   $("hero-hp-fill").style.width = `${hPct}%`;
+  const heroStatsBox = $("hero-stats-box");
+  if (heroStatsBox) heroStatsBox.classList.toggle("is-low-hp", hHpCur > 0 && hPct <= 25);
   if ($("hero-shield-fill")) {
     $("hero-shield-fill").style.width = hBlock > 0 ? `${Math.min(100, (hBlock / hHpMax) * 100)}%` : "0%";
   }
@@ -5237,6 +5269,7 @@ function renderBattle() {
       const nameSpan = btn.querySelector(".ally-meta span");
       if (img) {
         img.src = `/game/assets/sprites/${id}_idle.webp`;
+        img.alt = allyCfg.name || id;
         img.onerror = () => { if (allyCfg.avatar) img.src = allyCfg.avatar; };
       }
       if (nameSpan) nameSpan.textContent = `${allyCfg.name} (${kit.lv})`;
@@ -5274,6 +5307,18 @@ function renderBattle() {
     const cardCd = (state.cardCooldowns && state.cardCooldowns[cid]) || 0;
     const canAfford = h.energy >= cost && cardCd === 0;
     const pairSyn = getSynergyPair(state.lastPlayedCardId, cid);
+    let handSyn = null;
+    if (!pairSyn && Array.isArray(state.hand) && state.hand.length > 1) {
+      for (let j = 0; j < state.hand.length; j += 1) {
+        if (j === idx) continue;
+        const found = getSynergyPair(cid, state.hand[j]);
+        if (found) {
+          const partnerDef = findCardDef(state.hand[j]);
+          handSyn = { ...found, partnerName: (partnerDef && partnerDef.name) || state.hand[j] };
+          break;
+        }
+      }
+    }
     const typeIcoMap = { attack: "sword", defense: "shield", guard: "shield", support: "hp", heal: "hp", toxic: "poison", debuff: "poison", control: "lock", tactic: "energy", skill: "energy", summon: "crown" };
     const typeIco = typeIcoMap[card.type] || "sword";
     const div = document.createElement("div");
@@ -5285,13 +5330,16 @@ function renderBattle() {
     const typeCls = `type-${card.type || "attack"}`;
     const legCls = card.rarity === "legendary" ? "is-legendary" : "";
     const cdCls = cardCd > 0 ? "on-cd" : "";
-    const synCls = pairSyn ? "synergy-active" : "";
+    const synCls = pairSyn ? "synergy-active" : (handSyn ? "synergy-pair-ready" : "");
     div.className = `play-card ${lvlCls} ${maxLvlCls} ${rarityCls} ${holoCls} ${costCls} ${typeCls} ${legCls} ${cdCls} ${synCls} ${shouldDeal ? "deal-in" : ""} ${selectedHandIdx === idx ? "selected" : ""} ${isLocked ? "locked" : ""} ${!canAfford ? "unaffordable" : ""}`;
     if (shouldDeal) div.style.animationDelay = `${idx * 55}ms`;
     const lvlBadge = card.lvl > 1 ? `<span class="card-lvl-pill">+${card.lvl - 1}</span>` : "";
+    const comboDot = !pairSyn && handSyn
+      ? `<span class="synergy-pair-dot" title="${escHtml(`Комбо с «${handSyn.partnerName}» (${handSyn.name}): ${handSyn.desc}`)}">✦</span>`
+      : "";
     div.innerHTML = `
       <div class="card-top">
-        <span>${ico(typeIco, "px-ico")}${lvlBadge ? " " + lvlBadge : ""}</span>
+        <span>${ico(typeIco, "px-ico")}${lvlBadge ? " " + lvlBadge : ""}${comboDot}</span>
         <span class="card-cost">${isLocked ? ico("lock", "px-ico-sm") : (cardCd > 0 ? `КД:${cardCd}` : cost)}</span>
       </div>
       <img class="card-art" src="${card.art}" draggable="false" onerror="this.src='/game/assets/card_back.jpg'" alt="${card.name}" />
@@ -5416,10 +5464,19 @@ function renderBattle() {
 function renderCardPreview(card, cost, isLocked, cardCd = 0) {
   $("card-preview").classList.remove("hidden");
   const pairSyn = getSynergyPair(state.lastPlayedCardId, card.id);
+  let handComboNote = "";
+  if (!pairSyn && Array.isArray(state.hand)) {
+    const partnerCid = state.hand.find((other, j) => j !== selectedHandIdx && getSynergyPair(card.id, other));
+    if (partnerCid) {
+      const syn = getSynergyPair(card.id, partnerCid);
+      const pName = (findCardDef(partnerCid)?.name) || partnerCid;
+      handComboNote = ` · ✦ КОМБО с «${pName}» (${syn.name}): ${syn.desc}`;
+    }
+  }
   $("preview-title").innerHTML = `${escHtml(card.displayName || card.name)} (${cost} ${ico("energy", "px-ico-sm")})`;
   $("preview-desc").textContent = pairSyn
     ? `${card.desc} · СИНЕРГИЯ «${pairSyn.name}»: ${pairSyn.desc}`
-    : card.desc;
+    : `${card.desc}${handComboNote}`;
   $("preview-flavor").textContent = card.flavor;
   const playBtn = $("btn-play-selected");
   playBtn.disabled = isLocked || cardCd > 0 || state.hero.energy < cost;
