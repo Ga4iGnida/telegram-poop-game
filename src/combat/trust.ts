@@ -320,7 +320,16 @@ export async function validateCombatSetup(
     const raidEv = (config.raid_event && typeof config.raid_event === "object" ? config.raid_event : {}) as AnyObj;
     const kents = Array.isArray(raidEv.kents) ? (raidEv.kents as AnyObj[]) : [];
     const matchedKent = kents.find((k) => String(k.id || "") === bossId);
-    const isMainBoss = bossId === String(raidEv.id || "") || bossId === "raid_boss" || bossId.startsWith("sonya") || Boolean(setup.boss.is_creep === false);
+    // Main-boss ids come from the server config, never from the client's is_creep flag:
+    // otherwise any forged enemy with is_creep=false was accepted.
+    const raidEvents = Array.isArray(config.raid_events) ? (config.raid_events as AnyObj[]) : [];
+    const mainBossIds = new Set<string>(["raid_boss"]);
+    for (const ev of [raidEv, ...raidEvents]) {
+      for (const id of [String(ev.id || ev.event_id || ""), String((ev.boss as AnyObj | undefined)?.id || "")]) {
+        if (id) mainBossIds.add(id);
+      }
+    }
+    const isMainBoss = mainBossIds.has(bossId) || bossId.startsWith("sonya");
     if (!matchedKent && !isMainBoss) return { ok: false, reason: "encounter_mismatch" };
     const minHp = matchedKent ? Math.max(10, int(matchedKent.hp || matchedKent.max_hp || 40)) : 1000;
     if (!Number.isFinite(setup.boss.max_hp) || setup.boss.max_hp < minHp || setup.boss.max_hp > 5_000_000) {
@@ -339,18 +348,6 @@ export async function validateCombatSetup(
     return {
       ok: true,
       encounter: { id: bossId, kind: "boss", stage: 1 },
-    };
-  }
-  if (ctx.mode === "raid") {
-    const raidId = String(setup.boss.id || "raid_boss");
-    if (!Number.isFinite(setup.boss.max_hp) || setup.boss.max_hp < 10 || setup.boss.max_hp > 10_000_000) {
-      return { ok: false, reason: "boss_max_hp_mismatch" };
-    }
-    const raidMoves = Array.isArray(setup.boss.moves) ? setup.boss.moves : [];
-    if (!raidMoves.length || raidMoves.length > 16) return { ok: false, reason: "boss_moves_mismatch" };
-    return {
-      ok: true,
-      encounter: { id: raidId, kind: "boss", stage: ctx.stage },
     };
   }
   if (ctx.mode !== "story") return { ok: false, reason: "mode_not_supported" };
