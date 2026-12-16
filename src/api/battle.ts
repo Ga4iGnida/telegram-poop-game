@@ -60,11 +60,11 @@ export async function handleBattleApi(req: Request, env: Env): Promise<Response 
     if (!parsed.ok) return parsed.response;
     const user = await gameUser(env, extractToken(req, url, parsed.data.token));
     if (!user) return apiError(403, "unauthorized");
+    if (!allowRate(`${user.uid}:battle_action`, 120, 10_000)) return apiError(429, "rate_limited");
     const maint = await maintenanceState(env);
     if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) {
       return apiError(503, "maintenance");
     }
-    if (!allowRate(`${user.uid}:battle_action`, 120, 10_000)) return apiError(429, "rate_limited");
     const battleId = String(parsed.data.battle_id || "").trim().slice(0, 96);
     const runId = String(parsed.data.run_id || "").trim().slice(0, 64);
     const actionId = String(parsed.data.action_id || "").trim().slice(0, 96);

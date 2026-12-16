@@ -1,7 +1,7 @@
 import type { Env } from "../env";
 import { apiError, json, safeInt } from "../lib/http";
 import { tokenUserId, verifyGameToken } from "../lib/token";
-import { getAdminData, getGameOverrides, isAdmin } from "../db/settings";
+import { getGameOverrides, isAdmin } from "../db/settings";
 import { getActiveEventId } from "../db/raid";
 import { adminSettingsFromOverrides } from "../game/config";
 import { baseGameConfig } from "../game/config";
@@ -50,16 +50,6 @@ export async function gameUser(env: Env, token: string): Promise<GameUser | null
     displayName: String(payload.fn || "Игрок"),
     payload,
   };
-}
-
-export async function requireGameUser(
-  env: Env,
-  req: Request,
-  url: URL,
-  bodyToken?: unknown,
-): Promise<GameUser | Response> {
-  const user = await gameUser(env, extractToken(req, url, bodyToken));
-  return user || apiError(403, "unauthorized");
 }
 
 export async function maintenanceState(env: Env, overrides?: Record<string, any>): Promise<MaintenanceState> {
@@ -116,14 +106,6 @@ export function clampSoloPayload(data: Record<string, any>, eventId: string): Re
     hero_hp: safeInt(data.hero_hp, 0, 99999, 0),
     items,
   };
-}
-
-export function toSafeInt(value: unknown, lo: number, hi: number, fallback = 0): number {
-  return safeInt(value, lo, hi, fallback);
-}
-
-export async function adminData(env: Env) {
-  return getAdminData(env);
 }
 
 /**

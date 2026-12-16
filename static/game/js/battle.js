@@ -3071,6 +3071,9 @@ async function endTurn() {
 }
 
 async function advanceAfterReward() {
+  if (state && state._rewardAdvancing) return;
+  if (state) state._rewardAdvancing = true;
+  try {
   // Do not retire an active server battle just because the local victory
   // animation finished a few frames earlier. Wait for the canonical status.
   const settled = await waitForServerCaptureFinish();
@@ -3155,6 +3158,9 @@ async function advanceAfterReward() {
   } else {
     startEncounter(state.stageIndex + 1, 0);
   }
+  } finally {
+    if (state) state._rewardAdvancing = false;
+  }
 }
 
 // «1 раз за бой»: заряд воскрешения Лизы не переносится на следующий бой.
@@ -3166,6 +3172,11 @@ function resetHeroReviveForNewBattle() {
 }
 
 function checkBattleOutcome(victoryDelayMs = VIS(700)) {
+  if (typeof COMBAT_CAPTURE !== "undefined" && COMBAT_CAPTURE && COMBAT_CAPTURE.serverBattle && COMBAT_CAPTURE.pendingSnapshot) {
+    if ((state.boss && state.boss.hp <= 0) || (state.hero && state.hero.hp <= 0)) {
+      finishCombatAction();
+    }
+  }
   if (state.hero.hp <= 0 && (state.hero.reviveCharge || 0) > 0 && !state.hero.reviveUsed) {
     // «Снова дать Кириллу»: единственное воскрешение за бой.
     state.hero.reviveUsed = true;
@@ -3250,8 +3261,8 @@ function checkBattleOutcome(victoryDelayMs = VIS(700)) {
       state.caseClosedNow = Number(b.stage) || 0;
     }
     const speedBonus = Math.max(15, 160 - state.battleTurn * 15);
-    const earned = b.score_reward + speedBonus + (b.isCreep ? Math.floor(state.hero.hp / 2) : state.hero.hp);
-    state.score += earned;
+    const earned = (Number(b.score_reward) || 200) + speedBonus + (b.isCreep ? Math.floor(state.hero.hp / 2) : state.hero.hp);
+    state.score = (Number(state.score) || 0) + earned;
     state.actScore = (Number(state.actScore) || 0) + earned;
 
     const progressStage = state.stageIndex + 1;
@@ -3414,6 +3425,13 @@ function openRewardScreen(defeatedEnemy, earned, opts = {}) {
       }
       state._riskBusy = true;
       try {
+        if (TOKEN && typeof buildRunSavePayload === "function" && typeof apiFetch === "function") {
+          await apiFetch("/api/game/save", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token: TOKEN, save: buildRunSavePayload() }),
+          }, 5000).catch(() => {});
+        }
         const purchaseId = (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function")
           ? crypto.randomUUID()
           : `risk-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -3633,14 +3651,16 @@ function pickWeightedItems(pool, count) {
           const btn = document.createElement("button");
           btn.className = "reward-choice";
           btn.innerHTML = `
-            <img src="${escHtml(view.art || "/game/assets/card_back.jpg")}" onerror="this.src='/game/assets/card_back.jpg'" alt="" />
+            <img decoding="async" src="${escHtml(view.art || "/game/assets/card_back.jpg")}" onerror="this.src='/game/assets/card_back.jpg'" alt="" />
             <div>
               <strong>${escHtml(name)}</strong>
               <div class="muted">${escHtml(String(view.cost ?? 0))} ОД · ${escHtml(view.short_desc || "")}</div>
               ${rewardCardMetaHtml(card.id)}
             </div>
           `;
-          btn.onclick = () => {
+          btn.onclick = async () => {
+            if (state && state._rewardAdvancing) return;
+            container.querySelectorAll("button").forEach((b) => { b.disabled = true; });
             state.deck.push(card.id);
             if (!Array.isArray(state.runRewardCards)) state.runRewardCards = [];
             state.runRewardCards.push(card.id);
@@ -3652,7 +3672,10 @@ function pickWeightedItems(pool, count) {
             state.cardLevels[card.id] = Math.max(1, Number(META && META.cards && META.cards[card.id]) || 1);
             logMsg(`В колоду добавлена карта «${name}».`);
             sfx("cardSelect");
-            advanceAfterReward();
+            await advanceAfterReward();
+            if (state && state.pendingReward && $("screen-reward") && !$("screen-reward").classList.contains("hidden")) {
+              container.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+            }
           };
           container.appendChild(btn);
         });
@@ -3726,11 +3749,16 @@ let lastHandSwipeAt = 0;
 // Legacy/continued saves and transient start failures must remain playable.
 // Their result is not eligible for the verified leaderboard, but blocking the
 // whole run is worse: the player can still finish the story locally.
-function useLocalCombatFallback() {
+function useLocalCombatFallback(reason = "") {
   if (serverCaptureFallbackWarned) return;
   serverCaptureFallbackWarned = true;
+  if (typeof trackEvent === "function") {
+    trackEvent("combat_sync_error", { where: "run_start", reason: String(reason || "unknown"), stage: state ? (Number(state.stageIndex) + 1) : 0 });
+  }
   if (typeof showToast === "function") {
-    showToast("Серверная проверка недоступна. Результат не попадёт в рейтинг.");
+    showToast(reason
+      ? `Серверная проверка недоступна (${reason}). Результат не попадёт в рейтинг.`
+      : "Серверная проверка недоступна. Результат не попадёт в рейтинг.");
   }
 }
 
@@ -3903,6 +3931,18 @@ function ensureCombatCapture() {
     useLocalCombatFallback();
     return;
   }
+  if (state) state.busy = true;
+  let startUnlockTimer = null;
+  const unlockStartLock = () => {
+    if (startUnlockTimer) {
+      clearTimeout(startUnlockTimer);
+      startUnlockTimer = null;
+    }
+    if (COMBAT_CAPTURE !== capture) return;
+    if (state) state.busy = false;
+    if (typeof renderBattle === "function") renderBattle();
+  };
+  startUnlockTimer = setTimeout(unlockStartLock, 3000);
   capture.ticketPromise = fetch("/api/game/run/start", {
     method: "POST",
     headers: { ...(typeof authHeaders === "function" ? authHeaders() : {}), "Content-Type": "application/json" },
@@ -3920,7 +3960,16 @@ function ensureCombatCapture() {
       setup
     })
   }).then((resp) => resp.json()).then((data) => {
-    if (COMBAT_CAPTURE !== capture) return;
+    if (COMBAT_CAPTURE !== capture) {
+      if (startUnlockTimer) { clearTimeout(startUnlockTimer); startUnlockTimer = null; }
+      return;
+    }
+    if (data && !data.ok) {
+      console.warn("run/start rejected:", data.error, data);
+      useLocalCombatFallback(data.error || "run_start_rejected");
+      unlockStartLock();
+      return;
+    }
     if (data && data.ok && state) state._riskToken = null;
     if (data && data.ok && data.ticket) {
       capture.ticket = data.ticket;
@@ -3943,7 +3992,10 @@ function ensureCombatCapture() {
         });
       }
     }
-  }).catch(() => {});
+    unlockStartLock();
+  }).catch(() => {
+    unlockStartLock();
+  });
 }
 
 function resetCombatCapture() {
@@ -4062,6 +4114,7 @@ function applyTrustedBattleSnapshot(battle) {
     ? state.boss.moves[state.boss.moveIndex % state.boss.moves.length]
     : null;
   state.hand = Array.isArray(snap.hand) ? snap.hand.slice() : [];
+  if (typeof sortHandCards === "function") sortHandCards();
   state.drawPile = Array.isArray(snap.draw_pile) ? snap.draw_pile.slice() : [];
   state.discardPile = Array.isArray(snap.discard_pile) ? snap.discard_pile.slice() : [];
   state.cardLevels = { ...(snap.card_levels || {}) };
@@ -4125,15 +4178,17 @@ async function pullActiveBattleSnapshot(capture) {
   if (!TOKEN || !capture || typeof apiFetch !== "function") return null;
   try {
     let battle = null;
-    const res = await apiFetch("/api/game/battle/active", { headers: authHeaders(), cache: "no-store" }, 6000);
-    if (res.ok) {
-      const data = await res.json();
-      battle = data && data.ok ? data.battle : null;
-    }
-    if (!battle && capture.battleId) {
+    if (capture.battleId) {
       const concrete = await apiFetch(`/api/game/battle/${encodeURIComponent(capture.battleId)}`, { headers: authHeaders(), cache: "no-store" }, 6000);
       if (concrete.ok) {
         const data = await concrete.json();
+        battle = data && data.ok ? data.battle : null;
+      }
+    }
+    if (!battle) {
+      const res = await apiFetch("/api/game/battle/active", { headers: authHeaders(), cache: "no-store" }, 6000);
+      if (res.ok) {
+        const data = await res.json();
         battle = data && data.ok ? data.battle : null;
       }
     }
@@ -4158,12 +4213,16 @@ async function waitForServerCaptureFinish(timeoutMs = 2500) {
   const deadline = performance.now() + timeoutMs;
   while (performance.now() < deadline) {
     if (capture.pendingStatus === "finished") return true;
+    if (capture.pending) {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      continue;
+    }
     const battle = await pullActiveBattleSnapshot(capture);
     if (battle && battle.status === "finished") {
       capture.pendingStatus = "finished";
       return true;
     }
-    await new Promise((resolve) => setTimeout(resolve, 220));
+    await new Promise((resolve) => setTimeout(resolve, 180));
   }
   return capture.pendingStatus === "finished";
 }
@@ -4348,7 +4407,10 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
         } else if (data.verification === "provisional") {
           if (typeof showToast === "function") showToast("Результат provisional: виден в статистике, но награды и verified-рейтинг заблокированы.");
         } else if (typeof showToast === "function") {
-          showToast("Результат не подтверждён сервером — проверь соединение.");
+          if (typeof trackEvent === "function") {
+            trackEvent("combat_sync_error", { where: "score", reason: String(data.reason || "unknown"), stage: stageReached });
+          }
+          showToast(`Результат не подтверждён сервером (${data.reason || "ошибка"}) — проверь соединение.`);
         }
       }
       if (data.meta_rewards && data.meta_rewards.allies && META) {
@@ -4478,7 +4540,7 @@ async function finishRun(won) {
     return;
   }
   const stageReached = won
-    ? CONFIG.bosses.length
+    ? Math.max(1, (state.boss && Number(state.boss.stage)) || (state.stageIndex + 1) || CONFIG.bosses.length)
     : (state.mode === "endless"
       ? Math.max(1, state.endlessWave || 1)
       : state.stageIndex + 1);
@@ -4534,38 +4596,37 @@ async function finishRun(won) {
   const scoreResult = await submitScoreToServer(won, Math.max(1, stageReached), Boolean(won && isSpecialRun), isSpecialRun ? "boss" : "");
   if (!TOKEN || (scoreResult && scoreResult.ok)) clearSavedRun();
 
+  const sp = getActStageProgress();
   $("end-stats-grid").innerHTML = `
     <div class="stat-cell"><strong>${state.score}</strong><div class="muted">Очков за забег</div></div>
-    <div class="stat-cell"><strong>${state.mode === "endless" ? `Волна ${stageReached}` : (isSpecialRun ? escHtml(state.boss.name) : `${stageReached} / ${CONFIG.bosses.length}`)}</strong><div class="muted">${state.mode === "endless" ? "Волна" : (isSpecialRun ? "Цель" : "Этап бывших")}</div></div>
+    <div class="stat-cell"><strong>${state.mode === "endless" ? `Волна ${stageReached}` : (isSpecialRun ? escHtml(state.boss.name) : `${sp.stage} / ${sp.total}`)}</strong><div class="muted">${state.mode === "endless" ? "Волна" : (isSpecialRun ? "Цель" : "Этап бывших")}</div></div>
     <div class="stat-cell"><strong>${state.totalTurns}</strong><div class="muted">Всего ходов</div></div>
     <div class="stat-cell"><strong>${Math.round(Number(state.totalDamage) || 0).toLocaleString("ru-RU")}</strong><div class="muted">Нанесено урона</div></div>
   `;
 
   showScreen("end");
+  let nextSpecial = null;
+  let nextSpecialOpts = null;
   if (isSpecialRun && typeof $("btn-play-again") === "object" && $("btn-play-again")) {
     const pool = state.actId === "act2" ? (CONFIG.act2_liza_bosses || [])
       : state.actId === "act3" ? (CONFIG.act3_rita_bosses || [])
       : state.actId === "act4" ? (CONFIG.act4_bosses || [])
       : [];
     const curIdx = pool.findIndex((x) => x.id === state.boss.id);
-    const nextSpecial = won && curIdx >= 0 && curIdx + 1 < pool.length ? pool[curIdx + 1] : null;
+    nextSpecial = won && curIdx >= 0 && curIdx + 1 < pool.length ? pool[curIdx + 1] : null;
     const retryTarget = nextSpecial || pool[curIdx] || (state.actId === "act5" ? CONFIG.act5_super_ex : (CONFIG.secret_bosses || []).find((x) => x.id === state.boss.id));
     const againBtn = $("btn-play-again");
     const againSpan = againBtn.querySelector("span:last-child");
     if (againSpan) againSpan.textContent = nextSpecial ? `ДАЛЕЕ: ${nextSpecial.name}` : "СЫГРАТЬ ЕЩЁ РАЗ";
     if (retryTarget) {
       const retryOpts = { actId: state.actId, secretBossId: state.secretBossId, soloMode: Boolean(retryTarget.solo), teamRoster: retryTarget.team_roster || null, difficulty: Number(state.difficulty || 0) };
+      nextSpecialOpts = retryOpts;
       againBtn.onclick = () => {
         if (typeof sfx === "function") sfx("click");
         window.startSpecialBossBattle(retryTarget, retryOpts);
       };
-      if (nextSpecial) {
-        if (typeof showToast === "function") showToast(`${state.boss.name} повержен! Следующий: ${nextSpecial.name}`);
-        setTimeout(() => {
-          if (screens && screens.end && screens.end.classList.contains("active")) {
-            window.startSpecialBossBattle(nextSpecial, retryOpts);
-          }
-        }, 1500);
+      if (nextSpecial && typeof showToast === "function") {
+        showToast(`${state.boss.name} повержен! Следующий: ${nextSpecial.name}`);
       }
     }
   }
@@ -4580,7 +4641,11 @@ async function finishRun(won) {
       if (isAct5Victory) {
         openStoryScene(STORY.epilogue, "К ИТОГАМ!");
       } else if (aftermath && Array.isArray(aftermath.lines) && aftermath.lines.length) {
-        openStoryScene(aftermath, "К ИТОГАМ!");
+        const nextBtnLabel = nextSpecial ? `ДАЛЕЕ: ${nextSpecial.name}` : "К ИТОГАМ!";
+        const onAftermathDone = nextSpecial && nextSpecialOpts
+          ? () => window.startSpecialBossBattle(nextSpecial, nextSpecialOpts)
+          : null;
+        openStoryScene(aftermath, nextBtnLabel, onAftermathDone);
       }
       return;
     }
@@ -4647,6 +4712,39 @@ function playCardTrailVfx(cardType) {
   }, VIS(240));
 }
 
+function getActStageProgress(st = state) {
+  const s = st || {};
+  const b = s.boss || {};
+  const actId = String(s.actId || "");
+  if (actId === "act2") {
+    const pool = (CONFIG && CONFIG.act2_liza_bosses) || [];
+    const idx = pool.findIndex((x) => x && x.id === b.id);
+    return { stage: idx >= 0 ? idx + 1 : 1, total: pool.length || 6 };
+  }
+  if (actId === "act3") {
+    const pool = (CONFIG && CONFIG.act3_rita_bosses) || [];
+    const idx = pool.findIndex((x) => x && x.id === b.id);
+    return { stage: idx >= 0 ? idx + 1 : 1, total: pool.length || 4 };
+  }
+  if (actId === "act4") {
+    const pool = (CONFIG && CONFIG.act4_bosses) || [];
+    const idx = pool.findIndex((x) => x && x.id === b.id);
+    return { stage: idx >= 0 ? idx + 1 : 1, total: pool.length || 7 };
+  }
+  if (actId === "act5" || s.secretBossId) {
+    return { stage: 1, total: 1 };
+  }
+  const rawStage = Math.max(1, Number(b.stage) || (Number(s.stageIndex) || 0) + 1);
+  const acts = (CONFIG && CONFIG.campaign && Array.isArray(CONFIG.campaign.acts)) ? CONFIG.campaign.acts : [];
+  const act1Stages = (acts[0] && Array.isArray(acts[0].stages)) ? acts[0].stages : [1, 2, 3, 4, 5, 6, 7, 8];
+  const act1Max = act1Stages.length ? Math.max(...act1Stages) : 8;
+  if (rawStage <= act1Max) {
+    return { stage: rawStage, total: act1Stages.length || 8 };
+  }
+  const act2Stages = (acts[1] && Array.isArray(acts[1].stages)) ? acts[1].stages : [9, 10, 11, 12];
+  return { stage: rawStage - act1Max, total: act2Stages.length || 4 };
+}
+
 function renderBattle() {
   const b = state.boss;
   const h = state.hero;
@@ -4690,11 +4788,12 @@ function renderBattle() {
     heroPortraitBox.classList.remove("fx-poison", "fx-burn", "fx-frost");
   }
 
+  const sp = getActStageProgress();
   $("stage-badge").textContent = state.mode === "raid"
     ? (b.isKent ? `КЕНТ БОССА` : `РЕЙД · ФАЗА ${b.phaseNum || 1}/5`)
     : (state.mode === "endless"
       ? `КРУГ ${(state.endless && state.endless.cycle) || 1} · УЗЕЛ ${((state.endless && state.endless.node) || 0) + 1}/5${b.isElite ? " · ЭЛИТА" : (state.endless && state.endless.kind === "boss" ? " · БОСС" : "")}`
-      : (b.isCreep ? `ЭТ.${b.stage}/${CONFIG.bosses.length} · ${b.isElite ? "ЭЛИТА" : `КРИП ${(b.creepIdx ?? 0) + 1}/${b.creepTotal || 2}`}` : `ЭТ.${b.stage}/${CONFIG.bosses.length} · БОСС`));
+      : (b.isCreep ? `ЭТ.${sp.stage}/${sp.total} · ${b.isElite ? "ЭЛИТА" : `КРИП ${(b.creepIdx ?? 0) + 1}/${b.creepTotal || 2}`}` : `ЭТ.${sp.stage}/${sp.total} · БОСС`));
   $("score-badge").textContent = state.mode === "raid" && state.raid
     ? `Урон: ${(state.raid.runDamage || 0).toLocaleString("ru-RU")}`
     : (state.mode === "endless" && state.endless
@@ -5677,16 +5776,14 @@ window.startSpecialBossBattle = function startSpecialBossBattle(bossDef, opts = 
     if (!teamRoster) teamRoster = ["jenya", "artem", "ruslan"];
   }
   const heroObj = (CONFIG.heroes && CONFIG.heroes[heroId]) || CONFIG.hero;
-  const savedCustom = typeof loadCustomDeck === "function" ? loadCustomDeck() : null;
   const baseCards = (typeof getHeroStarterDeck === "function"
     ? getHeroStarterDeck(heroId)
-    : (typeof getDefaultStarterDeck === "function" ? getDefaultStarterDeck() : Object.keys(CONFIG.cards || {}).filter((k) => CONFIG.cards[k] && CONFIG.cards[k].starter))).slice(0, 8);
+    : (typeof getDefaultStarterDeck === "function" ? getDefaultStarterDeck() : Object.keys(CONFIG.cards || {}).filter((k) => CONFIG.cards[k] && CONFIG.cards[k].starter))).slice(0, 10);
   const uniqCards = ((heroObj && heroObj.unique_cards) || []).map((u) => u && u.id).filter(Boolean).slice(0, 2);
   const ownedMap = (typeof META !== "undefined" && META && META.cards) || {};
   const legCard = Object.keys(CONFIG.cards || {}).find((k) => CONFIG.cards[k] && CONFIG.cards[k].rarity === "legendary" && ownedMap[k] > 0)
     || Object.keys(CONFIG.cards || {}).find((k) => CONFIG.cards[k] && CONFIG.cards[k].rarity === "legendary");
-  const customValid = savedCustom && Array.isArray(savedCustom.cards) && savedCustom.cards.length >= 10;
-  const deckCards = customValid ? savedCustom.cards.slice(0, 11) : [...baseCards, ...uniqCards, ...(legCard ? [legCard] : [])];
+  const deckCards = [...baseCards, ...uniqCards, ...(legCard ? [legCard] : [])];
   const actId = opts.actId || (bossDef.act ? `act${bossDef.act}` : undefined);
   const diff = Math.max(0, Math.min(5, Number(opts.difficulty || 0)));
   window.HARDMODE_TIER = diff;
@@ -5767,6 +5864,7 @@ window.startSpecialBossBattle = function startSpecialBossBattle(bossDef, opts = 
       hp: maxHp, maxHp, max_hp: maxHp, block: 0, atk: 0, atkBonus: 0, tempAtkBonus: 0,
       stage: Math.max(1, Number(opts.stage) || (stageIdx + 1)),
       rating: Number(bossDef.rating) || 10,
+      score_reward: Number(bossDef.score_reward) || (250 + (Number(bossDef.rating) || 10) * 25),
       isCreep: false,
       superStage: bossDef.id === "super_ex" ? 1 : 0,
       moves: scaledMoves,

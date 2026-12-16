@@ -29,9 +29,10 @@ function getResultCardData() {
   } else if (mode === "endless") {
     modeLine = `БЕСКОНЕЧНОСТЬ · ВОЛНА ${Math.max(1, Number(st.endlessWave) || 1)}`;
   } else {
-    const total = (CONFIG && Array.isArray(CONFIG.bosses) && CONFIG.bosses.length) || 12;
-    const stage = Math.max(1, Math.min(total, (Number(st.stageIndex) || 0) + 1));
-    modeLine = `СЮЖЕТ · ЭТАП ${stage}/${total}`;
+    const sp = typeof getActStageProgress === "function"
+      ? getActStageProgress(st)
+      : { stage: Math.max(1, (Number(st.stageIndex) || 0) + 1), total: 8 };
+    modeLine = `СЮЖЕТ · ЭТАП ${sp.stage}/${sp.total}`;
     const hm = Number(window.HARDMODE_TIER) || 0;
     if (hm > 0) modeLine += ` · ХАРДМОД +${hm}`;
   }

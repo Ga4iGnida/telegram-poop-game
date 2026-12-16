@@ -7,7 +7,6 @@ import { validateCombatSetup, type TrustedEncounter } from "./trust";
 
 const MAX_ROLLS = 256;
 const MAX_ACTIONS = 300;
-const BATTLE_RETENTION_NOTE = "battle rows are retained until the account is deleted";
 
 export interface BattleContext {
   userId: number;
@@ -663,11 +662,3 @@ export async function getFinishedBattleOutcome(
   );
   return { battle: replay.battle, result: replay.result, encounter, scored };
 }
-
-// Kept internal for diagnostics only; never call from an HTTP route.
-export async function getBattleSeed(env: Env, userId: number, battleId: string): Promise<string> {
-  const row = await getBattleRow(env, userId, battleId);
-  return row?.rng_seed || "";
-}
-
-export const BATTLE_RETENTION = BATTLE_RETENTION_NOTE;

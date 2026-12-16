@@ -9,6 +9,7 @@ function read(rel: string): string {
 describe("story dossier follows the campaign structure", () => {
   const dossier = read("static/game/js/story_dossier.js");
   const battle = read("static/game/js/battle.js");
+  const stateVfx = read("static/game/js/state_vfx.js");
 
   it("builds acts from CONFIG.campaign.acts with a legacy split fallback", () => {
     expect(dossier).toContain("CONFIG.campaign.acts");
@@ -53,5 +54,13 @@ describe("story dossier follows the campaign structure", () => {
     expect(battle).toContain("archiveClosedCount >= archiveTotal");
     expect(battle).toContain("Архив: ${archiveClosedCount}/${archiveTotal}");
     expect(battle).not.toContain(">= 12");
+  });
+
+  it("shows the actual archive total on the main menu dossier button", () => {
+    expect(stateVfx).toContain("const { closed, total } = getCaseProgress()");
+    expect(stateVfx).toContain("АРХИВ ${closed}/${archiveTotal}");
+    expect(stateVfx).toContain("ДЕЛА ${closed}/${archiveTotal}");
+    expect(stateVfx).not.toContain("АРХИВ 12/12");
+    expect(stateVfx).not.toContain(">= 12");
   });
 });

@@ -23,7 +23,7 @@ function startNewRun(forceTut = false, mode = "story", startStage = 0) {
   const heroId = typeof getActiveHeroId === "function" ? getActiveHeroId(mode) : "tanya";
   const heroObj = typeof getActiveHeroObj === "function" ? getActiveHeroObj(mode) : CONFIG.hero;
   const activeAllies = typeof getActiveAllies === "function" ? getActiveAllies(heroId) : ["liza", "rita"];
-  const starterDeck = getStartingDeckList(forceTut);
+  const starterDeck = getStartingDeckList(forceTut, mode === "story" ? heroId : null);
   if (!forceTut && heroObj && Array.isArray(heroObj.unique_cards)) {
     heroObj.unique_cards.forEach((uc) => starterDeck.push(uc.id));
   }

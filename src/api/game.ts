@@ -1,11 +1,10 @@
 ﻿import type { Env } from "../env";
 import { ANALYTICS_EVENTS, analyticsDay, getAnalyticsReport, getTodayAnalytics, recordAnalyticsEvent } from "../db/analytics";
 import { all, first, jparse, run } from "../db/client";
-import { getGameOverrides, isAdmin } from "../db/settings";
+import { getDmBlockedUids, getGameOverrides, isAdmin } from "../db/settings";
 import { getGameDeck, getGameLeaderboard, getGameLeaderboardMeta, getEndlessLeaderboard, getPlayerGameStats, getGameRun, saveGameDeck, saveGameRun, clearGameRun, claimRunReward, saveBattleLog, acquireScoreLock, releaseScoreLock } from "../db/scores";
 import { recordVerifiedBattle, getVerifiedBattleResult } from "../db/verified-scores";
 import { getRaidEvent, getRaidLeaderboard, getRaidParticipant } from "../db/raid";
-import { getDmBlockedUids } from "../db/targets";
 import { getOrCreateMetaProfile, getTalentsState, awardRunRewards, markActCleared, unlockHeroesForAct, getPlayerAllies, getPlayerAchievements, getPublicPlayerProfile, enrichLeaderboardDifficulty, ensureDailyQuests } from "../db/meta";
 import { getPlayerRelations } from "../db/relations";
 import { getPlayerCards, getDailyShop, getPityStates } from "../db/shop";
@@ -392,7 +391,7 @@ export async function handleRiskChoice(req: Request, env: Env): Promise<Response
 }
 
 export async function handleRunStart(req: Request, env: Env): Promise<Response> {
-  const parsed = await readJson<Record<string, any>>(req, 8192);
+  const parsed = await readJson<Record<string, any>>(req, 32768);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
   const user = await gameUser(env, extractToken(req, new URL(req.url), body.token));
@@ -454,8 +453,8 @@ export async function handleRunStart(req: Request, env: Env): Promise<Response> 
   if (mode === "story" && stage > 1 && !specialGate) {
     const prior = await getPlayerGameStats(env, user.uid);
     const priorMaxStage = Math.max(0, Number(prior?.max_stage || 0));
-    const act2Entry = stage === act2Start && Boolean(runProfile.story_cleared_tanya);
-    if (!act2Entry && priorMaxStage < stage - 1) return apiError(403, "stage_locked");
+    const act1Or2Unlocked = stage <= act2Start && Boolean(runProfile.story_cleared_tanya);
+    if (!act1Or2Unlocked && priorMaxStage < stage - 1) return apiError(403, "stage_locked");
   }
   const battleId = String(body.battle_id || crypto.randomUUID()).trim().slice(0, 64);
   if (!battleId) return apiError(400, "bad_battle_id");
@@ -679,8 +678,8 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
       (finished?.battle?.setup as any)?.act_id && String((finished?.battle?.setup as any)?.act_id) !== "act1" && String((finished?.battle?.setup as any)?.act_id) !== "1"
       || (finished?.battle?.setup as any)?.secret_boss_id,
     );
-    const act2Entry = stage === act2Start && Boolean(prevProfile.story_cleared_tanya);
-    const invalidStage = mode === "story" && stage > 1 && !act2Entry && !specialFinished && priorMaxStage < stage - 1;
+    const act1Or2Unlocked = stage <= act2Start && Boolean(prevProfile.story_cleared_tanya);
+    const invalidStage = mode === "story" && stage > 1 && !act1Or2Unlocked && !specialFinished && priorMaxStage < stage - 1;
     if (mode === "story" && difficulty > 0 && difficulty > unlockedHardmodeTier(prevStats)) difficulty = 0;
 
     if (maint.frozen) {

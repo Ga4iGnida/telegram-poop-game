@@ -4783,6 +4783,29 @@ img.px-ico-stamp { width: 52px; height: 52px; border: 0; }
   text-align: center;
   animation: toast-in 0.44s steps(3);
 }
+.toast-plate.is-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: auto;
+  background: #241212;
+  color: #ffd3d3;
+  border-color: #ff5c5c;
+  text-align: left;
+}
+.toast-close {
+  flex: 0 0 auto;
+  background: rgba(255, 92, 92, 0.22);
+  color: #fff;
+  border: 1px solid rgba(255, 92, 92, 0.7);
+  border-radius: 3px;
+  padding: 2px 7px;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+}
 .toast-plate.is-stamp {
   background: #ffd24d;
   color: #161411;

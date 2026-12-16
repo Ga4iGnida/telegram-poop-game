@@ -1,5 +1,5 @@
 import type { Env } from "../env";
-import { all, first, jparse, run } from "./client";
+import { first, jparse } from "./client";
 
 export interface AdminData {
   id: number | null;
@@ -12,25 +12,8 @@ export async function getSetting(env: Env, key: string, fallback = ""): Promise<
   return row?.value ?? fallback;
 }
 
-export async function setSetting(env: Env, key: string, value: string): Promise<void> {
-  await run(
-    env,
-    "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-    key,
-    value,
-  );
-}
-
 export async function getJsonSetting<T>(env: Env, key: string, fallback: T): Promise<T> {
   return jparse<T>(await getSetting(env, key, ""), fallback);
-}
-
-export async function setJsonSetting(env: Env, key: string, value: unknown): Promise<void> {
-  await setSetting(env, key, JSON.stringify(value));
-}
-
-export async function deleteSetting(env: Env, key: string): Promise<void> {
-  await run(env, "DELETE FROM settings WHERE key = ?", key);
 }
 
 export async function getAdminData(env: Env): Promise<AdminData> {
@@ -58,48 +41,11 @@ export async function isAdmin(env: Env, userId: number | null | undefined): Prom
   return admin.id !== null && uid === admin.id;
 }
 
-export async function saveAdminData(env: Env, userId: number, username: string | null, firstName: string): Promise<void> {
-  await setJsonSetting(env, "admin_data", {
-    id: userId,
-    username: username ? username.toLowerCase() : null,
-    first_name: firstName,
-  });
-}
-
-export async function logAdminAction(
-  env: Env,
-  adminId: number | null,
-  adminUsername: string | null,
-  action: string,
-  detail = "",
-): Promise<void> {
-  try {
-    await run(
-      env,
-      "INSERT INTO admin_log (admin_id, admin_username, action, detail) VALUES (?, ?, ?, ?)",
-      adminId ?? null,
-      (adminUsername || "").toLowerCase(),
-      (action || "").slice(0, 64),
-      (detail || "").slice(0, 500),
-    );
-  } catch {
-    // Never break the admin action because the journal write failed.
-  }
-}
-
-export async function getRecentAdminActions(env: Env, limit = 10): Promise<Array<Record<string, unknown>>> {
-  const lim = Math.max(1, Math.min(50, Math.trunc(limit)));
-  return all<Record<string, unknown>>(
-    env,
-    "SELECT ts, admin_id, admin_username, action, detail FROM admin_log ORDER BY ts DESC, id DESC LIMIT ?",
-    lim,
-  );
-}
-
 export async function getGameOverrides(env: Env): Promise<Record<string, any>> {
   return getJsonSetting<Record<string, any>>(env, "game_overrides", {});
 }
 
-export async function saveGameOverrides(env: Env, overrides: Record<string, unknown>): Promise<void> {
-  await setSetting(env, "game_overrides", JSON.stringify(overrides || {}));
+export async function getDmBlockedUids(env: Env): Promise<Set<number>> {
+  const arr = await getJsonSetting<unknown[]>(env, "game_dm_blocked_uids", []);
+  return new Set(Array.isArray(arr) ? arr.map(Number).filter(Boolean) : []);
 }

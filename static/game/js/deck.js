@@ -446,6 +446,9 @@ function applySavedRunState(saved) {
 }
 
 function showResumedBattle() {
+  if (state.pendingReward && state._serverBattleStatus === "active" && state.boss && state.boss.hp > 0) {
+    state.pendingReward = null;
+  }
   if (state.pendingReward) {
     openRewardScreen(state.pendingReward, state.pendingReward.earned || 0, { minRarity: state.pendingReward.minRarity || null });
     return;
@@ -651,8 +654,12 @@ function loadCustomDeck() {
   }
 }
 
-function getStartingDeckList(forceTut = false) {
+function getStartingDeckList(forceTut = false, heroId = null) {
   if (forceTut) return getHeroStarterDeck("tanya");
+  const activeId = heroId || (typeof getActiveHeroId === "function" ? getActiveHeroId("story") : "tanya");
+  if (activeId && activeId !== "tanya") {
+    return getHeroStarterDeck(activeId);
+  }
   if (typeof window !== "undefined" && window.SERVER_CUSTOM_DECK) {
     const d = normalizeCustomDeck(window.SERVER_CUSTOM_DECK);
     const legs = [d.legendary, d.extraLegendary].filter(Boolean);
@@ -665,7 +672,7 @@ function getStartingDeckList(forceTut = false) {
       return [...d.cards, ...legs];
     }
   } catch (_) {}
-  return getHeroStarterDeck();
+  return getHeroStarterDeck(activeId);
 }
 
 function saveCustomDeck(deckObj) {

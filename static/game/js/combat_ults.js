@@ -164,14 +164,17 @@ async function triggerUlt() {
     }
     extraLog = ` · ${applied.join(", ")}`;
   } else if (hid === "liza") {
-    const shield = Math.max(0, b.block || 0);
-    b.block = 0;
-    const raw = shield > 0 ? Math.round(shield * (ult.dmg_shield_pct || 0.5)) : (ult.no_shield_dmg || 18);
-    dealtTotal = dealDamageToBoss(Math.max(1, raw), { pierce: true, direct: false, applyDepression: false });
-    const healed = healHero(Math.round(dealtTotal * (ult.heal_pct || 0.5)));
-    ultStage = { kind: "liza", shield, dealt: dealtTotal, healed, noShield: !(shield > 0) };
-    applied.push(`Счёт: ${dealtTotal}`, `+${healed} HP`);
-    extraLog = ` · Счёт на оплату: ${dealtTotal} урона, +${healed} HP${shield > 0 ? ` (Щит ${shield} обнулён)` : " (без Щита — базовая ставка)"}`;
+    const rawDmg = Math.max(1, Number(ult.dmg || 14));
+    const poisonVal = Math.max(1, Number(ult.poison || 10));
+    const weakTurns = Math.max(1, Number(ult.weak || 2));
+    const vulnTurns = Math.max(1, Number(ult.vuln || 2));
+    dealtTotal = dealDamageToBoss(rawDmg, { pierce: true, direct: false, applyDepression: false });
+    applyBossPoison(poisonVal);
+    b.weakTurns = Math.max(b.weakTurns || 0, debuffDur(weakTurns));
+    b.vulnTurns = Math.max(b.vulnTurns || 0, debuffDur(vulnTurns));
+    ultStage = { kind: "liza", dealt: dealtTotal, poison: poisonVal, weak: weakTurns, vuln: vulnTurns };
+    applied.push(`-${dealtTotal} ур.`, `Яд+${poisonVal}`, `Слабость ${weakTurns}х`, `Уязв. ${vulnTurns}х`);
+    extraLog = ` · Сильный яд: -${dealtTotal} ур., +${poisonVal} Яда, Слабость ${weakTurns} х., Уязвимость ${vulnTurns} х.`;
   } else if (hid === "artem") {
     h.skipEnemyTurn = ult.skip_enemy_turn || 1;
     grantHeroDmgBuff(ult.dmg_buff_pct || 0.5, ult.dmg_buff_turns || 1);

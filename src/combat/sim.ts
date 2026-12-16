@@ -1381,11 +1381,10 @@ export function simulateBattle(
         hero.hero_dmg_buff_turns = Math.max(hero.hero_dmg_buff_turns, int(ult.comp_turns, 2) + 1);
       }
     } else if (hero.id === "liza") {
-      const shield = boss.block;
-      boss.block = 0;
-      const raw = shield > 0 ? Math.round(shield * Number(ult.dmg_shield_pct || 0.5)) : int(ult.no_shield_dmg, 18);
-      const dealt = dealBossDamage(Math.max(1, raw), true, false);
-      healHero(Math.round(dealt * Number(ult.heal_pct || 0.5)));
+      dealBossDamage(Math.max(1, int(ult.dmg, 14)), true, false);
+      applyPoison(int(ult.poison, 10));
+      boss.weak_turns = Math.max(boss.weak_turns, int(ult.weak, 2));
+      boss.vuln_turns = Math.max(boss.vuln_turns, int(ult.vuln, 2));
     } else if (hero.id === "artem") {
       hero.skip_enemy_turn = Math.max(1, int(ult.skip_enemy_turn, 1));
       hero.hero_dmg_buff_pct = Math.max(hero.hero_dmg_buff_pct, Number(ult.dmg_buff_pct || 0.5));

@@ -4,6 +4,7 @@ interface Bucket {
 }
 
 const buckets = new Map<string, Bucket>();
+const MAX_BUCKETS = 10_000;
 let lastSweep = 0;
 
 /**
@@ -12,23 +13,26 @@ let lastSweep = 0;
  */
 export function allowRate(key: string, maxCalls: number, windowMs: number): boolean {
   const now = Date.now();
-  if (now - lastSweep > 60_000) {
+  if (now - lastSweep > 60_000 || buckets.size > MAX_BUCKETS) {
     lastSweep = now;
     for (const [k, b] of buckets) {
       b.hits = b.hits.filter((t) => now - t < b.windowMs);
       if (b.hits.length === 0) buckets.delete(k);
     }
+    if (buckets.size > MAX_BUCKETS) buckets.clear();
   }
   let bucket = buckets.get(key);
   if (!bucket) {
     bucket = { hits: [], windowMs };
     buckets.set(key, bucket);
-  } else {
-    bucket.windowMs = Math.max(bucket.windowMs, windowMs);
+  } else if (windowMs > bucket.windowMs) {
+    bucket.windowMs = windowMs;
   }
   bucket.hits = bucket.hits.filter((t) => now - t < bucket.windowMs);
-  const recentHits = bucket.hits.filter((t) => now - t < windowMs);
-  if (recentHits.length >= maxCalls) return false;
+  const recentCount = windowMs >= bucket.windowMs
+    ? bucket.hits.length
+    : bucket.hits.filter((t) => now - t < windowMs).length;
+  if (recentCount >= maxCalls) return false;
   bucket.hits.push(now);
   return true;
 }

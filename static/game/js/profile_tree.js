@@ -374,26 +374,30 @@ function renderProfileTree(body, p, t, mc) {
     treePan.zoom = Math.max(0.35, Math.min(1.4, +(treePan.zoom + step).toFixed(2)));
     applyTransform();
   };
-  let pinchDist = 0;
-  vp.addEventListener("touchstart", (e) => {
-    if (e.touches && e.touches.length === 2) {
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      pinchDist = Math.hypot(dx, dy);
-      treePan.dragging = false;
-    }
-  }, { passive: true });
-  vp.addEventListener("touchmove", (e) => {
-    if (e.touches && e.touches.length === 2 && pinchDist > 0) {
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      const d = Math.hypot(dx, dy);
-      const ratio = d / pinchDist;
-      pinchDist = d;
-      treePan.zoom = Math.max(0.35, Math.min(1.4, +(treePan.zoom * ratio).toFixed(2)));
-      applyTransform();
-    }
-  }, { passive: true });
+  if (!vp.dataset.touchWired) {
+    vp.dataset.touchWired = "1";
+    let pinchDist = 0;
+    vp.addEventListener("touchstart", (e) => {
+      if (e.touches && e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        pinchDist = Math.hypot(dx, dy);
+        treePan.dragging = false;
+      }
+    }, { passive: true });
+    vp.addEventListener("touchmove", (e) => {
+      if (e.touches && e.touches.length === 2 && pinchDist > 0) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const d = Math.hypot(dx, dy);
+        const ratio = d / pinchDist;
+        pinchDist = d;
+        treePan.zoom = Math.max(0.35, Math.min(1.4, +(treePan.zoom * ratio).toFixed(2)));
+        const cv = $("tree-canvas");
+        if (cv) cv.style.transform = `translate(${treePan.x}px, ${treePan.y}px) scale(${treePan.zoom})`;
+      }
+    }, { passive: true });
+  }
 
   const searchInp = $("tree-search-input");
   if (searchInp) {

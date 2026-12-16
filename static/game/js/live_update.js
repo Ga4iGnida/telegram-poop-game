@@ -8,6 +8,7 @@
   const CHECK_MS = 45000;
   let loadedVersion = null;
   let applying = false;
+  let checking = false;
 
   // Read-only gate for future PHASE features. Missing/false flags stay off.
   function gameFeatureEnabled(name) {
@@ -37,8 +38,14 @@
   }
 
   async function checkForUpdate() {
-    if (applying) return;
-    const version = await readVersion();
+    if (applying || checking) return;
+    checking = true;
+    let version = "";
+    try {
+      version = await readVersion();
+    } finally {
+      checking = false;
+    }
     if (!version) return;
     if (!loadedVersion) {
       loadedVersion = version;
@@ -84,13 +91,32 @@
     }, 400);
   }
 
+  let updateTimer = null;
+
+  function stopUpdateTimer() {
+    if (updateTimer !== null) {
+      clearInterval(updateTimer);
+      updateTimer = null;
+    }
+  }
+
+  function startUpdateTimer() {
+    if (document.visibilityState === "hidden" || updateTimer !== null) return;
+    updateTimer = setInterval(() => {
+      if (document.visibilityState === "visible") checkForUpdate();
+    }, CHECK_MS);
+  }
+
   window.addEventListener("focus", checkForUpdate);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") checkForUpdate();
+    if (document.visibilityState === "visible") {
+      checkForUpdate();
+      startUpdateTimer();
+    } else {
+      stopUpdateTimer();
+    }
   });
-  setInterval(() => {
-    if (document.visibilityState === "visible") checkForUpdate();
-  }, CHECK_MS);
+  startUpdateTimer();
 
   tryAutoResume();
   checkForUpdate();

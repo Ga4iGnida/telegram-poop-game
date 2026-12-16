@@ -87,14 +87,6 @@ export async function readJson<T = Record<string, unknown>>(
   }
 }
 
-export function escapeHtml(input: unknown): string {
-  return String(input ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
 export function safeInt(value: unknown, lo: number, hi: number, fallback = 0): number {
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;

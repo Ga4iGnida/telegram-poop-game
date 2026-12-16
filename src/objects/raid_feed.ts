@@ -19,11 +19,13 @@ export class RaidFeed implements DurableObject {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "POST" && url.pathname === "/hit") {
+      let body: Record<string, unknown> = {};
+      try { body = await request.json() as Record<string, unknown>; } catch { body = {}; }
       return this.state.blockConcurrencyWhile(async () => {
-        let body: Record<string, unknown> = {};
-        try { body = await request.json() as Record<string, unknown>; } catch { body = {}; }
-        const hits = await this.load();
-        const savedSeq = Number((await this.state.storage.get<number>(SEQ_KEY)) || 0);
+        const stored = await this.state.storage.get([HITS_KEY, SEQ_KEY]);
+        const savedHits = stored.get(HITS_KEY);
+        const hits: RaidHit[] = Array.isArray(savedHits) ? (savedHits as RaidHit[]).slice(-MAX_HITS) : [];
+        const savedSeq = Number(stored.get(SEQ_KEY) || 0);
         const seq = Math.max(savedSeq, hits.length ? Number(hits[hits.length - 1].seq || 0) : 0) + 1;
         const entry: RaidHit = {
           ...body,
@@ -32,8 +34,7 @@ export class RaidFeed implements DurableObject {
         };
         hits.push(entry);
         while (hits.length > MAX_HITS) hits.shift();
-        await this.state.storage.put(HITS_KEY, hits);
-        await this.state.storage.put(SEQ_KEY, seq);
+        await this.state.storage.put({ [HITS_KEY]: hits, [SEQ_KEY]: seq });
         return Response.json({ ok: true, seq });
       });
     }

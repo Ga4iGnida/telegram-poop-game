@@ -292,11 +292,12 @@ $("btn-share-score").onclick = () => {
   const heroObj = (CONFIG && CONFIG.heroes && state && CONFIG.heroes[state.heroId || "tanya"]) || (CONFIG && CONFIG.hero) || { name: "Таня" };
   const hmTier = (window.HARDMODE_TIER || 0);
   const hmTxt = hmTier > 0 ? ` · Хардмод +${hmTier}` : "";
+  const sp = typeof getActStageProgress === "function" ? getActStageProgress() : { stage: state ? state.stageIndex + 1 : 1, total: 8 };
   const modeName = (state && state.mode === "raid")
     ? `Рейд: ${(state.boss && state.boss.name) || (RAID_STATE && RAID_STATE.boss_name) || "Ивент"}`
     : (state && state.mode === "endless")
       ? `Бесконечность (волна ${state.endlessWave || 1})`
-      : `Сюжет · Этап ${(state ? state.stageIndex + 1 : 1)}/12${hmTxt}`;
+      : `Сюжет · Этап ${sp.stage}/${sp.total}${hmTxt}`;
   const valTxt = (state && state.mode === "raid" && state.raid)
     ? `${(state.raid.runDamage || 0).toLocaleString("ru-RU")} урона`
     : `${state ? state.score : 0} очков`;

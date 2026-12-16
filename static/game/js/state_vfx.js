@@ -1,9 +1,28 @@
 // Module: state_vfx.js
 const TOKEN_STORAGE_KEY = "tanya_game_token_v1";
 const params = new URLSearchParams(window.location.search);
+function getTokenUid(tok) {
+  try {
+    if (!tok || !tok.includes(".")) return 0;
+    const b64 = tok.slice(0, tok.lastIndexOf(".")).replace(/-/g, "+").replace(/_/g, "/");
+    const pad = b64.length % 4 ? "=".repeat(4 - (b64.length % 4)) : "";
+    const payload = JSON.parse(atob(b64 + pad));
+    return Number(payload && payload.uid) || 0;
+  } catch (_) { return 0; }
+}
 let TOKEN = params.get("token") || "";
 if (TOKEN) {
-  try { if (window.sessionStorage) window.sessionStorage.setItem(TOKEN_STORAGE_KEY, TOKEN); } catch (_) {}
+  try {
+    const tgUid = Number(window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe && window.Telegram.WebApp.initDataUnsafe.user && window.Telegram.WebApp.initDataUnsafe.user.id) || 0;
+    const tokUid = getTokenUid(TOKEN);
+    if (tgUid && tokUid && tgUid !== tokUid) TOKEN = "";
+  } catch (_) {}
+  try {
+    if (window.sessionStorage) {
+      if (TOKEN) window.sessionStorage.setItem(TOKEN_STORAGE_KEY, TOKEN);
+      else window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch (_) {}
   try {
     params.delete("token");
     const qs = params.toString();
@@ -678,7 +697,10 @@ function showScreen(name) {
     try {
       if (typeof tg?.isVersionAtLeast === "function" && tg.isVersionAtLeast("6.2") && typeof tg.enableClosingConfirmation === "function") tg.enableClosingConfirmation();
     } catch (_) {}
+    startStvfxLoop();
   } else {
+    stopStvfxLoop();
+    if (stvfxBossRef !== null) stvfxTeardownAll();
     try {
       if (typeof tg?.isVersionAtLeast === "function" && tg.isVersionAtLeast("7.7") && typeof tg.enableVerticalSwipes === "function") tg.enableVerticalSwipes();
     } catch (_) {}
@@ -1090,12 +1112,31 @@ function showToast(text, variant = "") {
   if (!text) return;
   const layer = $("toast-layer");
   if (!layer || typeof layer.appendChild !== "function") return;
+  const msg = String(text);
+  const isError = variant === "error"
+    || (variant !== "stamp" && /ошибк|недоступн|не подтвержд|не сохран|не удалось|заблокирован|отклон/i.test(msg));
   const plate = document.createElement("div");
-  plate.className = variant === "stamp" ? "toast-plate is-stamp" : "toast-plate";
-  plate.textContent = text;
+  plate.className = variant === "stamp"
+    ? "toast-plate is-stamp"
+    : (isError ? "toast-plate is-error" : "toast-plate");
+  if (isError) {
+    const span = document.createElement("span");
+    span.className = "toast-msg";
+    span.textContent = msg;
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "toast-close";
+    closeBtn.setAttribute("aria-label", "Закрыть");
+    closeBtn.textContent = "✕";
+    closeBtn.onclick = () => plate.remove();
+    plate.appendChild(span);
+    plate.appendChild(closeBtn);
+  } else {
+    plate.textContent = msg;
+  }
   layer.appendChild(plate);
   sfx("toast");
-  setTimeout(() => plate.remove(), VIS(900));
+  if (!isError) setTimeout(() => plate.remove(), VIS(900));
 }
 
 // Win/lose styling for the end screen (stamp slam vs desaturated fade).
@@ -1410,6 +1451,7 @@ const ULT_ART = {
   lizaTable: "/game/assets/skills/liza_table.jpg",
   lizaShield: "/game/assets/skills/liza_shield.jpg",
   lizaCandle: "/game/assets/skills/liza_candle.jpg",
+  lizaPoison: "/game/assets/skills/liza_poison_ult.webp",
   artemZero: "/game/assets/skills/artem_zero.jpg",
   artemUlt: "/game/assets/skills/artem_ally_ult.jpg?v=20261202_18",
   ruslanAudit: "/game/assets/skills/ruslan_audit.jpg",
@@ -1488,16 +1530,17 @@ function ultSceneBody(stage) {
       </div>`;
     }
     case "liza": {
-      const noShield = !!d.noShield;
-      return `<div class="ultc-liza ${noShield ? "is-noshield" : ""}">
+      const poisonVal = Number(d.poison) || 10;
+      const weakT = Number(d.weak) || 2;
+      const vulnT = Number(d.vuln) || 2;
+      return `<div class="ultc-liza is-toxic">
         ${ultcImg(ultcHeroArt("liza"), "ultc-hero-art", 0)}
-        ${ultcImg(ULT_ART.lizaTable, "ultc-folder", 150)}
-        ${ultcImg(ULT_ART.lizaShield, "ultc-film", 700)}
-        <div class="ultc-coins">${[0, 1, 2, 3, 4].map((i) => `<span style="--d:${800 + i * 70}ms;--i:${i}"></span>`).join("")}</div>
-        <div class="ultc-beam" style="--d:650ms"></div>
-        <div class="ultc-ring" style="--d:1600ms"></div>
-        ${ultcPlate(`СЧЁТ: -${Number(d.dealt) || 0} · +${Number(d.healed) || 0} HP`, "ultc-total", 2000)}
-        <div class="ultc-paper" style="--d:2200ms">ОПЛАЧЕНО</div>
+        <img class="ultc-folder" src="${escHtml(ULT_ART.lizaPoison)}" onerror="this.onerror=null;this.src='${escHtml(ULT_ART.lizaTable)}'" alt="" style="--d:150ms" />
+        <div class="ultc-coins">${[0, 1, 2, 3, 4].map((i) => `<span style="--d:${650 + i * 70}ms;--i:${i};background:radial-gradient(circle,#9aff6e,#27b346);box-shadow:0 0 10px #4dff6e"></span>`).join("")}</div>
+        <div class="ultc-beam" style="--d:600ms;background:linear-gradient(90deg,transparent,#4dff6e,#b8ff6e,transparent)"></div>
+        <div class="ultc-ring" style="--d:1450ms;border-color:#4dff6e"></div>
+        ${ultcPlate(`ЯД +${poisonVal} · СЛАБ. ${weakT}Х · УЯЗВ. ${vulnT}Х`, "ultc-total", 1800)}
+        <div class="ultc-paper" style="--d:2050ms;background:#102916;color:#9aff6e;border-color:#4dff6e">ТОКСИЧНО!</div>
       </div>`;
     }
     case "artem": {
@@ -1765,7 +1808,10 @@ document.addEventListener("visibilitychange", () => {
   // Keep the background tab cheap: animation/timer work is resynced by the
   // existing visibility path when the user returns.
   if (document.hidden) {
+    stopStvfxLoop();
     try { hideFlashOverlays(); } catch (_) {}
+  } else if (screens && screens.battle && screens.battle.classList.contains("active")) {
+    startStvfxLoop();
   }
   if (document.visibilityState === "hidden") cancelUltScene();
 });
@@ -2048,8 +2094,16 @@ async function init() {
       if (authData) {
         TOKEN = authData.token;
         try { if (window.sessionStorage) window.sessionStorage.setItem(TOKEN_STORAGE_KEY, TOKEN); } catch (_) {}
-      } else if (typeof showToast === "function") {
-        showToast("Не удалось войти через Telegram — прогресс не сохранится в профиле.");
+      } else {
+        const tgUid = Number(tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 0;
+        const tokUid = getTokenUid(TOKEN);
+        if (tgUid && tokUid && tgUid !== tokUid) {
+          TOKEN = "";
+          try { if (window.sessionStorage) window.sessionStorage.removeItem(TOKEN_STORAGE_KEY); } catch (_) {}
+        }
+        if (typeof showToast === "function") {
+          showToast("Не удалось войти через Telegram — прогресс не сохранится в профиле.");
+        }
       }
     }
   }
@@ -2205,10 +2259,11 @@ function renderMenuProfile() {
 
   const dossierLbl = $("btn-dossier-label");
   if (dossierLbl && typeof getCaseProgress === "function") {
-    const closedCases = getCaseProgress().closed;
-    dossierLbl.textContent = closedCases >= 12
-      ? "АРХИВ 12/12"
-      : closedCases > 0 ? `ДЕЛА ${closedCases}/12` : "ДОСЬЕ (1–10)";
+    const { closed, total } = getCaseProgress();
+    const archiveTotal = total || ((CONFIG && CONFIG.bosses) ? CONFIG.bosses.length : 12);
+    dossierLbl.textContent = archiveTotal > 0 && closed >= archiveTotal
+      ? `АРХИВ ${closed}/${archiveTotal}`
+      : closed > 0 ? `ДЕЛА ${closed}/${archiveTotal}` : "ДОСЬЕ (1–10)";
   }
 
   const banner = $("admin-event-banner");
@@ -2242,10 +2297,15 @@ function renderMenuProfile() {
 
 function isMenuNewbie() {
   const st = (META && META.profile && META.profile.stats) || {};
+  const campCleared = Boolean(
+    META && META.campaign && Array.isArray(META.campaign.acts)
+    && META.campaign.acts.some((a) => a && (Number(a.act) === 1 || a.act_id === "act_1") && a.cleared),
+  );
   const clearedAct1 = Boolean(META && META.profile && META.profile.story_cleared_tanya)
     || Boolean(st.act1_cleared)
     || Number(st.story_wins || 0) > 0
-    || Boolean(st.story_stage_clears && Number(st.story_stage_clears["8"]) > 0);
+    || Boolean(st.story_stage_clears && Number(st.story_stage_clears["8"]) > 0)
+    || campCleared;
   const wins = (PLAYER && PLAYER.stats && PLAYER.stats.wins_count) || 0;
   const maxStage = (PLAYER && PLAYER.stats && Number(PLAYER.stats.max_stage)) || 0;
   return !clearedAct1 && wins === 0 && maxStage < 8;
@@ -2707,6 +2767,7 @@ function stvfxTeardownAll() {
 
 function stvfxTick() {
   try {
+    if (typeof document !== "undefined" && document.hidden) return;
     // The user explicitly disabled effects: do not keep scanning/syncing
     // overlays every 320 ms. This is a real FPS win on low-end phones.
     if (uiPrefs && uiPrefs.animationsDisabled) {
@@ -2845,8 +2906,31 @@ window.GameStateVFX = {
   });
 })();
 
+let stvfxTimer = null;
+
+function stopStvfxLoop() {
+  if (stvfxTimer !== null) {
+    clearInterval(stvfxTimer);
+    stvfxTimer = null;
+  }
+}
+
+function startStvfxLoop() {
+  if (typeof document !== "undefined" && document.hidden) return;
+  if (uiPrefs && uiPrefs.animationsDisabled) {
+    stopStvfxLoop();
+    return;
+  }
+  if (stvfxTimer === null) {
+    stvfxTick();
+    stvfxTimer = setInterval(stvfxTick, 320);
+  }
+}
+
 stvfxInjectCss();
-setInterval(stvfxTick, 320);
+if (typeof screens !== "undefined" && screens.battle && screens.battle.classList.contains("active")) {
+  startStvfxLoop();
+}
 
 // Reusable dialog a11y: focus restore/trap, inert background, Escape via the
 // dialog's own close button, scroll lock. Existing code keeps toggling .hidden.

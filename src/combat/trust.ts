@@ -1,6 +1,8 @@
 import type { Env } from "../env";
 import { baseGameConfig } from "../game/config";
 import { getOrCreateMetaProfile, getPlayerAllies, getTalentsState } from "../db/meta";
+import { getCampaignProgress } from "../db/campaign";
+import { first } from "../db/client";
 import { getPlayerCards } from "../db/shop";
 import type { CombatSetup } from "./sim";
 
@@ -149,12 +151,21 @@ export async function validateCombatSetup(
   if (setup.hero.id !== ctx.hero) return { ok: false, reason: "hero_mismatch" };
 
   const config = baseGameConfig() as AnyObj;
-  const [profile, talents, owned, playerAllies] = await Promise.all([
+  const [profile, talents, owned, playerAllies, wonBattlesRow] = await Promise.all([
     getOrCreateMetaProfile(env, ctx.userId),
     getTalentsState(env, ctx.userId),
     getPlayerCards(env, ctx.userId),
     getPlayerAllies(env, ctx.userId),
+    ctx.mode === "story"
+      ? first<{ cnt: number }>(
+        env,
+        "SELECT COUNT(*) AS cnt FROM game_battle_results WHERE user_id = ? AND run_id = ? AND won = 1",
+        ctx.userId,
+        ctx.runId,
+      )
+      : Promise.resolve(null),
   ]);
+  const campaign = await getCampaignProgress(env, ctx.userId, profile);
   const stats = talents?.computed_stats || {};
   const trustedTalents: Record<string, number> = {};
   for (const [key, raw] of Object.entries(stats)) {
@@ -171,13 +182,25 @@ export async function validateCombatSetup(
     || (setupActId === "act5" && ["tanya", "liza", "rita", "jenya", "artem", "ruslan"].includes(ctx.hero));
   if (!unlocked.includes(ctx.hero) && !isCanonicalActHero) return { ok: false, reason: "hero_not_unlocked" };
 
-  const expectedMaxHp = heroMaxHp(config, ctx.hero, talents, closedCaseCount(profile));
+  const baseCases = closedCaseCount(profile);
+  const campSet = new Set<number>();
+  for (const [k, v] of Object.entries((profile?.stats?.story_stage_clears as Record<string, unknown>) || {})) {
+    const n = Number(k);
+    if (Number.isInteger(n) && n >= 1 && n <= 12 && Number(v) > 0) campSet.add(n);
+  }
+  for (const act of campaign?.acts || []) {
+    for (const ch of act?.chapters || []) {
+      if (ch?.cleared && ch.stage >= 1 && ch.stage <= 12) campSet.add(ch.stage);
+    }
+  }
+  const expectedMaxHp = heroMaxHp(config, ctx.hero, talents, baseCases);
+  const expectedCampMaxHp = heroMaxHp(config, ctx.hero, talents, campSet.size);
   // Forks and camp rewards can add +12 max HP; Endless trader max_hp_up can stack +12 per purchase.
   const validEndlessMaxHp = ctx.mode === "endless"
-    && setup.hero.max_hp >= expectedMaxHp
-    && (setup.hero.max_hp - expectedMaxHp) % 12 === 0
-    && setup.hero.max_hp <= expectedMaxHp + 120;
-  if (!validEndlessMaxHp && setup.hero.max_hp !== expectedMaxHp && setup.hero.max_hp !== expectedMaxHp + 12) {
+    && ((setup.hero.max_hp >= expectedMaxHp && (setup.hero.max_hp - expectedMaxHp) % 12 === 0 && setup.hero.max_hp <= expectedMaxHp + 120)
+      || (setup.hero.max_hp >= expectedCampMaxHp && (setup.hero.max_hp - expectedCampMaxHp) % 12 === 0 && setup.hero.max_hp <= expectedCampMaxHp + 120));
+  const validHpSet = new Set([expectedMaxHp, expectedMaxHp + 12, expectedCampMaxHp, expectedCampMaxHp + 12]);
+  if (!validEndlessMaxHp && !validHpSet.has(setup.hero.max_hp)) {
     return { ok: false, reason: "hero_max_hp_mismatch" };
   }
   if (setup.hero.hp <= 0 || setup.hero.hp > setup.hero.max_hp) return { ok: false, reason: "hero_hp_invalid" };
@@ -195,6 +218,16 @@ export async function validateCombatSetup(
     ...(((heroObj.unique_cards as AnyObj[]) || []).map((c) => c.id)),
   ]);
   const isSpecialMode = Boolean(setup.secret_boss_id || (setup.act_id && setup.act_id !== "act1" && setup.act_id !== "1"));
+  const maxRunRewards = ctx.mode === "story" ? Math.min(20, Math.max(0, Number(wonBattlesRow?.cnt) || 0)) : 0;
+  const rawRewards = Array.isArray((setup as AnyObj).run_reward_cards)
+    ? ((setup as AnyObj).run_reward_cards as unknown[]).map(String).slice(0, maxRunRewards)
+    : [];
+  const runRewardSet = new Set<string>(
+    rawRewards.filter((cid) => {
+      const c = config.cards?.[cid];
+      return Boolean(c && String(c.rarity || "") !== "legendary");
+    }),
+  );
   const cardCounts = new Map<string, number>();
   let specialLegCount = 0;
   for (const cardId of setup.deck) {
@@ -205,7 +238,7 @@ export async function validateCombatSetup(
       specialLegCount += 1;
       if (specialLegCount > 1) return { ok: false, reason: "unowned_card" };
     }
-    const level = ownedCardLevel(cardId, config, owned, ctx.hero, isSpecialMode || isUnownedLeg);
+    const level = ownedCardLevel(cardId, config, owned, ctx.hero, isSpecialMode || isUnownedLeg || runRewardSet.has(cardId));
     if (level === null) return { ok: false, reason: "unowned_card" };
     const wanted = int(setup.card_levels?.[cardId] || 1);
     if (wanted < 1 || wanted > level) return { ok: false, reason: "card_level_invalid" };
@@ -216,7 +249,8 @@ export async function validateCombatSetup(
   }
   for (const [cardId, level] of Object.entries(setup.card_levels || {})) {
     if (!allowedCards.has(cardId)) return { ok: false, reason: "unknown_card" };
-    const maxLevel = ownedCardLevel(cardId, config, owned, ctx.hero, isSpecialMode);
+    const isSpecialLeg = String(config.cards?.[cardId]?.rarity || "") === "legendary" && setup.deck.includes(cardId);
+    const maxLevel = ownedCardLevel(cardId, config, owned, ctx.hero, isSpecialMode || isSpecialLeg || runRewardSet.has(cardId));
     if (maxLevel === null || int(level) < 1 || int(level) > maxLevel) {
       return { ok: false, reason: "card_level_invalid" };
     }

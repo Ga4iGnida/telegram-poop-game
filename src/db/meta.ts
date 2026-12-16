@@ -215,12 +215,16 @@ export async function getOrCreateMetaProfile(env: Env, userId: number): Promise<
   }
   let storyCleared = Boolean(row?.story_cleared_tanya);
   if (!storyCleared) {
-    const scoreRow = await first<{ wins_count: number; max_stage: number }>(
+    const clearRow = await first<{ cleared: number }>(
       env,
-      "SELECT wins_count, max_stage FROM game_scores WHERE user_id = ? LIMIT 1",
+      `SELECT (
+        EXISTS(SELECT 1 FROM game_scores WHERE user_id = ? AND (wins_count > 0 OR max_stage >= 8))
+        OR EXISTS(SELECT 1 FROM player_campaign_progress WHERE user_id = ? AND act_id = 'act_1' AND cleared = 1)
+      ) AS cleared`,
+      uid,
       uid,
     );
-    if (scoreRow && (Number(scoreRow.wins_count) > 0 || Number(scoreRow.max_stage) >= 8)) {
+    if (Number(clearRow?.cleared) > 0) {
       storyCleared = true;
       await run(env, "UPDATE player_meta SET story_cleared_tanya = 1, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?", uid);
     }

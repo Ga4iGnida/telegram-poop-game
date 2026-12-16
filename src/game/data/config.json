@@ -924,7 +924,9 @@
         "idi_v_pen",
         "idi_v_pen",
         "iron_nerves",
-        "support_tea"
+        "support_tea",
+        "tarelochnitsa",
+        "steal_plates"
       ],
       "bio": "Таня — главная героиня. Сочетает плотный физический урон, надёжный щит и своевременный хил. Чем дольше длится бой, тем злее её ульта.",
       "desc": "Таня — главная героиня. Сочетает плотный физический урон, надёжный щит и своевременный хил. Чем дольше длится бой, тем злее её ульта."
@@ -1006,7 +1008,9 @@
         "pepper_spray",
         "frost_kolotun",
         "idi_v_pen",
-        "iron_nerves"
+        "iron_nerves",
+        "frost_dush",
+        "lightning_fen"
       ],
       "bio": "Рита — быстрая и ядовитая. Накладывает кровотечение, яд и ожоги, а за счёт щита переживает затяжные дуэли с бывшими.",
       "desc": "Рита — быстрая и ядовитая. Накладывает кровотечение, яд и ожоги, а за счёт щита переживает затяжные дуэли с бывшими."
@@ -1026,11 +1030,12 @@
       },
       "ult": {
         "name": "БУКЕТ КРАСНОГО 45",
-        "dmg_shield_pct": 0.5,
-        "no_shield_dmg": 18,
-        "heal_pct": 0.5,
-        "desc": "Счёт на оплату: враг платит 50% своего текущего Щита уроном (Щит обнуляется), ГГ лечится на 50% нанесённого. Если Щита нет — 18 чистого урона и хил 9.",
-        "flavor": "Токсичный привет с Красного проспекта."
+        "dmg": 14,
+        "poison": 10,
+        "weak": 2,
+        "vuln": 2,
+        "desc": "Сильный яд: 14 чистого урона, +10 Яда, Слабость (2 х.) и Уязвимость (2 х.).",
+        "flavor": "Токсичный привет с Красного проспекта — от него не отмыться."
       },
       "unique_cards": [
         {
@@ -1084,7 +1089,9 @@
         "support_tea",
         "pelmeni_night",
         "idi_v_pen",
-        "frost_balkon"
+        "frost_balkon",
+        "infekcionka_s_resepshna",
+        "support_makeup"
       ],
       "bio": "Лиза — мастер токсичных комбинаций и контроля. Снимает баффы, лечится от урона и ломает темп противника.",
       "desc": "Лиза — мастер токсичных комбинаций и контроля. Снимает баффы, лечится от урона и ломает темп противника."
@@ -1161,7 +1168,9 @@
         "iron_nerves",
         "idi_v_pen",
         "support_tea",
-        "upsell_inflave"
+        "upsell_inflave",
+        "moroz_v_lenske",
+        "balans_kassy_soshelsya"
       ],
       "bio": "Артём — танк с похуизмом. Копит броню и пассивную стойкость, игнорируя часть входящего урона.",
       "desc": "Артём — танк с похуизмом. Копит броню и пассивную стойкость, игнорируя часть входящего урона."
@@ -1264,7 +1273,9 @@
         "support_makeup",
         "true_crime",
         "support_tea",
-        "pelmeni_night"
+        "pelmeni_night",
+        "teplaya_pizhama_vb",
+        "support_pep_talk"
       ],
       "bio": "Женя — азартный лудоман. Играет от высоких ставок, критов и случайных бонусов, способных перевернуть любой ход.",
       "desc": "Женя — азартный лудоман. Играет от высоких ставок, критов и случайных бонусов, способных перевернуть любой ход."
@@ -1343,7 +1354,9 @@
         "vnezapnyy_audit_kkt",
         "poop_stamp",
         "support_tea",
-        "upsell_inflave"
+        "upsell_inflave",
+        "ukurok_na_krylce",
+        "pirat_ilya_156"
       ],
       "bio": "Руслан — тактик с суммонами и санкциями. Призывает союзников на стол и душит врага постоянным давлением.",
       "desc": "Руслан — тактик с суммонами и санкциями. Призывает союзников на стол и душит врага постоянным давлением."
@@ -18991,7 +19004,7 @@
         "atk_up": 3,
         "art": "/game/assets/chars/boss_revisor.webp"
       },
-      "avatar": "/game/assets/chars/Bratyslav_Secret.jpg",
+      "avatar": "/game/assets/chars/Bratyslav_Secret.webp",
       "intro": {
         "tag": "ПОСТГЕЙМ · ТАНИ",
         "title": "Друг пошёл в душ",
@@ -19069,7 +19082,7 @@
         "atk_up": 3,
         "art": "/game/assets/chars/boss_kidala.webp"
       },
-      "avatar": "/game/assets/chars/Kirill_Secret.jpg",
+      "avatar": "/game/assets/chars/Kirill_Secret.webp",
       "intro": {
         "tag": "ПОСТГЕЙМ · ЛИЗА",
         "title": "Коллега с кальянной",
@@ -19144,7 +19157,7 @@
         "atk_up": 3,
         "art": "/game/assets/chars/rita_straponessa.webp"
       },
-      "avatar": "/game/assets/chars/Two_violinists_Secret.jpg",
+      "avatar": "/game/assets/chars/Two_violinists_Secret.webp",
       "intro": {
         "tag": "ПОСТГЕЙМ · ЗАШИФРОВАНО",
         "title": "Закрытый концерт",
@@ -19210,7 +19223,7 @@
         "atk_up": 3,
         "art": "/game/assets/chars/boss_svekrov.webp"
       },
-      "avatar": "/game/assets/chars/Maksim_Secret.jpg",
+      "avatar": "/game/assets/chars/Maksim_Secret.webp",
       "intro": {
         "tag": "ПОСТГЕЙМ · ЖЕНЯ",
         "title": "Постоянник с Молокова 66",
@@ -19276,7 +19289,7 @@
         "atk_up": 3,
         "art": "/game/assets/chars/kent_jora.webp"
       },
-      "avatar": "/game/assets/chars/Vova_chef_Secret.jpg",
+      "avatar": "/game/assets/chars/Vova_chef_Secret.webp",
       "intro": {
         "tag": "ПОСТГЕЙМ · АРТЁМ",
         "title": "Рейд в 3 часа ночи",
@@ -19342,7 +19355,7 @@
         "atk_up": 3,
         "art": "/game/assets/chars/kassa_tayson.webp"
       },
-      "avatar": "/game/assets/chars/Kshysha_Arina_Best_Friend_Secret.jpg",
+      "avatar": "/game/assets/chars/Kshysha_Arina_Best_Friend_Secret.webp",
       "intro": {
         "tag": "ПОСТГЕЙМ · РУСЛАН",
         "title": "Нежданная ночёвка",

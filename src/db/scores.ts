@@ -221,20 +221,6 @@ export async function submitGameRun(env: Env, args: SubmitGameRunArgs): Promise<
   );
 }
 
-export async function getRunReceipt(
-  env: Env,
-  userId: number,
-  runId: string,
-): Promise<{ won: number } | null> {
-  if (!runId) return null;
-  return first<{ won: number }>(
-    env,
-    "SELECT won FROM game_run_receipts WHERE user_id = ? AND run_id = ?",
-    toInt(userId),
-    String(runId).slice(0, 64),
-  );
-}
-
 // Returns true only for the request that won the INSERT. A concurrent duplicate
 // with the same cumulative run total / win flags gets false and pays nothing.
 // One score post at a time per run. The winner computes the damage delta and
