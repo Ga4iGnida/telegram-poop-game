@@ -208,10 +208,24 @@ function buildGrantCardStep(
   if (curLv < MAX_CARD_LEVEL) {
     const newLv = curLv + 1;
     owned[cardId] = newLv;
-    // Atomic increment: two concurrent opens must not overwrite each other's level.
+    // Upsert: a starter card can be owned without a row (getPlayerCards seeds it
+    // virtually), so a plain UPDATE would silently grant nothing. The upsert also
+    // keeps two concurrent opens from overwriting each other's level.
     stmts.push(guard
-      ? guarded(`UPDATE player_cards SET level = MIN(?, level + 1) WHERE user_id = ? AND card_id = ? AND ${guard.sql}`, [MAX_CARD_LEVEL, uid, cardId, ...guard.args])
-      : stmt(env, "UPDATE player_cards SET level = MIN(?, level + 1) WHERE user_id = ? AND card_id = ?", MAX_CARD_LEVEL, uid, cardId));
+      ? guarded(
+        `INSERT INTO player_cards (user_id, card_id, level) SELECT ?, ?, ? WHERE ${guard.sql}
+         ON CONFLICT(user_id, card_id) DO UPDATE SET level = MIN(?, player_cards.level + 1)`,
+        [uid, cardId, newLv, ...guard.args, MAX_CARD_LEVEL],
+      )
+      : stmt(
+        env,
+        `INSERT INTO player_cards (user_id, card_id, level) VALUES (?, ?, ?)
+         ON CONFLICT(user_id, card_id) DO UPDATE SET level = MIN(?, player_cards.level + 1)`,
+        uid,
+        cardId,
+        newLv,
+        MAX_CARD_LEVEL,
+      ));
     return { card_id: cardId, name, rarity, status: "upgrade", level: newLv, tugriki: 0 };
   }
   const refund = Math.trunc(Number(DUPLICATE_TUGRIKI[rarity] ?? 15));

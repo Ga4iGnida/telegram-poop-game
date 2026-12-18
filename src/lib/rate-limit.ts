@@ -7,6 +7,12 @@ const buckets = new Map<string, Bucket>();
 const MAX_BUCKETS = 10_000;
 let lastSweep = 0;
 
+/** Test hook: isolates rate-limit state between test environments. */
+export function resetRateLimits(): void {
+  buckets.clear();
+  lastSweep = 0;
+}
+
 /**
  * Best-effort per-isolate rate limiter. Cloudflare isolates are independent, so this is a
  * spam brake rather than a hard quota. D1/KV-based counters would cost writes on every call.

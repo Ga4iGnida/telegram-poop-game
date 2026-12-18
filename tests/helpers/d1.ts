@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import type { Env } from "../../src/env";
+import { resetRateLimits } from "../../src/lib/rate-limit";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, "../..");
@@ -69,6 +70,7 @@ export interface TestEnv extends Env {
 }
 
 export function createTestEnv(overrides: Partial<Env> = {}): TestEnv {
+  resetRateLimits();
   const db = new DatabaseSync(":memory:");
   const migrationsDir = resolve(ROOT, "migrations");
   for (const file of readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort()) {
