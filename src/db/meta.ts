@@ -1304,9 +1304,13 @@ export async function getPlayerAllies(env: Env, userId: number): Promise<AnyObj>
   const map = new Map(rows.map((r) => [String(r.ally_id), r]));
   const missing = [...ALLY_IDS].filter((aid) => !map.has(aid));
   if (missing.length) {
-    await batch(
+    // One multi-row statement instead of one query per ally: D1 counts every
+    // statement against the per-invocation query budget.
+    const values = missing.map(() => "(?, ?, 1, 0)").join(", ");
+    await run(
       env,
-      missing.map((aid) => stmt(env, "INSERT OR IGNORE INTO player_allies (user_id, ally_id, level, xp) VALUES (?, ?, 1, 0)", uid, aid)),
+      `INSERT OR IGNORE INTO player_allies (user_id, ally_id, level, xp) VALUES ${values}`,
+      ...missing.flatMap((aid) => [uid, aid]),
     );
   }
   const out: AnyObj = {};
@@ -1361,7 +1365,8 @@ export async function awardAllyXp(
     }
   }
   if (lvlStatements.length) await batch(env, lvlStatements);
-  return getPlayerAllies(env, uid);
+  // Only re-read when a level actually changed; the map from the first read is current otherwise.
+  return lvlStatements.length ? getPlayerAllies(env, uid) : updated;
 }
 
 export async function setActiveLoadout(
@@ -1453,35 +1458,40 @@ export async function syncAchievementMetrics(
   const mx = setMax || {};
   const tracked = ACHIEVEMENTS.filter((a) => String(a.metric) in inc || String(a.metric) in mx);
   if (!tracked.length) return;
-  const statements: D1PreparedStatement[] = [];
-  for (const ach of tracked) {
-    const id = String(ach.id);
+  const rows = tracked.map((ach) => {
     const metric = String(ach.metric);
-    const target = Math.max(0, int(ach.target));
-    // Progress only grows: a negative/zero increment must not lower a stored value.
-    const step = Math.max(0, int(inc[metric]));
-    // No floor for pure increments: progress and increments are non-negative.
-    const floor = metric in mx ? int(mx[metric]) : 0;
-    // Atomic per row: concurrent increments both land, capped at the target.
-    statements.push(
-      stmt(
-        env,
-        `INSERT INTO player_achievements (user_id, achievement_id, progress, claimed)
-         VALUES (?, ?, MIN(?, MAX(?, ?)), 0)
-         ON CONFLICT (user_id, achievement_id) DO UPDATE SET
-           progress = MIN(?, MAX(player_achievements.progress + ?, ?))`,
-        uid,
-        id,
-        target,
-        step,
-        floor,
-        target,
-        step,
-        floor,
-      ),
-    );
-  }
-  await batch(env, statements);
+    return {
+      id: String(ach.id),
+      target: Math.max(0, int(ach.target)),
+      // Progress only grows: a negative/zero increment must not lower a stored value.
+      step: Math.max(0, int(inc[metric])),
+      // No floor for pure increments: progress and increments are non-negative.
+      floor: metric in mx ? int(mx[metric]) : 0,
+    };
+  });
+  const payload = JSON.stringify(rows);
+  // Two statements instead of one per achievement: update existing rows first
+  // (progress only grows, capped at target), then insert the missing ones. D1
+  // counts every statement against the free per-invocation query budget.
+  await batch(env, [
+    stmt(
+      env,
+      `UPDATE player_achievements AS pa
+          SET progress = MIN(json_extract(j.value, '$.target'), MAX(pa.progress + json_extract(j.value, '$.step'), json_extract(j.value, '$.floor')))
+         FROM json_each(?) AS j
+        WHERE pa.user_id = ? AND pa.achievement_id = json_extract(j.value, '$.id')`,
+      payload,
+      uid,
+    ),
+    stmt(
+      env,
+      `INSERT OR IGNORE INTO player_achievements (user_id, achievement_id, progress, claimed)
+       SELECT ?, json_extract(j.value, '$.id'), MIN(json_extract(j.value, '$.target'), MAX(json_extract(j.value, '$.step'), json_extract(j.value, '$.floor'))), 0
+         FROM json_each(?) AS j`,
+      uid,
+      payload,
+    ),
+  ]);
 }
 
 export async function claimAchievement(

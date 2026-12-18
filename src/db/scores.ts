@@ -366,7 +366,7 @@ export async function getPlayerGameStats(env: Env, userId: number): Promise<Game
   };
 }
 
-export async function getGameLeaderboard(env: Env, limit = 50, eventId?: string | null): Promise<AnyObj[]> {
+export async function getGameLeaderboard(env: Env, limit = 50, eventId?: string | null, preloadedCrowns?: Record<number, number>): Promise<AnyObj[]> {
   const rows = await all<Record<string, unknown>>(
     env,
     `SELECT user_id, username, display_name, best_score, max_stage, wins_count, best_turns, total_runs, total_damage,
@@ -387,7 +387,7 @@ export async function getGameLeaderboard(env: Env, limit = 50, eventId?: string 
      LIMIT ?`,
     Math.max(1, toInt(limit) || 50),
   );
-  const crowns = await getRaidTop3Ids(env, eventId);
+  const crowns = preloadedCrowns ?? (await getRaidTop3Ids(env, eventId));
   return rows.map((row, idx) => ({
     rank: idx + 1,
     user_id: Number(row.user_id),
@@ -414,7 +414,7 @@ export async function getGameLeaderboard(env: Env, limit = 50, eventId?: string 
   }));
 }
 
-export async function getEndlessLeaderboard(env: Env, limit = 50, eventId?: string | null): Promise<AnyObj[]> {
+export async function getEndlessLeaderboard(env: Env, limit = 50, eventId?: string | null, preloadedCrowns?: Record<number, number>): Promise<AnyObj[]> {
   const rows = await all<Record<string, unknown>>(
     env,
     `SELECT user_id, username, display_name,
@@ -435,7 +435,7 @@ export async function getEndlessLeaderboard(env: Env, limit = 50, eventId?: stri
      LIMIT ?`,
     Math.max(1, toInt(limit) || 50),
   );
-  const crowns = await getRaidTop3Ids(env, eventId);
+  const crowns = preloadedCrowns ?? (await getRaidTop3Ids(env, eventId));
   return rows.map((row, idx) => ({
     rank: idx + 1,
     user_id: Number(row.user_id),

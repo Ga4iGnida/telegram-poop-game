@@ -2004,10 +2004,24 @@ function refreshTelegramToken() {
 // 401/403 на истёкшем токене: один refresh через initData и один повтор.
 // Повторяем только GET и идемпотентные POST (score/save/deck).
 const API_RETRY_POSTS = /\/api\/game\/(score|save|deck|meta|shop|payments|privacy)(\/|\?|$)/;
+// Retried with backoff on transient failures. Only idempotent writes: the
+// server deduplicates by run/battle id, action id and purchase id.
+const API_RETRYABLE_WRITES = /\/api\/game\/(score|save|deck)(\/|\?|$)/;
+const API_RETRY_STATUSES = [429, 502, 503, 504];
 async function apiFetch(url, options = {}, timeoutMs = 8000) {
-  const resp = await fetchWithTimeout(url, options, timeoutMs);
-  if (resp.status !== 401 && resp.status !== 403) return resp;
+  let resp = await fetchWithTimeout(url, options, timeoutMs);
   const method = String(options.method || "GET").toUpperCase();
+  if (method === "POST" && API_RETRYABLE_WRITES.test(url)) {
+    for (let attempt = 1; attempt <= 3 && API_RETRY_STATUSES.includes(resp.status); attempt += 1) {
+      const retryAfter = Number(resp.headers && resp.headers.get && resp.headers.get("retry-after"));
+      const delay = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(8000, retryAfter * 1000)
+        : 400 * Math.pow(2, attempt - 1);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      resp = await fetchWithTimeout(url, options, timeoutMs);
+    }
+  }
+  if (resp.status !== 401 && resp.status !== 403) return resp;
   const canRetry = method === "GET" || (method === "POST" && API_RETRY_POSTS.test(url));
   if (!TOKEN || !canRetry) return resp;
   const refreshed = await refreshTelegramToken();

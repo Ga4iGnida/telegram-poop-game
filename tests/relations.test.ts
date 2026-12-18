@@ -34,6 +34,18 @@ describe("GDD v1.0 sympathy / relations system", () => {
     expect(all.find((r) => r.from_id === "tanya" && r.to_id === "liza")?.tier.label).toBe("Друзья");
     expect(all.find((r) => r.from_id === "liza" && r.to_id === "tanya")?.tier.label).toBe("Ненависть");
   });
+
+  it("applies a flag event once even when requests race", async () => {
+    const env = createTestEnv();
+    const results = await Promise.all([
+      adjustRelation(env, 102, "tanya", "rita", 2, "tg_chat:act1"),
+      adjustRelation(env, 102, "tanya", "rita", 2, "tg_chat:act1"),
+      adjustRelation(env, 102, "tanya", "rita", 2, "tg_chat:act1"),
+    ]);
+    expect(results.filter((r) => r.ok && r.applied)).toHaveLength(1);
+    const rows = await getPlayerRelations(env, 102);
+    expect(rows.find((r) => r.from_id === "tanya" && r.to_id === "rita")?.value).toBe(2);
+  });
 });
 
 import { simulateBattle } from "../src/combat/sim";

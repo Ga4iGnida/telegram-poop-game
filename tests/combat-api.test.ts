@@ -63,9 +63,11 @@ function setup(seed: number): CombatSetup {
         drain: m.drain || 0, frost: m.frost || 0,
       })),
     },
-    deck: ["chair_pgvgv"],
+    // 8-card starter deck: the server rejects anything shorter (trust.ts deck_too_small).
+    // Protocol setup requires hand + draw + discard to add up to the deck exactly.
+    deck: ["chair_pgvgv", "idi_v_pen", "fact", "tarelochnitsa", "steal_plates", "balms_6", "true_crime", "idi_v_pen"],
     hand: ["chair_pgvgv"],
-    draw_pile: [],
+    draw_pile: ["idi_v_pen", "fact", "tarelochnitsa", "steal_plates", "balms_6", "true_crime", "idi_v_pen"],
     discard_pile: [],
     card_levels: { chair_pgvgv: 1 },
     items: [],

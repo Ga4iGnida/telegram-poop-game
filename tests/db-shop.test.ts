@@ -187,6 +187,27 @@ describe("daily shop", () => {
     expect(cardCount(env, UID)).toBe(cardsAfterFirst);
   });
 
+  it("charges only one of two parallel purchases when the balance covers one", async () => {
+    const env = createTestEnv();
+    const shop = await getDailyShop(env, UID);
+    const price0 = shop.slots[0].price;
+    setMeta(env, UID, price0); // enough for slot 0 alone, never for two slots
+    const cardsBefore = cardCount(env, UID);
+
+    const [a, b] = await Promise.all([buyDailyShopSlot(env, UID, 0), buyDailyShopSlot(env, UID, 1)]);
+
+    expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1);
+    expect(balance(env, UID)).toBe(price0 - (a.ok ? shop.slots[0].price : shop.slots[1].price));
+    expect(balance(env, UID)).toBeGreaterThanOrEqual(0);
+    expect(cardCount(env, UID)).toBe(cardsBefore + 1);
+    const completed = queryTestDb<{ c: number }>(
+      env,
+      "SELECT COUNT(*) AS c FROM game_shop_purchases WHERE user_id = ? AND status = 'completed'",
+      UID,
+    )[0];
+    expect(Number(completed.c)).toBe(1);
+  });
+
   it("resumes a pending purchase without charging twice", async () => {
     const env = createTestEnv();
     setMeta(env, UID, 5000);

@@ -129,6 +129,9 @@ export async function handleMetaApi(req: Request, env: Env): Promise<Response | 
       const matrixMatch = /^matrix_choice:([a-z]+):([a-z]+)$/.exec(rawFlag);
       let serverDelta = 0;
       if (chatMatch) {
+        // The story card only offers +2 / -1; clamp so a forged request cannot
+        // pump the relation with a larger delta. The flag still applies once.
+        const chatDelta = Math.max(-1, Math.min(2, rawDelta));
         if (rawDelta === 0 || Math.abs(rawDelta) > 5) {
           return json({ ok: false, error: "unknown_relation_event" }, { status: 400 });
         }
@@ -143,7 +146,7 @@ export async function handleMetaApi(req: Request, env: Env): Promise<Response | 
             return json({ ok: false, error: "act_locked" }, { status: 403 });
           }
         }
-        serverDelta = rawDelta;
+        serverDelta = chatDelta;
       } else if (matrixMatch && matrixMatch[1] === fromId && matrixMatch[2] === toId) {
         if (rawDelta !== 1 && rawDelta !== -1) {
           return json({ ok: false, error: "unknown_relation_event" }, { status: 400 });

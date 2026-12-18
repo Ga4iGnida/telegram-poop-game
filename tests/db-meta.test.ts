@@ -438,18 +438,37 @@ describe("achievements", () => {
     const before = (await getOrCreateMetaProfile(env, 515)).tugriki;
     const first = await claimAchievement(env, 515, "ach_dmg_5k");
     expect(first.ok).toBe(true);
-    expect(first.profile.tugriki).toBe(before + 150);
+    // ach_dmg_5k pays 150 earned + 20 paid tugriki; the total balance includes both.
+    expect(first.profile.tugriki).toBe(before + 170);
+    expect(first.profile.tugriki_paid).toBe(20);
     // New profiles start with the FTUE free case, plus the achievement's case.
     expect(first.profile.stats.free_standard_cases).toBe(2);
 
     const second = await claimAchievement(env, 515, "ach_dmg_5k");
     expect(second.ok).toBe(false);
     expect(second.error).toContain("уже забрана");
-    expect((await getOrCreateMetaProfile(env, 515)).tugriki).toBe(before + 150);
+    expect((await getOrCreateMetaProfile(env, 515)).tugriki).toBe(before + 170);
 
     const notDone = await claimAchievement(env, 515, "ach_heroes_all");
     expect(notDone.ok).toBe(false);
     expect((await claimAchievement(env, 515, "missing")).ok).toBe(false);
+  });
+
+  it("pays an achievement once when claims race", async () => {
+    const env = createTestEnv();
+    await awardRunRewards(env, { user_id: 516, damage: 6000, mode: "story", won: true, stage: 8 });
+    const before = (await getOrCreateMetaProfile(env, 516)).tugriki;
+
+    const results = await Promise.all([
+      claimAchievement(env, 516, "ach_dmg_5k"),
+      claimAchievement(env, 516, "ach_dmg_5k"),
+      claimAchievement(env, 516, "ach_dmg_5k"),
+    ]);
+
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    const after = await getOrCreateMetaProfile(env, 516);
+    expect(after.tugriki).toBe(before + 170); // 150 earned + 20 paid, exactly once
+    expect(after.stats.free_standard_cases).toBe(2); // FTUE case + one achievement case
   });
 
   it("tracks closed case files and unlocks the archive title", async () => {

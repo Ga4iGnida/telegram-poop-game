@@ -34,7 +34,9 @@ function setup(): Record<string, any> {
         atk_up: m.atk_up || 0, heal: m.heal || 0, tax: m.tax || 0, drain: m.drain || 0, frost: m.frost || 0,
       })),
     },
-    deck: ["chair_pgvgv", "chair_pgvgv"], hand: ["chair_pgvgv", "chair_pgvgv"], draw_pile: [], discard_pile: [],
+    // 8-card starter deck: the server rejects anything shorter (trust.ts deck_too_small).
+    deck: ["chair_pgvgv", "chair_pgvgv", "idi_v_pen", "fact", "tarelochnitsa", "steal_plates", "balms_6", "true_crime"],
+    hand: ["chair_pgvgv", "chair_pgvgv"], draw_pile: [], discard_pile: [],
     card_levels: { chair_pgvgv: 1 }, items: [],
   };
 }
@@ -180,7 +182,8 @@ describe("server-authoritative battle API", () => {
     const { tok, body } = await begin(42);
     const action = {
       token: tok, run_id: "run-a", battle_id: "battle-a", action_id: "a-1", expected_state_version: body.battle.state_version,
-      action: { type: "play", card: "chair_pgvgv" },
+      // The server deals the opening hand from its own seeded shuffle, so use a card it actually dealt.
+      action: { type: "play", card: body.battle.snapshot.hand[0] },
     };
     const first = await (await post(env, "/api/game/battle/action", action, tok)).json() as any;
     expect(first.ok).toBe(true);
@@ -199,7 +202,8 @@ describe("server-authoritative battle API", () => {
     const base = {
       token: tok, run_id: "run-a", battle_id: "battle-a", action_id: "a-1", expected_state_version: body.battle.state_version,
     };
-    await post(env, "/api/game/battle/action", { ...base, action: { type: "play", card: "chair_pgvgv" } }, tok);
+    const first = await (await post(env, "/api/game/battle/action", { ...base, action: { type: "play", card: body.battle.snapshot.hand[0] } }, tok)).json() as any;
+    expect(first.ok, JSON.stringify(first)).toBe(true);
     const conflict = await post(env, "/api/game/battle/action", { ...base, action: { type: "end" } }, tok);
     expect(conflict.status).toBe(409);
     expect((await conflict.json() as any).error).toBe("action_conflict");
@@ -254,7 +258,7 @@ describe("server-authoritative battle API", () => {
     const second = await begin(43, "battle-b", "run-b");
     const play = async (battleId: string, runId: string, body: any, tok: string) => (await post(env, "/api/game/battle/action", {
       token: tok, run_id: runId, battle_id: battleId, action_id: "a-1", expected_state_version: body.battle.state_version,
-      action: { type: "play", card: "chair_pgvgv" },
+      action: { type: "play", card: body.battle.snapshot.hand[0] },
     }, tok)).json() as any;
     const a = await play("battle-a", "run-a", first.body, first.tok);
     const b = await play("battle-b", "run-b", second.body, second.tok);
@@ -265,22 +269,21 @@ describe("server-authoritative battle API", () => {
     const { tok, body } = await begin(42, "battle-final", "run-final");
     let action: any = null;
     let version = 0;
-    for (const [seq, nextAction] of [
-      { type: "play", card: "chair_pgvgv" },
-      { type: "play", card: "chair_pgvgv" },
-      { type: "end" },
-      { type: "play", card: "chair_pgvgv" },
-      { type: "play", card: "chair_pgvgv" },
-      { type: "end" },
-      { type: "play", card: "chair_pgvgv" },
-      { type: "play", card: "chair_pgvgv" },
-    ].entries()) {
+    let snapshot = body.battle.snapshot;
+    // The server seed is random per battle: drive actions from the live hand.
+    for (let seq = 0; seq < 60; seq += 1) {
+      const nextAction = Array.isArray(snapshot?.hand) && snapshot.hand.length
+        && Number(snapshot?.hero?.energy) >= 2
+        ? { type: "play", card: snapshot.hand[0] }
+        : { type: "end" };
       action = await (await post(env, "/api/game/battle/action", {
         token: tok, run_id: "run-final", battle_id: "battle-final", action_id: `a-${seq + 1}`, expected_state_version: version,
         action: nextAction,
       }, tok)).json() as any;
+      expect(action.ok, JSON.stringify(action)).toBe(true);
       version = action.state_version ?? version;
       if (action.status === "finished") break;
+      snapshot = action.snapshot;
     }
     expect(action?.status).toBe("finished");
     const score = await post(env, "/api/game/score", {
@@ -394,22 +397,21 @@ describe("server-authoritative battle API", () => {
     const { tok, body } = await begin(46, "battle-score-server", "run-score-server");
     let version = 0;
     let action: any = null;
-    for (const [seq, nextAction] of [
-      { type: "play", card: "chair_pgvgv" },
-      { type: "play", card: "chair_pgvgv" },
-      { type: "end" },
-      { type: "play", card: "chair_pgvgv" },
-      { type: "play", card: "chair_pgvgv" },
-      { type: "end" },
-      { type: "play", card: "chair_pgvgv" },
-      { type: "play", card: "chair_pgvgv" },
-    ].entries()) {
+    let snapshot = body.battle.snapshot;
+    // The server seed is random per battle, so drive actions from the live hand
+    // instead of a fixed script that assumes specific draws.
+    for (let seq = 0; seq < 60; seq += 1) {
+      const nextAction = Array.isArray(snapshot?.hand) && snapshot.hand.includes("chair_pgvgv")
+        && Number(snapshot?.hero?.energy) >= 2
+        ? { type: "play", card: "chair_pgvgv" }
+        : { type: "end" };
       action = await (await post(env, "/api/game/battle/action", {
         token: tok, run_id: "run-score-server", battle_id: "battle-score-server",
         action_id: `score-${seq + 1}`, expected_state_version: version, action: nextAction,
       }, tok)).json() as any;
       version = action.state_version ?? version;
       if (action.status === "finished") break;
+      snapshot = action.snapshot;
     }
     expect(action?.status).toBe("finished");
     expect(body.battle.state_version).toBe(0);
@@ -468,11 +470,13 @@ describe("server-authoritative battle API", () => {
     expect(startRes.status, JSON.stringify(start)).toBe(200);
     let version = 0;
     let finished = false;
+    let snapshot = start.battle.snapshot;
     for (let i = 0; i < 40 && !finished; i += 1) {
+      const card = Array.isArray(snapshot?.hand) && snapshot.hand.length ? snapshot.hand[0] : "";
       const action = await (await post(env, "/api/game/battle/action", {
         token: tok, run_id: "run-endless-verified", battle_id: "battle-endless-verified",
         action_id: `endless-${i + 1}`, expected_state_version: version,
-        action: { type: "play", card: "chair_pgvgv" },
+        action: card ? { type: "play", card } : { type: "end" },
       }, tok)).json() as any;
       if (!action.ok) {
         const end = await (await post(env, "/api/game/battle/action", {
@@ -482,10 +486,12 @@ describe("server-authoritative battle API", () => {
         if (!end.ok) break;
         version = end.state_version ?? version;
         finished = end.status === "finished";
+        snapshot = end.snapshot ?? snapshot;
         continue;
       }
       version = action.state_version ?? version;
       finished = action.status === "finished";
+      snapshot = action.snapshot ?? snapshot;
     }
     expect(finished).toBe(true);
     const scored = await (await post(env, "/api/game/score", {

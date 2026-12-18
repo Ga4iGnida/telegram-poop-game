@@ -114,18 +114,44 @@ export async function adjustRelation(
     return { ok: true, applied: false, row: { from_id: from, to_id: to, value: val, tier: relationTier(val), flags } };
   }
 
-  const nextVal = Math.max(MIN_REL, Math.min(MAX_REL, Math.trunc(Number(cur?.value) || 0) + d));
-  if (cleanFlag) flags[cleanFlag] = true;
-  await run(
-    env,
-    `UPDATE player_relations
-        SET value = ?, flags = ?, updated_at = CURRENT_TIMESTAMP
-      WHERE user_id = ? AND from_id = ? AND to_id = ?`,
-    nextVal,
-    JSON.stringify(flags),
-    uid,
-    from,
-    to,
-  );
-  return { ok: true, applied: true, row: { from_id: from, to_id: to, value: nextVal, tier: relationTier(nextVal), flags } };
+  // Compare-and-set on the flags JSON: two concurrent requests for the same
+  // flag event cannot both apply the delta. A losing request retries once with
+  // fresh state and then reports not applied.
+  let currentFlags = cur?.flags ?? "{}";
+  let currentValue = Math.trunc(Number(cur?.value) || 0);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const nextVal = Math.max(MIN_REL, Math.min(MAX_REL, currentValue + d));
+    const nextFlags: Record<string, boolean> = { ...parseFlags(currentFlags) };
+    if (cleanFlag && nextFlags[cleanFlag]) {
+      return { ok: true, applied: false, row: { from_id: from, to_id: to, value: currentValue, tier: relationTier(currentValue), flags: nextFlags } };
+    }
+    if (cleanFlag) nextFlags[cleanFlag] = true;
+    const changed = await run(
+      env,
+      `UPDATE player_relations
+          SET value = ?, flags = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = ? AND from_id = ? AND to_id = ? AND flags = ?`,
+      nextVal,
+      JSON.stringify(nextFlags),
+      uid,
+      from,
+      to,
+      currentFlags,
+    );
+    if (changed === 1) {
+      return { ok: true, applied: true, row: { from_id: from, to_id: to, value: nextVal, tier: relationTier(nextVal), flags: nextFlags } };
+    }
+    const fresh = await first<{ value: number; flags: string }>(
+      env,
+      "SELECT value, flags FROM player_relations WHERE user_id = ? AND from_id = ? AND to_id = ?",
+      uid,
+      from,
+      to,
+    );
+    if (!fresh) break;
+    currentFlags = fresh.flags;
+    currentValue = Math.trunc(Number(fresh.value) || 0);
+  }
+  const finalFlags = parseFlags(currentFlags);
+  return { ok: true, applied: false, row: { from_id: from, to_id: to, value: currentValue, tier: relationTier(currentValue), flags: finalFlags } };
 }

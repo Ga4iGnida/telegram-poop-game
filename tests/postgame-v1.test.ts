@@ -38,29 +38,39 @@ describe("GDD v1.0 Phase 6: Secret Bosses, Hardmode +1..+5 & Spendable Stars", (
     }
   });
 
-  it("allows spending tugriki_paid (Telegram Stars currency) on cosmetics", async () => {
+  it("allows spending tugriki_paid (Telegram Stars currency) on premium cosmetics", async () => {
     const env = createTestEnv();
     const uid = 777;
     await getOrCreateMetaProfile(env, uid);
-    const created = await createPaymentOrder(env, uid, "tugriki_1500", 30);
+    const created = await createPaymentOrder(env, uid, "zt_800", 90);
     expect(created.id).toBeTruthy();
     const delivered = await deliverPaymentOrder(env, {
       orderId: created.id,
       userId: uid,
       chargeId: "chg_1",
-      amount: 30,
+      amount: 90,
       currency: "XTR",
     });
     expect(delivered.ok).toBe(true);
 
     const cfg = baseGameConfig() as any;
-    const buyable = (cfg.meta_config?.cosmetics?.frames || []).find((f: any) => Number(f.price) > 0 && !f.event_top);
+    // Only premium (paid_only) cosmetics are the Stars-currency sink; regular
+    // cosmetics stay earned-currency-only so a refund cannot leave entitlements.
+    const buyable = (cfg.meta_config?.cosmetics?.frames || []).find(
+      (f: any) => Number(f.price) > 0 && !f.event_top && (f.premium || f.paid_only),
+    );
     expect(buyable).toBeTruthy();
+    const regular = (cfg.meta_config?.cosmetics?.frames || []).find(
+      (f: any) => Number(f.price) > 0 && !f.event_top && !f.premium && !f.paid_only,
+    );
+    expect(regular).toBeTruthy();
+    const blocked = await handleCosmeticAction(env, uid, "frames", regular.id);
+    expect(blocked.ok).toBe(false);
 
     const res = await handleCosmeticAction(env, uid, "frames", buyable.id);
     expect(res.ok).toBe(true);
     const after = await getOrCreateMetaProfile(env, uid);
-    expect(after.tugriki).toBe(1500 - Number(buyable.price));
-    expect(after.tugriki_paid).toBe(1500 - Number(buyable.price));
+    expect(after.tugriki).toBe(800 - Number(buyable.price));
+    expect(after.tugriki_paid).toBe(800 - Number(buyable.price));
   });
 });

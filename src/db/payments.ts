@@ -70,6 +70,7 @@ export async function deliverPaymentOrder(
   env: Env,
   args: { orderId: string; userId: number; chargeId: string; amount: number; currency: string },
 ): Promise<DeliveryResult> {
+  if (!Number.isFinite(args.userId) || args.userId <= 0) return { ok: false, error: "order_not_found" };
   const order = await getPaymentOrder(env, args.orderId);
   if (!order || Number(order.user_id) !== args.userId) return { ok: false, error: "order_not_found" };
   if (order.charge_id && order.charge_id !== args.chargeId) return { ok: false, error: "charge_conflict" };

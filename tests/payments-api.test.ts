@@ -33,7 +33,7 @@ describe("Telegram Stars payments", () => {
   it("defaults to disabled", async () => {
     const env = createTestEnv();
     const tok = await signGameToken({ uid: 501, un: "u", fn: "U" }, env.BOT_TOKEN);
-    const res = await post(env, "/api/game/payments/invoice", { token: tok, sku: "tugriki_1500" });
+    const res = await post(env, "/api/game/payments/invoice", { token: tok, sku: "zt_250" });
     expect(res.status).toBe(404);
     const config = await call(env, "/api/game/payments/config");
     const cfg = await config.json() as any;
@@ -48,7 +48,8 @@ describe("Telegram Stars payments", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, result: "https://t.me/$signed" }), {
       headers: { "content-type": "application/json" },
     })));
-    const invoice = await (await post(env, "/api/game/payments/invoice", { token: tok, sku: "tugriki_1500" })).json() as any;
+    const invoice = await (await post(env, "/api/game/payments/invoice", { token: tok, sku: "zt_250" })).json() as any;
+    expect(invoice.ok, JSON.stringify(invoice)).toBe(true);
     const signed = (body: any) => {
       const raw = JSON.stringify(body);
       const timestamp = Math.floor(Date.now() / 1000);
@@ -62,18 +63,18 @@ describe("Telegram Stars payments", () => {
     const confirm = signed({ order_id: invoice.order_id, telegram_payment_charge_id: "charge-signed", total_amount: 30, currency: "XTR" });
     const confirmRes = await call(env, "/api/game/payments/confirm", { method: "POST", headers: confirm.headers, body: confirm.raw });
     expect(confirmRes.status).toBe(200);
-    expect(balance(env, 503)).toBe(1500);
+    expect(balance(env, 503)).toBe(250);
 
     // Stars currency is not spendable on random rewards.
     const caseTry = await post(env, "/api/game/shop/case/open", { token: tok, banner_id: "event_banner" });
     expect((await caseTry.json() as any).ok).toBe(false);
-    expect(balance(env, 503)).toBe(1500);
+    expect(balance(env, 503)).toBe(250);
 
     // Purchased currency cannot buy an irreversible hero entitlement. This is
     // what prevents a Stars refund from leaving a free permanent unlock.
     const hero = await post(env, "/api/game/meta/hero/unlock", { token: tok, hero_id: "ruslan" });
     expect((await hero.json() as any).ok).toBe(false);
-    expect(balance(env, 503)).toBe(1500);
+    expect(balance(env, 503)).toBe(250);
     let heroes = queryTestDb<{ unlocked_heroes: string }>(env, "SELECT unlocked_heroes FROM player_meta WHERE user_id = 503")[0];
     expect(heroes?.unlocked_heroes).not.toContain("ruslan");
 
@@ -83,12 +84,12 @@ describe("Telegram Stars payments", () => {
     const bought = await post(env, "/api/game/shop/case/open", { token: tok, banner_id: "event_banner", count: 1, purchase_id: "earned-case-1" });
     expect((await bought.json() as any).ok).toBe(true);
     const afterBought = balance(env, 503);
-    expect(afterBought).toBeLessThan(2700);
+    expect(afterBought).toBeLessThan(1450);
 
     const refund = signed({ order_id: invoice.order_id, telegram_payment_charge_id: "charge-signed" });
     const refundRes = await call(env, "/api/game/payments/refund", { method: "POST", headers: refund.headers, body: refund.raw });
     expect(refundRes.status).toBe(200);
-    expect(balance(env, 503)).toBe(afterBought - 1500);
+    expect(balance(env, 503)).toBe(afterBought - 250);
   });
 
   it("creates an invoice and delivers exactly once", async () => {
@@ -99,13 +100,13 @@ describe("Telegram Stars payments", () => {
     }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const invoice = await (await post(env, "/api/game/payments/invoice", { token: tok, sku: "tugriki_1500" })).json() as any;
+    const invoice = await (await post(env, "/api/game/payments/invoice", { token: tok, sku: "zt_250" })).json() as any;
     expect(invoice.ok).toBe(true);
     expect(invoice.invoice_link).toBe("https://t.me/$test-invoice");
     expect(invoice.amount_xtr).toBe(30);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const order = queryTestDb<{ status: string; sku: string }>(env, "SELECT status, sku FROM game_payment_orders WHERE id = ?", invoice.order_id)[0];
-    expect(order).toEqual({ status: "pending", sku: "tugriki_1500" });
+    expect(order).toEqual({ status: "pending", sku: "zt_250" });
 
     const wrongSecret = await post(env, "/api/game/payments/confirm", {
       order_id: invoice.order_id,
@@ -132,7 +133,7 @@ describe("Telegram Stars payments", () => {
     }, { "x-payments-secret": "test-secret" })).json() as any;
     expect(paid.ok).toBe(true);
     expect(paid.order.status).toBe("delivered");
-    expect(balance(env, 502)).toBe(1500);
+    expect(balance(env, 502)).toBe(250);
 
     const retry = await (await post(env, "/api/game/payments/confirm", {
       order_id: invoice.order_id,
@@ -141,6 +142,6 @@ describe("Telegram Stars payments", () => {
       currency: "XTR",
     }, { "x-payments-secret": "test-secret" })).json() as any;
     expect(retry.already).toBe(true);
-    expect(balance(env, 502)).toBe(1500);
+    expect(balance(env, 502)).toBe(250);
   });
 });

@@ -32,7 +32,9 @@ function storySetup(): Record<string, any> {
         id: m.id, type: m.type, dmg: m.dmg || 0, block: m.block || 0, self_dmg: m.self_dmg || 0,
       })),
     },
-    deck: ["chair_pgvgv", "chair_pgvgv"], hand: ["chair_pgvgv", "chair_pgvgv"], draw_pile: [], discard_pile: [],
+    // 8-card starter deck: the server rejects anything shorter (trust.ts deck_too_small).
+    deck: ["chair_pgvgv", "chair_pgvgv", "idi_v_pen", "fact", "tarelochnitsa", "steal_plates", "balms_6", "true_crime"],
+    hand: ["chair_pgvgv", "chair_pgvgv"], draw_pile: [], discard_pile: [],
     card_levels: { chair_pgvgv: 1 }, items: ["bronezhilet_chopa"],
   };
 }
@@ -81,21 +83,21 @@ describe("audit fixes regression tests", () => {
 
     let ver = 0;
     let act: any = null;
-    for (const [i, next] of [
-      { type: "play", card: "chair_pgvgv" },
-      { type: "play", card: "chair_pgvgv" },
-      { type: "end" },
-      { type: "play", card: "chair_pgvgv" },
-      { type: "play", card: "chair_pgvgv" },
-      { type: "end" },
-      { type: "play", card: "chair_pgvgv" },
-      { type: "play", card: "chair_pgvgv" },
-    ].entries()) {
+    let snapshot = start1.battle.snapshot;
+    // The server seed is random per battle, so play whatever is actually in hand
+    // instead of a fixed script that assumes reshuffled copies of one card.
+    for (let i = 0; i < 60; i += 1) {
+      const next = Array.isArray(snapshot?.hand) && snapshot.hand.includes("chair_pgvgv")
+        && Number(snapshot?.hero?.energy) >= 2
+        ? { type: "play", card: "chair_pgvgv" }
+        : { type: "end" };
       act = await (await post(env, "/api/game/battle/action", {
         token: tok, run_id: "run-slot-1", battle_id: "b-slot-1", action_id: `a-${i}`, expected_state_version: ver, action: next,
       }, tok)).json() as any;
+      expect(act.ok, JSON.stringify(act)).toBe(true);
       ver = act.state_version ?? ver;
       if (act.status === "finished") break;
+      snapshot = act.snapshot;
     }
     expect(act?.status).toBe("finished");
 

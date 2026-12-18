@@ -39,6 +39,12 @@ const USER_TABLES = [
   "content_flags",
 ] as const;
 
+// Financial ledger rows are kept after account deletion for accounting and
+// dispute handling. They are exported to the user, and deletion only removes
+// the personal identifier (user_id) instead of the accounting record itself.
+const RETAINED_PAYMENT_TABLES = ["game_payment_orders"] as const;
+const EXPORT_TABLES = [...USER_TABLES, ...RETAINED_PAYMENT_TABLES] as const;
+
 async function privacyUser(req: Request, env: Env, body: Record<string, any> | null): Promise<{ uid: number; username: string } | Response> {
   const url = new URL(req.url);
   const user = await gameUser(env, extractToken(req, url, body?.token));
@@ -59,7 +65,7 @@ export async function handlePrivacyApi(req: Request, env: Env): Promise<Response
     if (!allowRate(`${user.uid}:privacy_export`, 3, 60_000)) return apiError(429, "rate_limited");
 
     const tables: Record<string, unknown[]> = {};
-    for (const table of USER_TABLES) {
+    for (const table of EXPORT_TABLES) {
       tables[table] = await all<Record<string, unknown>>(
         env,
         `SELECT * FROM ${table} WHERE user_id = ? LIMIT 5000`,
@@ -84,7 +90,10 @@ export async function handlePrivacyApi(req: Request, env: Env): Promise<Response
     if (!allowRate(`${user.uid}:privacy_delete`, 2, 60_000)) return apiError(429, "rate_limited");
     if (String(body.confirm || "") !== "DELETE") return apiError(400, "confirmation_required");
 
-    const statements = USER_TABLES.map((table) => stmt(env, `DELETE FROM ${table} WHERE user_id = ?`, user.uid));
+    const statements = [
+      ...USER_TABLES.map((table) => stmt(env, `DELETE FROM ${table} WHERE user_id = ?`, user.uid)),
+      ...RETAINED_PAYMENT_TABLES.map((table) => stmt(env, `UPDATE ${table} SET user_id = 0 WHERE user_id = ?`, user.uid)),
+    ];
     // The payment ledger has no SQL foreign keys, so the batch is atomic as a whole.
     const results = await batch(env, statements);
     const deleted = results.reduce((sum, result) => sum + Number((result as any)?.meta?.changes || 0), 0);

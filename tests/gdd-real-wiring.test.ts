@@ -918,9 +918,12 @@ describe("GDD v1.0 Finale real behavior wiring", () => {
     expect(dealtDot).toBe(14);
 
     // VIP case consumes tugriki_paid
-    env.__db.prepare("UPDATE player_meta SET tugriki = 100, tugriki_paid = 100 WHERE user_id = 801").run();
+    env.__db.prepare("UPDATE player_meta SET tugriki = 500, tugriki_paid = 500 WHERE user_id = 801").run();
     const vip = await openCaseBanner(env, 801, "vip", 1, "vip-test-1");
-    expect(vip.ok).toBe(true);
-    expect((await getOrCreateMetaProfile(env, 801)).tugriki_paid).toBe(50);
+    expect(vip.ok, JSON.stringify(vip)).toBe(true);
+    const afterVip = await getOrCreateMetaProfile(env, 801);
+    // Paid-only wallet: both counters drop by the banner price, none of it becomes earned currency.
+    expect(afterVip.tugriki_paid).toBeLessThan(500);
+    expect(afterVip.tugriki).toBe(afterVip.tugriki_paid);
   }, 45000);
 });

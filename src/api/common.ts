@@ -29,11 +29,15 @@ export function extractToken(req: Request, _url: URL, bodyToken?: unknown): stri
   return "";
 }
 
+// The bot signs session tokens with a 7-day default lifetime (bot lib/token.ts).
+// Accepting only 24h here silently turned returning players into guests.
+const SESSION_TOKEN_MAX_AGE_SEC = 7 * 86400;
+
 export async function sessionPayload(
   env: Env,
   token: string,
 ): Promise<Record<string, unknown> | null> {
-  const payload = await verifyGameToken(token, env.BOT_TOKEN);
+  const payload = await verifyGameToken(token, env.BOT_TOKEN, SESSION_TOKEN_MAX_AGE_SEC);
   // Only the classic {uid,un,fn} token authenticates a player. Narrow tokens
   // (e.g. a combat ticket) must never be accepted as a session token.
   if (!payload || !tokenUserId(payload) || payload.typ) return null;

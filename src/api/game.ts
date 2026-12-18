@@ -4,7 +4,7 @@ import { all, first, jparse, run } from "../db/client";
 import { getDmBlockedUids, getGameOverrides, isAdmin } from "../db/settings";
 import { getGameDeck, getGameLeaderboard, getGameLeaderboardMeta, getEndlessLeaderboard, getPlayerGameStats, getGameRun, saveGameDeck, saveGameRun, clearGameRun, claimRunReward, saveBattleLog, acquireScoreLock, releaseScoreLock } from "../db/scores";
 import { recordVerifiedBattle, getVerifiedBattleResult } from "../db/verified-scores";
-import { getRaidEvent, getRaidLeaderboard, getRaidParticipant } from "../db/raid";
+import { getRaidEvent, getRaidLeaderboard, getRaidParticipant, getRaidTop3Ids } from "../db/raid";
 import { getOrCreateMetaProfile, getTalentsState, awardRunRewards, markActCleared, unlockHeroesForAct, getPlayerAllies, getPlayerAchievements, getPublicPlayerProfile, enrichLeaderboardDifficulty, ensureDailyQuests, ensureWeeklyQuests } from "../db/meta";
 import { getPlayerRelations } from "../db/relations";
 import { getPlayerCards, getDailyShop, getPityStates } from "../db/shop";
@@ -129,7 +129,7 @@ export async function handleGameConfig(req: Request, env: Env, _ctx: ExecutionCo
   const overrides = await getGameOverrides(env);
   const maint = await maintenanceState(env, overrides);
 
-  const [stats, lbMeta, savedRunRaw, deckRaw, raid, participant, raidLb, leaderboard, endless, dmBlocked] = await Promise.all([
+  const [stats, lbMeta, savedRunRaw, deckRaw, raid, participant, raidLb, crowns, dmBlocked] = await Promise.all([
     uid ? getPlayerGameStats(env, uid) : Promise.resolve(null),
     getGameLeaderboardMeta(env, uid || null),
     uid ? getGameRun(env, uid) : Promise.resolve(null),
@@ -137,9 +137,13 @@ export async function handleGameConfig(req: Request, env: Env, _ctx: ExecutionCo
     getRaidEvent(env, eventId),
     uid ? getRaidParticipant(env, eventId, uid, true, username, displayName) : Promise.resolve(null),
     getRaidLeaderboard(env, eventId, 50),
-    getGameLeaderboard(env, 50, eventId),
-    getEndlessLeaderboard(env, 50, eventId),
+    // Crowns are shared by the story and Endless boards; compute them once.
+    getRaidTop3Ids(env, eventId),
     uid ? getDmBlockedUids(env) : Promise.resolve(new Set<number>()),
+  ]);
+  const [leaderboard, endless] = await Promise.all([
+    getGameLeaderboard(env, 50, eventId, crowns),
+    getEndlessLeaderboard(env, 50, eventId, crowns),
   ]);
 
   const [meta, adminFlag, botUsername, enriched] = await Promise.all([
@@ -649,6 +653,12 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
   if (maint.active && !(await hasMaintenanceAccess(env, maint, user.uid, user.username))) return apiError(503, "maintenance");
   if (!allowRate(`${user.uid}:score`, 15, 10_000)) return apiError(429, "rate_limited");
 
+  // Crowns feed both leaderboards; resolve them once per request instead of in
+  // each getGameLeaderboard/getEndlessLeaderboard call.
+  let crownsCache: Record<number, number> | null = null;
+  const crownsOnce = async (): Promise<Record<number, number>> =>
+    (crownsCache ??= await getRaidTop3Ids(env));
+
   let mode = String(body.mode || "story") === "endless" ? "endless" : "story";
   let difficulty = safeInt(body.difficulty, 0, 10, 0);
   const finalStage = finalCampaignStage() || 12;
@@ -695,8 +705,8 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
         frozen: true,
         stats: (await getPlayerGameStats(env, user.uid)) || emptyStats(user),
         tg_synced: false,
-        leaderboard: await enrichLeaderboardDifficulty(env, await getGameLeaderboard(env, 50)),
-        endless_leaderboard: await getEndlessLeaderboard(env, 50),
+        leaderboard: await enrichLeaderboardDifficulty(env, await getGameLeaderboard(env, 50, undefined, await crownsOnce())),
+        endless_leaderboard: await getEndlessLeaderboard(env, 50, undefined, await crownsOnce()),
         total_players: lbMeta.total_players,
         player_rank: lbMeta.player_rank,
       });
@@ -745,8 +755,8 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
         meta_rewards: null,
         tg_synced: false,
         combat_shadow: combatShadow,
-        leaderboard: await enrichLeaderboardDifficulty(env, await getGameLeaderboard(env, 50)),
-        endless_leaderboard: await getEndlessLeaderboard(env, 50),
+        leaderboard: await enrichLeaderboardDifficulty(env, await getGameLeaderboard(env, 50, undefined, await crownsOnce())),
+        endless_leaderboard: await getEndlessLeaderboard(env, 50, undefined, await crownsOnce()),
         total_players: lbMeta.total_players,
         player_rank: lbMeta.player_rank,
       });
@@ -1024,8 +1034,8 @@ export async function handleScore(req: Request, env: Env): Promise<Response> {
       tg_synced: tgSynced,
       combat_shadow: combatShadow,
       endless: endlessRoute,
-      leaderboard: await enrichLeaderboardDifficulty(env, await getGameLeaderboard(env, 50)),
-      endless_leaderboard: await getEndlessLeaderboard(env, 50),
+      leaderboard: await enrichLeaderboardDifficulty(env, await getGameLeaderboard(env, 50, undefined, await crownsOnce())),
+      endless_leaderboard: await getEndlessLeaderboard(env, 50, undefined, await crownsOnce()),
       total_players: lbMeta.total_players,
       player_rank: lbMeta.player_rank,
     });
