@@ -44,5 +44,25 @@
       "tag": "v1",
       "new_sqlite_classes": ["RaidFeed"]
     }
-  ]
+  ],
+  "env": {
+    "staging": {
+      "name": "telegram-poop-game-staging",
+      "vars": {
+        "PUBLIC_URL": "https://telegram-poop-game-staging.klaksivex.workers.dev",
+        "GAME_SHORT_NAME": "tanya_vs_ex",
+        "BOT_USERNAME": "Ga4iGnida_bot",
+        "PAYMENTS_ENABLED": "false",
+        "BOT_TOKEN": "123456:STAGING_TEST_TOKEN"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "telegram-poop-bot-staging",
+          "database_id": "36caeaad-19ee-4a1e-8c5c-0e635a83372c",
+          "migrations_dir": "migrations"
+        }
+      ]
+    }
+  }
 }

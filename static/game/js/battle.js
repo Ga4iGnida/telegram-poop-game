@@ -3777,6 +3777,19 @@ let lastHandSwipeAt = 0;
 // Legacy/continued saves and transient start failures must remain playable.
 // Their result is not eligible for the verified leaderboard, but blocking the
 // whole run is worse: the player can still finish the story locally.
+// Known server error codes get human text instead of raw identifiers.
+const API_ERROR_TEXT = {
+  deck_too_small: "В колоде должно быть минимум 8 карт",
+  act_locked: "Этот акт ещё закрыт",
+  encounter_mismatch: "Босс не принадлежит этому акту",
+  hero_not_owned: "Герой не разблокирован",
+  run_busy: "Забег уже идёт в другом окне",
+  rate_limited: "Слишком часто — подожди пару секунд",
+  score_busy: "Результат уже отправляется, подожди",
+  stale_state: "Состояние боя устарело",
+  action_conflict: "Конфликт действия — бой пересинхронизирован",
+};
+
 function useLocalCombatFallback(reason = "") {
   if (serverCaptureFallbackWarned) return;
   serverCaptureFallbackWarned = true;
@@ -3786,6 +3799,8 @@ function useLocalCombatFallback(reason = "") {
   if (typeof showToast === "function") {
     if (!TOKEN) {
       showToast("Гостевой забег · без рейтинга");
+    } else if (API_ERROR_TEXT[reason]) {
+      showToast(`${API_ERROR_TEXT[reason]}. Забег продолжится без рейтинга.`);
     } else {
       showToast(reason
         ? `Серверная проверка недоступна (${reason}). Результат не попадёт в рейтинг.`
@@ -4315,10 +4330,12 @@ async function beginServerAction(action) {
   } catch (e) {
     console.error("Battle action error:", e);
     const recovered = await pullActiveBattleSnapshot(capture);
+    const code = String(e && e.message || "");
     if (recovered && Number(recovered.state_version) > beforeVersion) {
       if (typeof showToast === "function") showToast("Ход уже применён сервером — состояние восстановлено.");
     } else if (typeof showToast === "function") {
-      showToast("Бой не синхронизирован — проверь связь и повтори.");
+      const friendly = API_ERROR_TEXT[code] || (/HTTP 429$/.test(code) ? API_ERROR_TEXT.rate_limited : "");
+      showToast(friendly || "Бой не синхронизирован — проверь связь и повтори.");
     }
     return false;
   } finally {
