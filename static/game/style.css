@@ -10449,7 +10449,7 @@ body[data-biome="secret"] {
 .tape-caption, .tape-save { display: flex; gap: 9px; align-items: center; justify-content: space-between; }
 .tape-caption b { color: var(--ink); letter-spacing: .08em; }
 .tape-caption span { font-size: .88em; color: #bbc4b1; }
-.tape-main { display: grid; grid-template-columns: minmax(88px, 38%) 1fr; gap: 10px; margin: 9px 0; align-items: center; }
+.tape-main { display: grid; grid-template-columns: minmax(78px, 38%) minmax(0, 1fr); gap: 10px; margin: 9px 0; align-items: center; }
 .tape-proof { position: relative; background: #0d0d11; color: #f2e9d2; padding: 0; border: 1px solid var(--ink); cursor: zoom-in; overflow: hidden; }
 .tape-proof canvas { width: 100%; height: auto; aspect-ratio: 4 / 5; display: block; }
 .tape-proof::after { content: "＋"; position: absolute; bottom: 1px; right: 1px; background: #111a; color: #fff; padding: 2px; }
@@ -10461,6 +10461,19 @@ body[data-biome="secret"] {
 }
 .tape-deck button > span { color: #b8bcae; font-variant-numeric: tabular-nums; font-size: .85em; }
 .tape-deck small { margin-left: auto; }
+.tape-deck .tape-equipped::after { content: "✓"; margin-left: auto; color: #9df0c6; }
+.tape-privacy {
+  display: flex; gap: 9px; align-items: center; min-height: 44px;
+  color: #dedccc; cursor: pointer; font: 500 calc(15px * var(--fs))/1.25 var(--font-compact);
+}
+.tape-privacy input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #9df0c6; }
+.tape-studio { container: tape / inline-size; }
+.tape-deck button, .tape-caption, .tape-save > span { overflow-wrap: anywhere; min-width: 0; }
+@container tape (max-width: 250px) {
+  .tape-main, .tape-studio.is-enlarged .tape-main { grid-template-columns: minmax(0, 1fr); }
+  .tape-proof { width: 65%; margin-inline: auto; }
+  .tape-save { flex-direction: column; align-items: stretch; }
+}
 .tape-deck button[aria-pressed="true"] { background: var(--reel); color: var(--ink); border-color: var(--ink); box-shadow: inset 3px 0 var(--ink); }
 .tape-signature { overflow-wrap: anywhere; border-block: 1px dashed #575849; padding: 7px 0; }
 .tape-signature strong { color: var(--ink); }

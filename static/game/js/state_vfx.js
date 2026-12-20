@@ -222,6 +222,7 @@ const DEFAULT_UI_PREFS = {
   screenShake: true,
   crtEnabled: true,
   tapeCover: "door",
+  tapeHideName: false,
 };
 let uiPrefs = { ...DEFAULT_UI_PREFS };
 
@@ -243,6 +244,7 @@ function loadUiPrefs() {
     if (typeof p.screenShake === "boolean") uiPrefs.screenShake = p.screenShake;
     if (typeof p.crtEnabled === "boolean") uiPrefs.crtEnabled = p.crtEnabled;
     if (typeof p.tapeCover === "string") uiPrefs.tapeCover = p.tapeCover;
+    if (typeof p.tapeHideName === "boolean") uiPrefs.tapeHideName = p.tapeHideName;
   } catch (_) {}
 }
 

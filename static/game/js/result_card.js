@@ -25,26 +25,23 @@ function getResultCardData() {
       || (st.boss && st.boss.name)
       || (typeof RAID_STATE !== "undefined" && RAID_STATE && RAID_STATE.boss_name)
       || "ИВЕНТ";
-    modeLine = `РЕЙД · ${bossName}`;
+    modeLine = `${st.raid?.isSolo ? "СОЛО-АРХИВ" : "РЕЙД"} · ${bossName}`;
   } else if (mode === "endless") {
     modeLine = `БЕСКОНЕЧНОСТЬ · ВОЛНА ${Math.max(1, Number(st.endlessWave) || 1)}`;
   } else if (st.secretBossId) {
     modeLine = `СЕКРЕТ · ${String((st.boss && st.boss.name) || "ТАЙНЫЙ БОСС").toUpperCase()}`;
-  } else if (st.actId) {
-    const sp = typeof getActStageProgress === "function" ? getActStageProgress(st) : { stage: 1, total: 1 };
-    const actRoman = { act2: "АКТ II", act3: "АКТ III", act4: "АКТ IV", act5: "АКТ V" }[st.actId] || String(st.actId).toUpperCase();
-    const bossTag = st.boss && st.boss.name ? ` · ${String(st.boss.name).toUpperCase()}` : "";
-    modeLine = sp.total > 1 ? `${actRoman} (${sp.stage}/${sp.total})${bossTag}` : `${actRoman}${bossTag}`;
-    const hm = Number(window.HARDMODE_TIER) || 0;
-    if (hm > 0) modeLine += ` · HM+${hm}`;
   } else {
     const sp = typeof getActStageProgress === "function"
       ? getActStageProgress(st)
       : { stage: Math.max(1, (Number(st.stageIndex) || 0) + 1), total: 8 };
-    modeLine = `АКТ I · ЭТАП ${sp.stage}/${sp.total}`;
-    const hm = Number(window.HARDMODE_TIER) || 0;
-    if (hm > 0) modeLine += ` · ХАРДМОД +${hm}`;
+    const act = { act2: "II", act3: "III", act4: "IV", act5: "V" }[st.actId] || "I";
+    const step = sp.total > 1 ? ` · ${sp.stage}/${sp.total}` : "";
+    const foe = st.boss?.name ? ` · ${String(st.boss.name).toUpperCase()}` : "";
+    modeLine = `АКТ ${act}${step}${foe}`;
   }
+  // A resumed run keeps its own tier even if the menu has changed.
+  const tier = Number(st.difficulty ?? window.HARDMODE_TIER) || 0;
+  if (mode === "story" && tier > 0) modeLine += ` · ХАРДМОД +${tier}`;
 
   const deck = Array.isArray(st.deck) ? [...new Set(st.deck)] : [];
   const uniqueIds = new Set(((hero && hero.unique_cards) || []).map((c) => c.id));
@@ -250,7 +247,7 @@ function drawResultTape(d, cover, signature, scale = 1) {
   ctx.fillStyle = C.rust;
   ctx.fillRect(64, 530, 8, 128);
   text("ИГРОК", 100, 551, 22, C.muted, { font: FC });
-  text(d.player, 100, 593, 34, C.paper, { maxWidth: 508 });
+  text(uiPrefs.tapeHideName ? "ИНКОГНИТО" : d.player, 100, 593, 34, C.paper, { maxWidth: 508 });
   // Echo the title finish in print. Unknown or starter titles keep the
   // sleeve's normal ink. The catalog is also used for samples on try-on.
   const titleItem = CONFIG?.meta_config?.cosmetics?.titles?.find(t => t.name === signature);
@@ -355,6 +352,23 @@ function syncEndTape(screenName) {
   };
 }
 
+// A local preference, shared by the fitting room, result and final PNG.
+// Listen on the mounted control so re-opening a panel leaves no global listeners.
+function bindTapePrivacy(host, repaint) {
+  const input = host.querySelector(".tape-privacy input");
+  input.checked = uiPrefs.tapeHideName;
+  input.addEventListener("tapeprivacy", repaint);
+  input.onchange = () => {
+    uiPrefs.tapeHideName = input.checked;
+    const saved = saveUiPrefs();
+    for (const peer of document.querySelectorAll(".tape-privacy input")) {
+      peer.checked = input.checked;
+      peer.dispatchEvent(new Event("tapeprivacy"));
+    }
+    if (!saved) showToast("Выбор действует до закрытия игры");
+  };
+}
+
 function mountTapeStudio(host, { sample = false, signature, trial, source, hero, draft, onDraft }) {
   if (!host) return;
   let id = TAPE_COVERS[draft] ? draft : activeTapeCover();
@@ -382,6 +396,7 @@ function mountTapeStudio(host, { sample = false, signature, trial, source, hero,
     <div class="tape-signature">${trial ? "Примерка" : "Подпись"} · <strong>${escHtml(signature)}</strong>
       ${source ? `<small>${escHtml(source)}. Примерка не изменит твой титул.</small>` : ""}
     </div>
+    <label class="tape-privacy"><input type="checkbox"> Скрыть имя на PNG</label>
     <div class="tape-save"><span role="status"></span><button class="btn-small" type="button">Выбрать</button></div>
   </section>`;
   const studio = host.firstElementChild;
@@ -399,17 +414,25 @@ function mountTapeStudio(host, { sample = false, signature, trial, source, hero,
       proof.textContent = "Просмотр недоступен";
     }
   };
+  bindTapePrivacy(studio, paint);
   function select(message) {
     const current = activeTapeCover();
     const allowed = tapeAvailable(id);
     const selected = current === id;
     studio.dataset.cover = id;
-    for (const b of buttons) b.setAttribute("aria-pressed", String(b.dataset.tape === id));
+    for (const b of buttons) {
+      const key = b.dataset.tape;
+      b.setAttribute("aria-pressed", String(key === id));
+      b.classList.toggle("tape-equipped", key === current);
+      b.setAttribute("aria-label", TAPE_COVERS[key].name + (key === current ? ", выбрано для PNG"
+        : tapeAvailable(key) ? ", бесплатная примерка" : ", откроется после первого акта за Таню"));
+    }
     status.textContent = message || (!allowed ? `Откроется после акта I за Таню. Сейчас выбрано «${TAPE_COVERS[current].name}».`
       : selected ? `${TAPE_COVERS[id].cue} Выбор на этом устройстве.`
       : `${TAPE_COVERS[id].cue} Бесплатно. Сейчас выбрано «${TAPE_COVERS[current].name}».`);
     apply.disabled = selected || !allowed;
-    apply.textContent = !allowed ? "За акт I" : selected ? "Выбрано" : "Выбрать";
+    apply.textContent = !allowed ? "За акт I" : selected ? "На PNG" : "Выбрать";
+    studio.querySelector(".tape-caption b").textContent = !selected ? "ПРИМЕРКА" : sample ? "МОЯ КАССЕТА" : "ТВОЙ РЕЗУЛЬТАТ";
     if (!sample) labelEndTape();
     paint();
   }
@@ -425,7 +448,7 @@ function mountTapeStudio(host, { sample = false, signature, trial, source, hero,
     uiPrefs.tapeCover = id;
     const saved = saveUiPrefs();
     sfx("click");
-    select(saved ? "Обложка выбрана на этом устройстве." : "Хранилище недоступно. Выбор только до закрытия игры.");
+    select(saved ? `На PNG — «${TAPE_COVERS[id].name}». Выбор на этом устройстве.` : "Хранилище недоступно. Выбор только до закрытия игры.");
   };
   proof.onclick = () => {
     const enlarged = studio.classList.toggle("is-enlarged");
