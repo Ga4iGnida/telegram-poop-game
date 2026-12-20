@@ -1036,8 +1036,8 @@
             <summary>Обложка · <span id="end-tape-name"></span><small>Предпросмотр</small></summary>
             <div id="end-tape-studio"></div>
           </details>
-          <button id="btn-share-result" class="btn-primary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span>ПОДЕЛИТЬСЯ ОБЛОЖКОЙ</span></button>
-          <button id="btn-share-score" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_next.png" class="px-ico-md" alt="" /></span><span>ПОДЕЛИТЬСЯ В ЧАТ</span></button>
+          <button id="btn-share-result" class="btn-primary" type="button" aria-haspopup="dialog" aria-controls="modal-tape-export"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span>ОТКРЫТЬ PNG</span></button>
+          <button id="btn-share-score" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_next.png" class="px-ico-md" alt="" /></span><span>РЕЗУЛЬТАТ ТЕКСТОМ</span></button>
           <button id="btn-play-again" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_sword.png" class="px-ico-md" alt="" /></span><span>СЫГРАТЬ ЕЩЁ РАЗ</span></button>
           <button id="btn-end-menu" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_next.png" class="px-ico-md" alt="" /></span><span>В МЕНЮ</span></button>
           <button id="btn-end-to-top" class="btn-secondary"><span class="btn-ico"><img src="/game/assets/icons/icon_trophy.png" class="px-ico-md" alt="" /></span><span>ТАБЛИЦА РЕЙТИНГА</span></button>
@@ -1166,6 +1166,24 @@
         <a id="btn-auth-tg-link" class="btn-secondary" href="https://t.me/Ga4iGnida_bot?start=game" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;">ОТКРЫТЬ БОТА</a>
         <button id="btn-auth-guest-play" class="btn-secondary" type="button">ИГРАТЬ КАК ГОСТЬ (ЛОКАЛЬНО)</button>
       </div>
+    </div>
+  </div>
+
+  <div id="modal-tape-export" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="tape-export-title">
+    <div class="modal-box tape-export">
+      <div class="modal-head">
+        <h3 id="tape-export-title">МОЯ КАССЕТА</h3>
+        <button type="button" class="btn-small" id="btn-close-tape-export" aria-label="Закрыть обложку">×</button>
+      </div>
+      <div class="tape-print-strip"><b id="tape-print-name"></b><span>1080 × 1350</span></div>
+      <div id="tape-print-image"></div>
+      <label class="tape-privacy"><input type="checkbox"> Скрыть имя на PNG</label>
+      <div class="tape-print-actions">
+        <button id="btn-send-tape" type="button" class="btn-primary hidden">Поделиться</button>
+        <a id="tape-download" class="btn-secondary hidden" download="tanya-result.png" target="_blank" rel="noopener">Скачать PNG</a>
+        <button id="btn-retry-tape" type="button" class="btn-secondary hidden">Собрать ещё раз</button>
+      </div>
+      <p id="tape-print-status" role="status" aria-live="polite"></p>
     </div>
   </div>
 

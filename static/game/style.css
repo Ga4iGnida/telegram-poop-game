@@ -10443,8 +10443,8 @@ body[data-biome="secret"] {
   padding: 10px; background: #121713; color: #f6f0df;
   font: 500 calc(14px * var(--fs))/1.28 var(--font-compact);
 }
-.tape-studio[data-cover="receipt"] { --ink: #ffd4aa; --reel: #492930; }
-.tape-studio[data-cover="dawn"] { --ink: #ffb6cb; --reel: #2b3054; }
+.tape-studio[data-cover="receipt"], #modal-tape-export[data-cover="receipt"] { --ink: #ffd4aa; --reel: #492930; }
+.tape-studio[data-cover="dawn"], #modal-tape-export[data-cover="dawn"] { --ink: #ffb6cb; --reel: #2b3054; }
 #wardrobe-tape-studio .tape-studio { border: 1px solid #63583e; margin: 9px 0; }
 .tape-caption, .tape-save { display: flex; gap: 9px; align-items: center; justify-content: space-between; }
 .tape-caption b { color: var(--ink); letter-spacing: .08em; }
@@ -10489,6 +10489,36 @@ body[data-biome="secret"] {
   html:not(.animations-off):not(.no-flash) .tape-proof canvas { animation: insert-proof .23s steps(5, end) both; }
 }
 @keyframes insert-proof { from { transform: translateY(-10%); } to { transform: translateY(0); } }
+
+/* Keep the actual file visible for WebViews that block downloads. */
+#modal-tape-export { --ink: #f3ce83; --reel: #28352f; }
+.tape-export { border-color: var(--ink); font: 500 calc(15px * var(--fs))/1.25 var(--font-compact); }
+.tape-export .modal-head { align-items: center; gap: 5px; margin-bottom: 8px; }
+.tape-export .modal-head h3 { color: var(--ink); margin: 0; }
+#btn-close-tape-export { min-height: 44px; font: 700 24px/1 var(--font-compact); }
+.tape-print-strip {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px 8px;
+  background: var(--reel); color: var(--ink); border-left: 4px solid; padding: 6px 9px;
+}
+.tape-print-strip span { font-size: .9em; font-variant-numeric: tabular-nums; }
+#tape-print-image {
+  display: grid; place-items: center; background: #0a0b0d; padding-block: 5px; min-height: 90px;
+  border-block: 1px dashed #535b50;
+}
+#tape-print-image img {
+  display: block; width: min(100%, 37vh); width: min(100%, max(170px, 37dvh)); height: auto;
+  aspect-ratio: 4 / 5; -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto;
+  pointer-events: auto; touch-action: auto;
+}
+.tape-print-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.tape-print-actions > * {
+  display: flex; justify-content: center; align-items: center; text-align: center; text-decoration: none;
+  flex: 1 1 117px; min-height: 46px; padding: 7px; font: 700 calc(16px * var(--fs))/1.15 var(--font-compact);
+}
+#tape-print-status { margin: 9px 0 0; color: #d0d4ca; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  .tape-export { animation: none; }
+}
 
 /* Five cassettes above the call to action. Narrow phones can pan the row. */
 #story-act-picker {

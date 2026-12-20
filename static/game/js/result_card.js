@@ -333,10 +333,11 @@ function labelEndTape() {
   const name = TAPE_COVERS[activeTapeCover()].name;
   $("end-tape-name").textContent = name;
   const share = $("btn-share-result")?.querySelector("span:last-child");
-  if (share) share.textContent = `ПОДЕЛИТЬСЯ · ${name.toUpperCase()}`;
+  if (share) share.textContent = `ОТКРЫТЬ PNG · ${name.toUpperCase()}`;
 }
 
 function syncEndTape(screenName) {
+  closeTapeExport();
   const details = $("end-tape");
   if (!details) return;
   // Release the preview bitmap between runs. Only draw on demand on phones.
@@ -466,74 +467,126 @@ function canvasToPngBlob(canvas) {
   });
 }
 
-function downloadResultCard(blob) {
-  let url = "";
-  try {
-    url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = RESULT_CARD_FILE;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-    return true;
-  } catch (_) {
-    if (url) URL.revokeObjectURL(url);
-    return false;
+// Keep the image on the device. A native share sheet must be opened
+// synchronously from a second tap, after the PNG is ready.
+let tapePrint = null;
+
+function clearTapePrint() {
+  if (!tapePrint) return;
+  const old = tapePrint;
+  tapePrint = null; // discard any outstanding canvas work, including a previous name setting
+  $("tape-print-image").replaceChildren();
+  $("tape-download").removeAttribute("href");
+  for (const id of ["btn-send-tape", "tape-download", "btn-retry-tape"]) $(id).classList.add("hidden");
+  if (old.url) {
+    const url = old.url;
+    if (old.downloading) setTimeout(() => URL.revokeObjectURL(url), 5000);
+    else URL.revokeObjectURL(url);
   }
 }
 
-async function shareResultCard() {
-  if (!state) return;
-  const btn = document.getElementById("btn-share-result");
-  const wasDisabled = !!(btn && btn.disabled);
-  if (btn) btn.disabled = true;
+function closeTapeExport() {
+  $("modal-tape-export").classList.add("hidden");
+  clearTapePrint();
+}
+
+function shareableTape(blob) {
+  if (!blob || !navigator.share || !navigator.canShare || typeof File !== "function") return null;
   try {
-    try {
-      if (document.fonts && document.fonts.ready) await document.fonts.ready;
-    } catch (_) {}
-    const blob = await canvasToPngBlob(buildResultCard());
-    if (!blob) throw new Error("png blob unavailable");
     const file = new File([blob], RESULT_CARD_FILE, { type: "image/png" });
-    let method = "download";
+    return navigator.canShare({ files: [file] }) ? file : null;
+  } catch (_) { return null; }
+}
 
-    const canShareFile = !!(navigator.canShare && navigator.share && (() => {
-      try { return navigator.canShare({ files: [file] }); } catch (_) { return false; }
-    })());
-    if (canShareFile) {
-      try {
-        await navigator.share({ files: [file], title: "Таня vs Бывшие", text: "Мой результат забега" });
-        method = "share";
-      } catch (err) {
-        if (err && err.name === "AbortError") return; // user closed the share sheet
-        if (!downloadResultCard(blob)) throw err;
-      }
-    } else if (!downloadResultCard(blob)) {
-      // Last resort (e.g. blocked download): reuse the existing text share.
-      const fallbackBtn = document.getElementById("btn-share-score");
-      if (fallbackBtn) fallbackBtn.click();
-      return;
+async function prepareTapePrint() {
+  const modal = $("modal-tape-export");
+  if (modal.classList.contains("hidden") || !state) return;
+  clearTapePrint();
+  const print = tapePrint = { mode: state.mode || "story" };
+  const cover = activeTapeCover();
+  const sleeve = TAPE_COVERS[cover];
+  const status = $("tape-print-status");
+  const download = $("tape-download");
+  const send = $("btn-send-tape");
+  modal.dataset.cover = cover;
+  $("tape-print-name").textContent = `${sleeve.code} / ${sleeve.name}`;
+  status.textContent = "Готовим обложку…";
+  try {
+    const data = getResultCardData();
+    const title = equippedTapeTitle();
+    await document.fonts?.ready;
+    if (print !== tapePrint) return;
+    const canvas = drawResultTape(data, cover, title);
+    const blob = await canvasToPngBlob(canvas);
+    if (print !== tapePrint) return;
+    const img = new Image();
+    img.alt = `${sleeve.name} · ${data.hero} · ${data.modeLine} · ${data.statA.label} ${data.statA.value}`;
+    img.onerror = () => {
+      if (print !== tapePrint) return;
+      status.textContent = "Просмотр недоступен. Можно скачать PNG или вернуться к результату.";
+    };
+    if (blob && typeof URL.createObjectURL === "function") {
+      print.url = URL.createObjectURL(blob);
+      img.src = print.url;
+    } else {
+      // Older WebViews may support images but not Blob URLs or the File constructor.
+      img.src = canvas.toDataURL("image/png");
     }
-
-    if (typeof trackEvent === "function") trackEvent("result_share", { method, mode: state.mode || "story" });
-    if (method === "download" && typeof showToast === "function") showToast("КАРТИНКА СОХРАНЕНА · tanya-result.png");
+    canvas.width = canvas.height = 0;
+    $("tape-print-image").replaceChildren(img);
+    download.href = img.src;
+    download.download = RESULT_CARD_FILE;
+    download.classList.remove("hidden");
+    print.file = shareableTape(blob);
+    send.disabled = false;
+    send.classList.toggle("hidden", !print.file);
+    status.textContent = "Если скачивание не начнётся, нажми и удерживай картинку.";
   } catch (_) {
-    if (typeof showToast === "function") showToast("КАРТИНКА НЕ СОБРАЛАСЬ — ДЕЛЮСЬ ТЕКСТОМ");
-    const fallbackBtn = document.getElementById("btn-share-score");
-    if (fallbackBtn) fallbackBtn.click();
-  } finally {
-    if (btn) btn.disabled = wasDisabled;
+    if (print !== tapePrint) return;
+    $("btn-retry-tape").classList.remove("hidden");
+    status.textContent = "Не удалось собрать PNG. Попробуй ещё раз или выбери «Результат текстом» на экране итогов.";
   }
+}
+
+function shareResultCard() {
+  if (!state || !screens.end.classList.contains("active")) return;
+  const modal = $("modal-tape-export");
+  modal.querySelector(".tape-privacy input").checked = uiPrefs.tapeHideName;
+  modal.classList.remove("hidden");
+  modal.querySelector(".modal-box").scrollTop = 0;
+  return prepareTapePrint();
 }
 
 (function wireResultShare() {
-  const btn = document.getElementById("btn-share-result");
-  if (!btn) return;
-  btn.addEventListener("click", () => {
-    if (window.GameSFX && typeof window.GameSFX.click === "function") window.GameSFX.click();
-    shareResultCard();
-  });
+  const modal = $("modal-tape-export");
+  const send = $("btn-send-tape");
+  const status = $("tape-print-status");
+  bindTapePrivacy(modal, prepareTapePrint);
+  $("btn-share-result").onclick = () => { sfx("click"); shareResultCard(); };
+  $("btn-close-tape-export").onclick = closeTapeExport;
+  $("btn-retry-tape").onclick = prepareTapePrint;
+  modal.onclick = e => { if (e.target === modal) closeTapeExport(); };
+  $("tape-download").onclick = () => {
+    if (!tapePrint) return false;
+    tapePrint.downloading = true;
+    status.textContent = "Запрос на скачивание отправлен. Если файл не появился, удерживай картинку.";
+    trackEvent("result_share", { method: "download", mode: tapePrint.mode });
+  };
+  send.onclick = async () => {
+    const print = tapePrint;
+    if (!print?.file || send.disabled) return;
+    send.disabled = true;
+    try {
+      await navigator.share({ files: [print.file] });
+      trackEvent("result_share", { method: "share", mode: print.mode });
+    } catch (e) {
+      if (print === tapePrint && e?.name !== "AbortError") {
+        status.textContent = "Не удалось открыть отправку. Скачай PNG или удерживай картинку.";
+      }
+    } finally {
+      if (print === tapePrint) send.disabled = false;
+    }
+  };
 })();
 
 window.buildResultCard = buildResultCard;
