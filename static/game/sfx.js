@@ -54,6 +54,8 @@ window.GameSFX = (() => {
   let activeTrackAudio = null;
   let activeTrackMood = null;
   let trackFadeTimer = null;
+  let fadeIn = 1;
+  let needsPlaybackGesture = false;
 
   function loadAudioPrefs() {
     try {
@@ -116,9 +118,9 @@ window.GameSFX = (() => {
     if (activeTrackAudio) {
       const vol = targetTrackVolume();
       try {
-        activeTrackAudio.volume = vol;
+        activeTrackAudio.volume = vol * fadeIn;
         if (vol <= 0 && !activeTrackAudio.paused) activeTrackAudio.pause();
-        else if (vol > 0 && activeTrackAudio.paused && unlocked) activeTrackAudio.play().catch(() => {});
+        else if (vol > 0 && activeTrackAudio.paused && !activeTrackAudio.ended && unlocked && !needsPlaybackGesture) playStream(activeTrackAudio);
       } catch (_) {}
     }
     if (!ctx) return;
@@ -464,7 +466,7 @@ window.GameSFX = (() => {
     const startVol = audioEl.volume || 0;
     const iv = window.setInterval(() => {
       step += 1;
-      const v = Math.max(0, startVol * (1 - step / 8));
+      const v = Math.min(targetTrackVolume(), Math.max(0, startVol * (1 - step / 8)));
       try { audioEl.volume = v; } catch (_) {}
       if (step >= 8) {
         window.clearInterval(iv);
@@ -473,59 +475,58 @@ window.GameSFX = (() => {
     }, 35);
   }
 
+  function playStream(el) {
+    const rejected = () => {
+      // Backgrounding or disposing an element can cancel play(). That is
+      // not a missing track. Retry an autoplay refusal on the next gesture.
+      if (activeTrackAudio === el && el.paused && !el.ended && targetTrackVolume() > 0) {
+        needsPlaybackGesture = true;
+      }
+    };
+    try { el.play()?.catch(rejected); } catch (_) { rejected(); }
+  }
+
   function startMenuTrack() {
     const mood = musicMood;
     const url = MOOD_TRACK_URLS[mood];
-    if (!url || !unlocked || !masterEnabled || musicVolume <= 0 || trackFailed[mood]) return;
-    if (activeTrackAudio && activeTrackMood === mood) {
+    // Some acts share the same recording. Do not rewind it when the
+    // narrative changes the mood label or the last boss changes form.
+    if (activeTrackAudio && url && MOOD_TRACK_URLS[activeTrackMood] === url) {
+      activeTrackMood = mood;
       syncBusGains();
       return;
     }
     stopMenuTrack();
+    if (!url || !unlocked || targetTrackVolume() <= 0 || trackFailed[mood]) return;
     try {
       const el = new Audio(url);
       el.loop = mood !== "victory" && mood !== "defeat";
       el.preload = "auto";
       el.volume = 0;
       el.addEventListener("error", () => {
-        if (activeTrackAudio === el) {
-          activeTrackAudio = null;
-          activeTrackMood = null;
-        }
-        trackFailed[mood] = true;
+        // Disposing the previous stream also fires an error in some WebViews.
+        if (activeTrackAudio !== el) return;
+        trackFailed[activeTrackMood] = true;
+        stopMenuTrack();
+        syncBusGains();
       }, { once: true });
       activeTrackAudio = el;
       activeTrackMood = mood;
-      const playPromise = el.play();
-      if (playPromise && typeof playPromise.catch === "function") {
-        playPromise.catch(() => {
-          // Autoplay gate: retry on next user gesture without permanently blacklisting the track.
-          if (activeTrackAudio === el) {
-            activeTrackAudio = null;
-            activeTrackMood = null;
-          }
-        });
-      }
-      if (trackFadeTimer) clearInterval(trackFadeTimer);
+      fadeIn = 0;
+      needsPlaybackGesture = false;
+      playStream(el);
       let step = 0;
       trackFadeTimer = window.setInterval(() => {
-        if (activeTrackAudio !== el) {
-          window.clearInterval(trackFadeTimer);
-          trackFadeTimer = null;
-          return;
-        }
-        step += 1;
-        const target = targetTrackVolume();
-        try { el.volume = Math.min(target, target * (step / 10)); } catch (_) {}
+        fadeIn = ++step / 10;
+        try { el.volume = targetTrackVolume() * fadeIn; } catch (_) {}
         if (step >= 10) {
           window.clearInterval(trackFadeTimer);
           trackFadeTimer = null;
         }
       }, 40);
-      syncBusGains();
     } catch (_) {
-      activeTrackAudio = null;
-      activeTrackMood = null;
+      trackFailed[mood] = true;
+      stopMenuTrack();
     }
   }
 
@@ -534,6 +535,8 @@ window.GameSFX = (() => {
       window.clearInterval(trackFadeTimer);
       trackFadeTimer = null;
     }
+    needsPlaybackGesture = false;
+    fadeIn = 1;
     if (!activeTrackAudio) return;
     const prev = activeTrackAudio;
     activeTrackAudio = null;
@@ -541,9 +544,8 @@ window.GameSFX = (() => {
     fadeOutAndDispose(prev);
   }
 
-  function ensureMenuTrack(mood = musicMood) {
-    if (!unlocked || !masterEnabled || musicVolume <= 0) return;
-    if (mood === musicMood) startMenuTrack();
+  function ensureMenuTrack() {
+    if (unlocked && targetTrackVolume() > 0) startMenuTrack();
   }
 
   function startMusicLoop() {
@@ -571,24 +573,18 @@ window.GameSFX = (() => {
   function unlockAudio() {
     if (!unlocked) unlocked = true;
     const ac = ensureCtx();
-    if (ac) {
-      preloadAllSfxSamples();
-      ensureMenuTrack();
-      if (masterEnabled && musicVolume > 0) {
-        startMusicLoop();
-        startMenuTrack();
-      }
-    }
+    if (ac) preloadAllSfxSamples();
+    if (masterEnabled && musicVolume > 0) startMusicLoop();
   }
 
   if (typeof window !== "undefined" && typeof document !== "undefined") {
     const onFirstGesture = () => {
-      unlockAudio();
-      if (ctx && ctx.state === "running" && (!activeTrackAudio || !activeTrackAudio.paused)) {
-        window.removeEventListener("pointerdown", onFirstGesture);
-        window.removeEventListener("touchend", onFirstGesture);
-        window.removeEventListener("click", onFirstGesture);
-        window.removeEventListener("keydown", onFirstGesture);
+      if (!unlocked || ctx?.state === "suspended" || ctx?.state === "interrupted") {
+        unlockAudio();
+      }
+      if (needsPlaybackGesture && targetTrackVolume() > 0) {
+        needsPlaybackGesture = false;
+        ensureMenuTrack();
       }
     };
     window.addEventListener("pointerdown", onFirstGesture, { passive: true });
@@ -600,6 +596,7 @@ window.GameSFX = (() => {
         if (ctx && ctx.state === "running") ctx.suspend().catch(() => {});
       } else {
         if (ctx && (ctx.state === "suspended" || ctx.state === "interrupted")) ctx.resume().catch(() => {});
+        ensureMenuTrack();
       }
       syncBusGains();
     });
@@ -613,7 +610,6 @@ window.GameSFX = (() => {
       syncBusGains();
       if (masterEnabled && unlocked && musicVolume > 0) {
         startMusicLoop();
-        startMenuTrack();
       }
       return masterEnabled;
     },
@@ -635,7 +631,6 @@ window.GameSFX = (() => {
       syncBusGains();
       if (musicVolume > 0 && masterEnabled && unlocked) {
         startMusicLoop();
-        startMenuTrack();
       }
       return musicVolume;
     },
@@ -646,16 +641,12 @@ window.GameSFX = (() => {
       const next = MOODS[mood] ? mood : "menu";
       if (next === musicMood) return;
       musicMood = next;
-      ensureMenuTrack(musicMood);
-      if (unlocked && masterEnabled && musicVolume > 0 && trackBuffers[musicMood]) {
-        startMenuTrack();
-      } else {
-        stopMenuTrack();
-      }
+      startMenuTrack();
       syncBusGains();
     },
     setMutedByVideo(flag) {
       mutedByVideo = !!flag;
+      if (!mutedByVideo) ensureMenuTrack();
       syncBusGains();
     },
 
