@@ -59,9 +59,9 @@ function getResultCardData() {
   const score = Math.max(0, Math.round(Number(st.score) || 0));
   const damage = Math.max(0, Math.round(Number(mode === "raid" && st.raid ? st.raid.runDamage : st.totalDamage) || 0));
   const killed = Math.max(0, Math.round(Number(st.raid && st.raid.kentsKilled) || 0));
-  const playerName = String(player.display_name || "ГОСТЬ").toUpperCase();
+  const playerName = String(player.display_name || "ГОСТЬ").replace(/\s+/g, " ").trim().toUpperCase();
   return {
-    player: playerName.slice(0, 24),
+    player: Array.from(playerName).slice(0, 24).join(""),
     hero: String(hero.name || "ТАНЯ").toUpperCase(),
     modeLine,
     statA: mode === "raid" ? { label: "УРОН ЗА ЗАХОД", value: damage } : { label: "ОЧКОВ ЗА ЗАБЕГ", value: score },
@@ -74,19 +74,128 @@ function getResultCardData() {
   };
 }
 
+// Covers are UI preferences. Unlocks and an equipped title always come from
+// the current profile. Wardrobe previews never enter the export path.
+const TAPE_COVERS = {
+  door: { name: "Подъезд 147", code: "01", cue: "Две катушки, голос из домофона.",
+    palette: ["#0a0d0b", "#131814", "#475044", "#f2ead8", "#bfc3b3", "#e7c37e", "#ff7955", "#48746f"] },
+  receipt: { name: "Чек 22:41", code: "02", cue: "Улика Лизы из «Дым’ОК».",
+    palette: ["#161012", "#2a1b20", "#6b4944", "#fff1d1", "#e1bca5", "#ffc879", "#ff877c", "#bb5b46"] },
+  dawn: { name: "Рассвет", code: "03", cue: "Последнее окно в доме гаснет.",
+    palette: ["#151532", "#232346", "#575383", "#fff2d7", "#c4c7ee", "#ffce82", "#ff96ad", "#9dbdea"] },
+};
+
+function tapeAvailable(id) {
+  if (!Object.prototype.hasOwnProperty.call(TAPE_COVERS, id)) return false;
+  if (id !== "dawn") return true;
+  const p = META?.profile;
+  return !!(p?.story_cleared_tanya || p?.stats?.act1_cleared || p?.stats?.act2_cleared);
+}
+
+function activeTapeCover() {
+  return tapeAvailable(uiPrefs.tapeCover) ? uiPrefs.tapeCover : "door";
+}
+
+function equippedTapeTitle() {
+  const titles = CONFIG?.meta_config?.cosmetics?.titles || [];
+  const current = META?.profile?.selected_cosmetics?.titles;
+  return (titles.find(t => t.id === current) || titles.find(t => t.id === "title_default"))?.name || "Новичок Дым’Ока";
+}
+
+// Three small pieces of vector/pixel art, all in export coordinates. No
+// external images, avatar permissions or cross-origin canvas dependencies.
+function drawTapeHeader(ctx, text, id, c, fc, won) {
+  const box = (x, y, w, h, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+  const centered = { align: "center", maxWidth: 906 };
+  if (id === "receipt") {
+    const paper = "#f6e5c0", ink = "#332329", red = "#a43930";
+    box(94, 157, 892, 280, paper);
+    for (let x = 94; x < 982; x += 24) {
+      box(x, 150, 12, 8, paper);
+      box(x + 6, 436, 12, 8, paper);
+    }
+    text("ДЫМ’ОК  /  БИЙСК", 128, 200, 29, ink, { font: fc, maxWidth: 520 });
+    text("ЧЕК №147", 950, 200, 28, ink, { font: fc, align: "right" });
+    for (let x = 125; x < 954; x += 20) box(x, 230, 11, 3, ink);
+    text("ТАНЯ", 124, 300, 80, ink);
+    text("VS БЫВШИЕ", 125, 384, 41, red);
+    // A stamp and a short run of register marks echo the intercom clue.
+    ctx.save();
+    ctx.translate(755, 300);
+    ctx.rotate(-0.075);
+    ctx.strokeStyle = red;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(-167, -46, 334, 92);
+    text("22:41", 0, 3, 48, red, { align: "center" });
+    ctx.restore();
+    for (let i = 0; i < 48; i++) box(574 + i * 8, 370, 2 + (i * 7 % 5), 36 - i % 3 * 3, ink);
+  } else if (id === "dawn") {
+    const sky = ctx.createLinearGradient(0, 148, 0, 448);
+    sky.addColorStop(0, "#303266");
+    sky.addColorStop(0.56, "#b16484");
+    sky.addColorStop(1, "#ffb480");
+    box(64, 148, 952, 300, sky);
+    for (let y = -76; y <= 76; y += 8) {
+      const width = Math.floor(Math.sqrt(76 ** 2 - y ** 2) / 8) * 8;
+      box(836 - width, 308 + y, 2 * width, y > 0 ? 5 : 8, "#ffe1a5");
+    }
+    [5, 3, 4, 6, 3, 2, 4, 3, 4, 6, 9, 5, 4, 7].forEach((floors, i) => {
+      const x = 64 + i * 68;
+      const roof = 448 - floors * 16;
+      box(x, roof, 68, 448 - roof, i % 2 ? "#202048" : "#151532");
+      box(x + 12, roof - 6, 20, 6, "#151532");
+      for (let j = 0; j < floors; j++) for (let k = 0; k < 3; k++) {
+        const lit = (i * 13 + j * 5 + k) % 17 === 0;
+        box(x + 9 + 19 * k, roof + 6 + j * 16, 10, 7, lit ? "#ffda96" : "#41446a");
+      }
+    });
+    text("ТАНЯ", 100, 235, 102, c.paper, { shadow: c.bg });
+    text("VS БЫВШИЕ", 102, 324, 51, c.paper, { shadow: c.bg });
+    text("147", 784, 390, 32, c.nicotine, { font: fc, align: "center" });
+  } else {
+    text("БИЙСК · НЕМИРОВИЧА 147", 540, 178, 28, c.muted, { ...centered, font: fc });
+    for (const x of [157, 923]) {
+      for (const [radius, color] of [[74, c.line], [69, c.bg], [53, c.paper], [40, c.line], [24, c.bg]]) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x, 294, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let i = 0; i < 6; i++) {
+        ctx.save();
+        ctx.translate(x, 294);
+        ctx.rotate(Math.PI * i / 3);
+        box(-6, 16, 12, 18, c.paper);
+        ctx.restore();
+      }
+    }
+    text("ТАНЯ", 540, 300, 126, c.paper, { ...centered, shadow: "#7a1f12", shadowX: 6, shadowY: 6 });
+    text("VS БЫВШИЕ", 540, 418, 76, c.nicotine, { ...centered, shadow: "#1f4f4a" });
+  }
+  text(won ? "[ ПОБЕДА ]" : "[ ЗАБЕГ ОКОНЧЕН ]", 540, 491, 25, won ? c.nicotine : c.rust, centered);
+}
+
 function buildResultCard() {
-  const d = getResultCardData();
+  return drawResultTape(getResultCardData(), activeTapeCover(), equippedTapeTitle());
+}
+
+function drawResultTape(d, cover, signature, scale = 1) {
   const W = 1080;
   const H = 1350;
   const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
+  canvas.width = W * scale;
+  canvas.height = H * scale;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas 2d unavailable");
+  ctx.scale(scale, scale);
 
   const F = '"Press Start 2P", monospace';
   const FC = '"Tiny5", "Press Start 2P", monospace';
-  const C = { bg: "#0a0d0b", panel: "#131814", line: "#333b34", paper: "#f2ead8", muted: "#8f958a", nicotine: "#d8b870", rust: "#e05d38", teal: "#31524e" };
+  const [bg, panel, line, paper, muted, nicotine, rust, teal] = TAPE_COVERS[cover].palette;
+  const C = { bg, panel, line, paper, muted, nicotine, rust, teal };
 
   const text = (str, x, y, size, color, opts = {}) => {
     let px = size;
@@ -132,26 +241,28 @@ function buildResultCard() {
   ctx.fillStyle = C.rust;
   ctx.fill();
   text("REC", 96, 106, 20, C.rust);
-  text("VHS·94 / TAPE 147", W / 2, 106, 20, C.nicotine, { align: "center" });
+  text(`VHS·94 / ${TAPE_COVERS[cover].name.toUpperCase()}`, W / 2, 106, 20, C.nicotine, { align: "center", maxWidth: 540 });
   text(d.date, W - 64, 106, 26, C.muted, { align: "right", font: FC });
 
-  // Title.
-  text("РЕЗУЛЬТАТ ЗАБЕГА", W / 2, 186, 22, C.muted, { align: "center" });
-  text("ТАНЯ", W / 2, 300, 132, C.paper, { align: "center", shadow: "#7a1f12", shadowX: 6, shadowY: 6 });
-  text("VS БЫВШИЕ", W / 2, 418, 76, C.nicotine, { align: "center", shadow: "#1f4f4a", shadowX: 4, shadowY: 4 });
-  text(d.won ? "[ ПОБЕДА ]" : "[ ЗАБЕГ ОКОНЧЕН ]", W / 2, 492, 22, d.won ? C.nicotine : C.rust, { align: "center" });
-
-  // Player / hero plate.
+  drawTapeHeader(ctx, text, cover, C, FC, d.won);
   ctx.fillStyle = C.panel;
-  ctx.fillRect(64, 530, W - 128, 110);
+  ctx.fillRect(64, 530, W - 128, 128);
   ctx.fillStyle = C.rust;
-  ctx.fillRect(64, 530, 8, 110);
-  text("ИГРОК", 100, 558, 22, C.muted, { font: FC });
-  text(d.player, 100, 602, 34, C.paper, { maxWidth: 440 });
+  ctx.fillRect(64, 530, 8, 128);
+  text("ИГРОК", 100, 551, 22, C.muted, { font: FC });
+  text(d.player, 100, 593, 34, C.paper, { maxWidth: 508 });
+  // Echo the title finish in print. Unknown or starter titles keep the
+  // sleeve's normal ink. The catalog is also used for samples on try-on.
+  const titleItem = CONFIG?.meta_config?.cosmetics?.titles?.find(t => t.name === signature);
+  const stamp = titleItem?.event_top ? "#a8f1d2" : titleItem?.achievement_only ? "#8bdcff"
+    : titleItem?.premium ? "#ffd885" : C.nicotine;
+  ctx.fillStyle = stamp;
+  for (const [dx, dy, w, h] of [[0, -4, 19, 8], [5, -9, 9, 18]]) ctx.fillRect(100 + dx, 633 + dy, w, h);
+  text(signature, 131, 633, 28, stamp, { font: FC, maxWidth: 475 });
   ctx.fillStyle = C.line;
-  ctx.fillRect(560, 548, 2, 74);
-  text("ГЕРОЙ", 600, 558, 22, C.muted, { font: FC });
-  text(d.hero, 600, 602, 34, C.nicotine, { maxWidth: 384 });
+  ctx.fillRect(634, 545, 2, 96);
+  text("ГЕРОЙ", 668, 551, 22, C.muted, { font: FC });
+  text(d.hero, 668, 593, 34, C.paper, { maxWidth: 320 });
 
   // Stats.
   const stat = (x, label, value, color) => {
@@ -173,16 +284,16 @@ function buildResultCard() {
     modeSize -= 1;
     ctx.font = `${modeSize}px ${F}`;
   }
-  const chipW = ctx.measureText(d.modeLine).width + 64;
+  const chipW = Math.min(864, ctx.measureText(d.modeLine).width + 64);
   ctx.fillStyle = "#0f1310";
   ctx.fillRect((W - chipW) / 2, 895, chipW, 56);
   ctx.strokeStyle = C.teal;
   ctx.lineWidth = 2;
   ctx.strokeRect((W - chipW) / 2, 895, chipW, 56);
-  text(d.modeLine, W / 2, 923, modeSize, C.nicotine, { align: "center" });
+  text(d.modeLine, W / 2, 923, modeSize, C.nicotine, { align: "center", maxWidth: 800 });
 
   // Deck highlights + synergy count.
-  text("ЛУЧШИЕ КАРТЫ", 64, 1005, 24, C.muted, { font: FC });
+  text("ИЗ КОЛОДЫ", 64, 1005, 24, C.muted, { font: FC });
   text(`СИНЕРГИИ: ${d.synergies}`, W - 64, 1005, 24, C.nicotine, { font: FC, align: "right" });
   if (d.cards.length) {
     d.cards.forEach((name, i) => {
@@ -202,24 +313,127 @@ function buildResultCard() {
 
   // VHS dressing: chroma strips, scanlines, noise, vignette.
   ctx.fillStyle = "rgba(224,93,56,0.07)";
-  ctx.fillRect(0, 640, W, 6);
+  ctx.fillRect(0, 660, W, 6);
   ctx.fillStyle = "rgba(72,209,255,0.05)";
-  ctx.fillRect(0, 646, W, 3);
+  ctx.fillRect(0, 666, W, 3);
   ctx.fillStyle = "rgba(0,0,0,0.16)";
   for (let y = 0; y < H; y += 6) ctx.fillRect(0, y, W, 2);
-  for (let i = 0; i < 1400; i++) {
-    ctx.fillStyle = `rgba(255,255,255,${0.015 + Math.random() * 0.025})`;
-    ctx.fillRect(Math.random() * W, Math.random() * H, 2, 1);
-  }
+  // Keep the grain identical in a preview and the exported PNG.
+  ctx.fillStyle = "rgba(255,255,255,0.03)";
+  for (let i = 0; i < 840; i++) ctx.fillRect((i * 137) % W, (i * 67 + i * i) % H, 2, 1);
   const vignette = ctx.createRadialGradient(W / 2, H / 2, 300, W / 2, H / 2, 820);
   vignette.addColorStop(0, "rgba(0,0,0,0)");
   vignette.addColorStop(1, "rgba(0,0,0,0.35)");
   ctx.fillStyle = vignette;
   ctx.fillRect(0, 0, W, H);
   text(`ХОДОВ: ${d.turns || 1}`, 64, 1302, 22, "rgba(216,184,112,0.8)", { font: FC });
-  text("VHS·94 · 2026", W - 64, 1302, 22, "rgba(216,184,112,0.8)", { font: FC, align: "right" });
+  text(`ЛЕНТА ${TAPE_COVERS[cover].code} · VHS·94`, W - 64, 1302, 22, C.muted, { font: FC, align: "right" });
 
   return canvas;
+}
+
+function labelEndTape() {
+  const name = TAPE_COVERS[activeTapeCover()].name;
+  $("end-tape-name").textContent = name;
+  const share = $("btn-share-result")?.querySelector("span:last-child");
+  if (share) share.textContent = `ПОДЕЛИТЬСЯ · ${name.toUpperCase()}`;
+}
+
+function syncEndTape(screenName) {
+  const details = $("end-tape");
+  if (!details) return;
+  // Release the preview bitmap between runs. Only draw on demand on phones.
+  const mount = $("end-tape-studio");
+  details.ontoggle = null;
+  details.open = false;
+  mount.replaceChildren();
+  if (screenName !== "end") return;
+  labelEndTape();
+  details.ontoggle = () => {
+    if (!details.open) { mount.replaceChildren(); return; }
+    mountTapeStudio(mount, { signature: equippedTapeTitle() });
+  };
+}
+
+function mountTapeStudio(host, { sample = false, signature, trial, source, hero, draft, onDraft }) {
+  if (!host) return;
+  let id = TAPE_COVERS[draft] ? draft : activeTapeCover();
+  const d = getResultCardData();
+  if (sample) {
+    // No simulated result can be shared. The actual export builds fresh data.
+    Object.assign(d, {
+      won: true, modeLine: "ОБРАЗЕЦ  /  НЕМИРОВИЧА 147", turns: 7, synergies: 2,
+      hero: (hero || "Таня").toUpperCase(), cards: [],
+      statA: { label: "ОЧКОВ ЗА ЗАБЕГ", value: 1470 },
+      statB: { label: "НАНЕСЁННЫЙ УРОН", value: 241 }
+    });
+    d.cards = Object.values(CONFIG.cards || {}).filter(c => c.starter && c.name).slice(0, 3).map(c => c.name);
+  }
+  host.innerHTML = `<section class="tape-studio" aria-label="Оформление результата">
+    <div class="tape-caption"><b>${sample ? "МОЯ КАССЕТА" : "ТВОЙ РЕЗУЛЬТАТ"}</b><span>${sample ? "ОБРАЗЕЦ" : "PNG · 1080 × 1350"}</span></div>
+    <div class="tape-main">
+      <button class="tape-proof" type="button" aria-expanded="false" aria-label="Увеличить обложку"></button>
+      <div class="tape-deck" role="group" aria-label="Выбери обложку">
+        ${Object.entries(TAPE_COVERS).map(([key, c]) => `<button type="button" data-tape="${key}" aria-pressed="false">
+          <span>${c.code}</span> ${c.name}${!tapeAvailable(key) ? '<small>За акт I</small>' : ""}
+        </button>`).join("")}
+      </div>
+    </div>
+    <div class="tape-signature">${trial ? "Примерка" : "Подпись"} · <strong>${escHtml(signature)}</strong>
+      ${source ? `<small>${escHtml(source)}. Примерка не изменит твой титул.</small>` : ""}
+    </div>
+    <div class="tape-save"><span role="status"></span><button class="btn-small" type="button">Выбрать</button></div>
+  </section>`;
+  const studio = host.firstElementChild;
+  const proof = studio.querySelector(".tape-proof");
+  const buttons = studio.querySelectorAll("[data-tape]");
+  const apply = studio.querySelector(".tape-save button");
+  const status = studio.querySelector('[role="status"]');
+  const paint = () => {
+    if (!studio.isConnected) return;
+    try {
+      const canvas = drawResultTape(d, id, signature, 0.5);
+      canvas.setAttribute("aria-hidden", "true");
+      proof.replaceChildren(canvas);
+    } catch (_) {
+      proof.textContent = "Просмотр недоступен";
+    }
+  };
+  function select(message) {
+    const current = activeTapeCover();
+    const allowed = tapeAvailable(id);
+    const selected = current === id;
+    studio.dataset.cover = id;
+    for (const b of buttons) b.setAttribute("aria-pressed", String(b.dataset.tape === id));
+    status.textContent = message || (!allowed ? `Откроется после акта I за Таню. Сейчас выбрано «${TAPE_COVERS[current].name}».`
+      : selected ? `${TAPE_COVERS[id].cue} Выбор на этом устройстве.`
+      : `${TAPE_COVERS[id].cue} Бесплатно. Сейчас выбрано «${TAPE_COVERS[current].name}».`);
+    apply.disabled = selected || !allowed;
+    apply.textContent = !allowed ? "За акт I" : selected ? "Выбрано" : "Выбрать";
+    if (!sample) labelEndTape();
+    paint();
+  }
+  for (const b of buttons) b.onclick = () => {
+    if (id === b.dataset.tape) return;
+    id = b.dataset.tape;
+    onDraft?.(id);
+    sfx("cardSelect");
+    select();
+  };
+  apply.onclick = () => {
+    if (id === activeTapeCover() || !tapeAvailable(id)) return;
+    uiPrefs.tapeCover = id;
+    const saved = saveUiPrefs();
+    sfx("click");
+    select(saved ? "Обложка выбрана на этом устройстве." : "Хранилище недоступно. Выбор только до закрытия игры.");
+  };
+  proof.onclick = () => {
+    const enlarged = studio.classList.toggle("is-enlarged");
+    proof.setAttribute("aria-expanded", String(enlarged));
+    proof.setAttribute("aria-label", enlarged ? "Уменьшить обложку" : "Увеличить обложку");
+  };
+  select();
+  if (document.fonts?.status === "loading") document.fonts.ready.then(paint);
 }
 
 function canvasToPngBlob(canvas) {

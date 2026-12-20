@@ -220,6 +220,7 @@ const DEFAULT_UI_PREFS = {
   animationsDisabled: false,
   screenShake: true,
   crtEnabled: true,
+  tapeCover: "door",
 };
 let uiPrefs = { ...DEFAULT_UI_PREFS };
 
@@ -240,13 +241,16 @@ function loadUiPrefs() {
     if (typeof p.animationsDisabled === "boolean") uiPrefs.animationsDisabled = p.animationsDisabled;
     if (typeof p.screenShake === "boolean") uiPrefs.screenShake = p.screenShake;
     if (typeof p.crtEnabled === "boolean") uiPrefs.crtEnabled = p.crtEnabled;
+    if (typeof p.tapeCover === "string") uiPrefs.tapeCover = p.tapeCover;
   } catch (_) {}
 }
 
 function saveUiPrefs() {
   try {
-    if (window.localStorage) window.localStorage.setItem(UI_PREFS_KEY, JSON.stringify(uiPrefs));
-  } catch (_) {}
+    if (!window.localStorage) return false;
+    window.localStorage.setItem(UI_PREFS_KEY, JSON.stringify(uiPrefs));
+    return true;
+  } catch (_) { return false; }
 }
 
 function hasNativeAnimSpeed() {
@@ -704,6 +708,7 @@ function showScreen(name) {
   if (screens[name]) screens[name].classList.add("active");
   if (typeof syncBottomNav === "function") syncBottomNav(name);
   if (name === "end" && screens.end) screens.end.scrollTop = 0;
+  if (typeof syncEndTape === "function") syncEndTape(name);
   if (name !== "battle" && name !== "reward" && name !== "end" && document.body) {
     delete document.body.dataset.biome;
   }

@@ -10425,3 +10425,54 @@ body[data-biome="secret"] {
 .wardrobe-preview-card.vfx-demo-vhs { box-shadow: 0 0 26px #b565ff, inset 0 0 22px rgba(93, 226, 255, 0.45) !important; }
 .wardrobe-preview-card.vfx-demo-fine { box-shadow: 0 0 26px #ffd24d, inset 0 0 22px rgba(255, 210, 77, 0.5) !important; }
 .wardrobe-preview-card.vfx-demo-prism { box-shadow: 0 0 28px #ff77e9, inset 0 0 22px rgba(93, 226, 255, 0.55) !important; }
+
+/* Result cassette. The proof and the downloadable PNG share a renderer. */
+.end-tape { border: 1px solid #645939; background: #101511; text-align: left; }
+.end-tape summary {
+  display: flex; align-items: center; flex-wrap: wrap; column-gap: 5px;
+  padding: 7px 10px; min-height: 44px; cursor: pointer; color: #f0d492;
+  font: 600 calc(15px * var(--fs))/1.2 var(--font-compact);
+}
+.end-tape summary small { margin-left: auto; color: #d1d7bc; font-size: calc(13px * var(--fs)); }
+.end-tape summary::after { content: "+"; }
+.end-tape[open] summary::after { content: "−"; }
+.end-tape[open] summary small { display: none; }
+.end-tape[open] summary::after { margin-left: auto; }
+.tape-studio {
+  --ink: #f3ce83; --reel: #28352f; text-align: left;
+  padding: 10px; background: #121713; color: #f6f0df;
+  font: 500 calc(14px * var(--fs))/1.28 var(--font-compact);
+}
+.tape-studio[data-cover="receipt"] { --ink: #ffd4aa; --reel: #492930; }
+.tape-studio[data-cover="dawn"] { --ink: #ffb6cb; --reel: #2b3054; }
+#wardrobe-tape-studio .tape-studio { border: 1px solid #63583e; margin: 9px 0; }
+.tape-caption, .tape-save { display: flex; gap: 9px; align-items: center; justify-content: space-between; }
+.tape-caption b { color: var(--ink); letter-spacing: .08em; }
+.tape-caption span { font-size: .88em; color: #bbc4b1; }
+.tape-main { display: grid; grid-template-columns: minmax(88px, 38%) 1fr; gap: 10px; margin: 9px 0; align-items: center; }
+.tape-proof { position: relative; background: #0d0d11; color: #f2e9d2; padding: 0; border: 1px solid var(--ink); cursor: zoom-in; overflow: hidden; }
+.tape-proof canvas { width: 100%; height: auto; aspect-ratio: 4 / 5; display: block; }
+.tape-proof::after { content: "＋"; position: absolute; bottom: 1px; right: 1px; background: #111a; color: #fff; padding: 2px; }
+.tape-deck { min-width: 0; display: grid; gap: 5px; }
+.tape-deck button {
+  display: flex; flex-wrap: wrap; gap: 3px 7px; align-items: center;
+  min-height: 44px; padding: 6px; color: #dedccc; text-align: left; background: #1f241e;
+  border: 1px solid #4e5348; font: inherit; cursor: pointer;
+}
+.tape-deck button > span { color: #b8bcae; font-variant-numeric: tabular-nums; font-size: .85em; }
+.tape-deck small { margin-left: auto; }
+.tape-deck button[aria-pressed="true"] { background: var(--reel); color: var(--ink); border-color: var(--ink); box-shadow: inset 3px 0 var(--ink); }
+.tape-signature { overflow-wrap: anywhere; border-block: 1px dashed #575849; padding: 7px 0; }
+.tape-signature strong { color: var(--ink); }
+.tape-signature small { display: block; }
+.tape-save { margin-top: 7px; }
+.tape-save span, .tape-signature small, .cos-signature { color: #c1cabb; font-size: calc(13px * var(--fs)); }
+.tape-save button { flex: none; min-height: 44px; padding: 6px 9px; font: inherit; }
+.tape-save button:disabled { opacity: 1; color: #c6d1bd; background: #30372f; }
+.tape-studio.is-enlarged .tape-main { grid-template-columns: 1fr; }
+.tape-studio.is-enlarged .tape-proof { cursor: zoom-out; width: min(100%, 370px); margin-inline: auto; }
+.tape-studio.is-enlarged .tape-proof::after { content: "−"; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.animations-off):not(.no-flash) .tape-proof canvas { animation: insert-proof .23s steps(5, end) both; }
+}
+@keyframes insert-proof { from { transform: translateY(-10%); } to { transform: translateY(0); } }

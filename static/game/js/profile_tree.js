@@ -83,6 +83,7 @@ function renderProfileScreen() {
     b.onclick = () => {
       sfx("click");
       profileTab = b.dataset.ptab || "stats";
+      if (profileTab !== "wardrobe") wardrobeTapeTrial = null;
       renderProfileScreen();
     };
   });
@@ -696,6 +697,7 @@ function renderAscInspector(asc, node, isUnl, isAv, lockedOther, apAvail, missin
 }
 
 let wardrobeFilter = "all";
+let wardrobeTapeTrial = null;
 let wardrobePreview = { frames: null, titles: null, card_backs: null, vfx: null };
 
 function cosmeticStarsPriceClient(it) {
@@ -748,7 +750,7 @@ function renderProfileWardrobe(body, p, mc) {
 
   const slotLabels = {
     frames: "Рамки профиля",
-    titles: "Титулы",
+    titles: "Титулы · подпись в профиле и на обложке",
     card_backs: "Рубашки карт",
     vfx: "Эффекты крита",
   };
@@ -804,6 +806,7 @@ function renderProfileWardrobe(body, p, mc) {
         </div>
       </div>
     </div>
+    <div id="wardrobe-tape-studio"></div>
     <div id="wardrobe-filters" class="db-filters wardrobe-filters">
       ${filterTabs.map(([k, lbl]) => `<button class="db-filter-btn ${wardrobeFilter === k ? "active" : ""}" data-wfilter="${k}" type="button">${lbl}</button>`).join("")}
     </div>
@@ -856,6 +859,7 @@ function renderProfileWardrobe(body, p, mc) {
         </div>
         <div class="cos-head">${slot === "titles" ? swatch : `${swatch}<strong>${escHtml(it.name)}</strong>`}</div>
         <div class="muted cos-desc">${escHtml(it.desc || "")}</div>
+        ${slot === "titles" ? `<div class="cos-signature">Подпись на PNG · без бонусов к бою</div>` : ""}
         ${actHtml}
       </div>`;
     });
@@ -865,6 +869,23 @@ function renderProfileWardrobe(body, p, mc) {
   body.innerHTML = html;
   if (typeof hydrateAvatarBlobs === "function") hydrateAvatarBlobs(body);
 
+  const trial = wardrobePreview.titles && selTitle.id !== selected.titles;
+  let source = "";
+  if (trial) {
+    if (owned.has(selTitle.id) || selTitle.id === "title_default") source = "Уже есть · надень в разделе «Титулы»";
+    else if (selTitle.event_top) source = selTitle.event_label || `Топ-${selTitle.event_top} события`;
+    else if (selTitle.achievement_only) {
+      const achievement = (mc.achievements || []).find(a => a.reward_cosmetic === selTitle.id);
+      source = achievement?.name ? `Достижение «${achievement.name}»` : "За достижение";
+    } else {
+      const stars = cosmeticStarsPriceClient(selTitle);
+      source = `${selTitle.price} ${selTitle.premium ? "ЗТ" : "тугриков"}${stars ? ` или ${stars} ★` : ""} · только титул`;
+    }
+  }
+  mountTapeStudio($("wardrobe-tape-studio"), {
+    sample: true, signature: selTitle.name, trial: Boolean(trial), source, hero: heroCfg.name,
+    draft: wardrobeTapeTrial, onDraft: id => { wardrobeTapeTrial = id; }
+  });
   const vfxBtn = $("btn-preview-vfx");
   if (vfxBtn) {
     vfxBtn.onclick = () => triggerWardrobeVfxDemo(selVfx);
@@ -873,6 +894,7 @@ function renderProfileWardrobe(body, p, mc) {
   if (resetBtn) {
     resetBtn.onclick = () => {
       sfx("click");
+      wardrobeTapeTrial = null;
       wardrobePreview = { frames: null, titles: null, card_backs: null, vfx: null };
       renderProfileWardrobe(body, p, mc);
     };
@@ -895,7 +917,8 @@ function renderProfileWardrobe(body, p, mc) {
         const it = (cos.vfx || []).find((x) => x.id === cid);
         if (it) triggerWardrobeVfxDemo(it);
       }
-      $("wardrobe-preview-stage")?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+      const focusId = slot === "titles" ? "wardrobe-tape-studio" : "wardrobe-preview-stage";
+      $(focusId)?.scrollIntoView?.({ behavior: uiPrefs.animationsDisabled ? "auto" : "smooth", block: "nearest" });
     };
   });
   body.querySelectorAll(".btn-cos-stars").forEach((btn) => {
