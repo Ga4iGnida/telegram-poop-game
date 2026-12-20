@@ -288,12 +288,21 @@ function buildRunStateFromBattle(battle) {
   const snap = (battle && battle.snapshot) || {};
   const hero = snap.hero || setup.hero || {};
   const boss = snap.boss || setup.boss || {};
-  const moves = Array.isArray(boss.moves) ? boss.moves.slice() : [];
+  const storyActId = snap.act_id || setup.act_id || null;
+  const actId = storyActId === "act1" ? null : storyActId;
+  const secretBossId = snap.secret_boss_id || setup.secret_boss_id || null;
+  const pool = secretBossId ? CONFIG.secret_bosses || [] : actId ? specialBossPool(actId)
+    : (CONFIG.bosses || []).flatMap(row => [row, ...(row.creeps || [])]);
+  const source = pool.find(row => row.id === boss.id);
+  const moves = Array.isArray(boss.moves) ? movesWithCaptions(boss.moves, source) : [];
   const moveIndex = Math.max(0, Number(boss.move_index) || 0);
   return {
     v: 3,
     mode: battle.mode === "endless" ? "endless" : "story",
     runId: battle.run_id,
+    actId, secretBossId,
+    teamRoster: setup.team_roster || source?.team_roster || null,
+    soloMode: Boolean(setup.solo_mode ?? source?.solo),
     stageIndex: battle.mode === "endless" ? 0 : Math.max(0, Number(battle.stage) - 1),
     waveIndex: Math.max(0, Number(battle.wave) || 0),
     endlessWave: Math.max(1, Number(battle.endless_wave) || 1),
@@ -353,7 +362,10 @@ function buildRunStateFromBattle(battle) {
     boss: {
       ...boss,
       id: String(boss.id || ""),
-      name: String(boss.name || boss.id || "Босс"),
+      name: String(source?.name || boss.name || boss.id || "Босс"),
+      avatar: source?.avatar || boss.avatar,
+      subtitle: source?.subtitle || boss.subtitle,
+      aftermath: source?.aftermath || null,
       hp: Math.max(0, Number(boss.hp) || 0),
       max_hp: Math.max(1, Number(boss.max_hp) || 1),
       maxHp: Math.max(1, Number(boss.max_hp) || 1),

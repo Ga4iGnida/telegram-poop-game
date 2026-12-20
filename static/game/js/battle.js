@@ -37,31 +37,43 @@ function drawCards(count) {
   return drawn;
 }
 
-function pickNextBossMove() {
-  const b = state.boss;
-  // хардмод: стартовые моды (щит/суммон) — сюжетка иначе их не применяет
-  if (b) applyEnemyInitialMechanics(b, true);
+// Read the same forced/adaptive moves as the encounter. A server snapshot
+// already owns its cursor, so only local play consumes a regular move here.
+function bossIntentAt(b, turn, consume = false) {
   const moves = b.moves;
-  if (!b.isCreep && b.id === "vova" && state.battleTurn <= 2) {
-    b.nextMove = moves[0];
-  } else if (!b.isCreep && b.id === "nikita" && state.battleTurn % 4 === 3) {
-    b.nextMove = moves[2];
-  } else if (b.mechanic && b.mechanic.id === "adaptive") {
-    const byId = (id) => moves.find((m) => m && m.id === id);
-    const h = state.hero || {};
-    b.nextMove = (h.hp <= Math.max(1, (h.maxHp || 1) * 0.35) ? byId("taxi_home") : null)
-      || (b.hp <= Math.max(1, (b.max_hp || 1) * 0.5) ? byId("taxi_ram") : null)
-      || (h.hp >= Math.max(1, (h.maxHp || 1) * 0.7) ? byId("taxi_cut") : null)
-      || byId("taxi_fare")
-      || moves[0];
-  } else {
-    const m = moves[b.moveIndex % moves.length];
-    b.moveIndex++;
-    b.nextMove = m;
+  if (!moves?.length) return null;
+  if (b.mechanic?.id === "adaptive") {
+    const hero = state.hero;
+    const id = hero.hp <= Math.max(1, hero.maxHp * 0.35) ? "taxi_home"
+      : b.hp <= Math.max(1, (b.max_hp || b.maxHp) * 0.5) ? "taxi_ram"
+      : hero.hp >= Math.max(1, hero.maxHp * 0.7) ? "taxi_cut" : "taxi_fare";
+    const adaptive = moves.find(move => move.id === id);
+    if (adaptive) return adaptive;
   }
+  if (!b.isCreep && b.id === "vova" && turn <= 2) return moves[0];
+  if (!b.isCreep && b.id === "nikita" && turn % 4 === 3 && moves[2]) return moves[2];
+  const index = b.moveIndex || 0;
+  if (consume) b.moveIndex = index + 1;
+  return moves[index % moves.length];
 }
 
+function pickNextBossMove() {
+  const boss = state.boss;
+  if (!boss) return;
+  applyEnemyInitialMechanics(boss, true);
+  boss.nextMove = bossIntentAt(boss, state.battleTurn, true);
+}
 
+function movesWithCaptions(moves, local) {
+  const known = [...(local?.moves || []), (local?.phase2Cfg || local?.phase2)?.extra_move];
+  const names = new Map(known.filter(m => m?.id && m.name).map(m => [m.id, m.name]));
+  return moves.map((m, i) => {
+    const caption = m.id ? names.get(m.id) : (known[i]?.type === m.type && known[i]?.name);
+    const generic = m.type === "multi" || m.type === "multi_attack" ? "Серия ударов"
+      : m.heal ? "Передышка" : m.dmg ? "Удар" : m.block ? "Защита" : "Приём";
+    return { ...m, name: caption || m.name || generic };
+  });
+}
 
 function getHeroCritChance(extraCrit = 0, isPreview = false) {
   const h = state && state.hero;
@@ -4109,6 +4121,7 @@ function applyTrustedBattleSnapshot(battle) {
   state.hero.critBuffPct = Math.max(0, n(hero.crit_buff_pct));
   state.hero.atkTransfer = Math.max(0, n(hero.atk_transfer));
   state.hero.skipEnemyTurn = Math.max(0, n(hero.skip_enemy_turn));
+  state.teamDamageReductionNext = Math.max(0, n(hero.team_damage_reduction_next));
   state.hero.heroDmgBuffPct = Math.max(0, n(hero.hero_dmg_buff_pct));
   state.hero.heroDmgBuffTurns = Math.max(0, n(hero.hero_dmg_buff_turns));
   state.hero.pohuism = Math.max(0, n(hero.pohuism));
@@ -4145,6 +4158,7 @@ function applyTrustedBattleSnapshot(battle) {
   state.boss.burn = Math.max(0, n(boss.burn));
   state.boss.burnTurns = Math.max(0, n(boss.burn_turns));
   state.boss.weakTurns = Math.max(0, n(boss.weak_turns));
+  state.boss.frostTurns = Math.max(0, n(boss.frost_turns));
   state.boss.vulnTurns = Math.max(0, n(boss.vuln_turns));
   state.boss.evadeTurns = Math.max(0, n(boss.evade_turns));
   state.boss.stunTurns = Math.max(0, n(boss.stun_turns));
@@ -4155,11 +4169,9 @@ function applyTrustedBattleSnapshot(battle) {
     state.boss.reflectTurns = Math.max(0, n(boss.reflect));
   }
   state.boss.mechanic = boss.mechanic || state.boss.mechanic || null;
-  if (Array.isArray(boss.moves) && boss.moves.length) state.boss.moves = boss.moves.slice();
+  if (boss.moves?.length) state.boss.moves = movesWithCaptions(boss.moves, state.boss);
   state.boss.moveIndex = Math.max(0, n(boss.move_index));
-  state.boss.nextMove = Array.isArray(state.boss.moves) && state.boss.moves.length
-    ? state.boss.moves[state.boss.moveIndex % state.boss.moves.length]
-    : null;
+  state.boss.nextMove = bossIntentAt(state.boss, n(snap.turns) + 1);
   state.hand = Array.isArray(snap.hand) ? snap.hand.slice() : [];
   if (typeof sortHandCards === "function") sortHandCards();
   state.drawPile = Array.isArray(snap.draw_pile) ? snap.draw_pile.slice() : [];
@@ -4892,6 +4904,109 @@ function getActStageProgress(st = state) {
   return { stage: rawStage - act1Max, total: act2Stages.length || 4 };
 }
 
+// Risk estimate for a player who ends the turn now. Random dodges, revives
+// and damage from cards still in hand can change the result. No RNG or
+// combat state is consumed while rendering a preview.
+function estimateIncoming(b, h, m) {
+  const skip = h.skipEnemyTurn > 0;
+  const kind = m?.type || m?.kind;
+  const poison = poisonTickDamage(h.poison, 1 + (Number(CONFIG.balance?.poison_pct) || 0));
+  const burn = h.burnTurns > 0 ? h.burn || 0 : 0;
+  let shield = Math.max(0, (h.block || 0) - burn);
+  let loss = poison + Math.max(0, burn - (h.block || 0));
+  const guards = (state.summons || []).filter(s => s.hp > 0 && summonTagVal(s, "taunt")).map(s => s.hp);
+  const half = ["pierce", "pierce_attack", "buff_cheat"].includes(kind);
+  const lightning = kind === "lightning";
+  const keep = b.phase2 && b.phase2Cfg?.pierce_all && !b.weakTurns ? 0.5
+    : b.mechanic?.id === "pierce_30" ? 0.7 : b.mechanic?.id === "pierce_25" ? 0.75 : 1;
+  const direct = (raw, fromBoss = true) => {
+    let n = Math.max(0, raw + (fromBoss ? (b.atkBonus || 0) + (b.tempAtkBonus || 0) : 0));
+    if ((!TOKEN || state.legacyRun) && b.penalty > 0 && T("fine_atk_reduce") > 0) n = Math.round(n * 0.85);
+    if (b.weakTurns > 0) n = Math.round(n * 0.65);
+    if (b.frostTurns > 0) n = Math.round(n * (1 - DOT_FROST_WEAK));
+    if (h.vulnerableTurns > 0) n = Math.round(n * 1.35);
+    if (state.teamDamageReductionNext > 0) n = Math.round(n * (1 - state.teamDamageReductionNext));
+    return Math.max(0, n);
+  };
+  const receive = (value, use = 1) => {
+    if (guards.length) {
+      guards[0] -= value;
+      if (guards[0] <= 0) guards.shift();
+      return;
+    }
+    const absorbed = Math.min(value, Math.floor(Math.floor(shield * use) * keep));
+    loss += value - absorbed;
+    shield -= absorbed;
+  };
+  const enrage = Number(getBossMechVal(b, "hm_enrage")) || (state.difficulty >= 5 ? 0.3 : 0);
+  const base = Math.round((Number(m?.dmg) || 0) * (b.hp < (b.max_hp || b.maxHp) * 0.2 ? 1 + enrage : 1));
+  const hits = kind === "multi" || kind === "multi_attack" ? Math.max(1, m.hits || 2) : 1;
+  if (kind === "steal_block_hit") shield -= Math.floor(shield / 2);
+  const hit = base || lightning ? direct(base + (lightning ? shield : 0)) : 0;
+  const extra = b.phase2 && b.phase2Cfg?.extra_hit && base > 0 ? direct(Math.max(4, Math.round(base * 0.6))) : 0;
+  const intercepted = !!guards.length && (hit > 0 || extra > 0);
+  for (let i = 0; i < hits; i++) receive(hit, lightning ? 0 : half ? 0.5 : 1);
+  if (extra) receive(extra);
+  let adds = 0;
+  if (!skip) for (const s of state.enemySummons || []) {
+    if (s.hp <= 0 || !(s.atk > 0) || s.stunTurns > 0 || s.stun_turns > 0) continue;
+    const damage = direct(s.atk, false);
+    receive(damage);
+    adds += damage;
+  }
+  const pierce = 100 - Math.round(keep * (half ? 50 : 100));
+  return { loss, hit, hits, extra, adds, lightning, pierce, burn, poison, intercepted };
+}
+
+function renderIntent(b, h) {
+  const el = $("boss-intent");
+  const skip = h.skipEnemyTurn > 0;
+  const m = skip || b.stunned ? null : b.nextMove;
+  const kind = m?.type || m?.kind;
+  const f = estimateIncoming(b, h, m);
+  const amount = f.hit * f.hits + f.extra;
+  const lethal = h.hp > 0 && f.loss >= h.hp;
+  const danger = !lethal && f.loss >= Math.max(20, h.hp * 0.4);
+  const warning = lethal ? "РИСК НОКАУТА" : danger ? "ОПАСНО" : "";
+  const name = skip ? "Враги пропускают ход" : b.stunned ? "Враг оглушён" : m?.name || "Готовится…";
+  const effects = [];
+  if (f.intercepted) effects.push("союзник прикроет");
+  if (f.adds) effects.push(`свита +${f.adds}`);
+  if (f.poison) effects.push(`яд −${f.poison} HP`);
+  if (f.burn) effects.push(`ожог ${f.burn}`);
+  if (m) {
+    if (m.block > 0) effects.push(`щит +${m.block}`);
+    if (m.heal > 0) effects.push(`лечение +${m.heal}`);
+    if (m.poison > 0) effects.push(`яд +${m.poison}`);
+    if (m.burn > 0) effects.push(`ожог ${m.burn} на ${burnTurnsFor(m.burn)} х.`);
+    if (m.frost > 0) effects.push(`мороз на ${m.frost} х.`);
+    if (kind === "tax" || kind === "attack_tax" || m.tax > 0) effects.push(`налог +${m.tax || 1} ОД`);
+    if (kind === "steal_block_hit") effects.unshift("украдёт полщита");
+    if (kind === "lock_ally_cd") effects.push("блок кентов");
+    if (kind === "debuff_depress") effects.push("депрессия");
+    if (kind === "evade") effects.push("уклонение");
+    if (kind === "lock" || kind === "steal_card") effects.push("−1 карта");
+    if (kind === "choke" || kind === "attack_energy_drain") effects.push(`−${m.drain || 1} ОД`);
+    if (m.summon) effects.push("призыв");
+    if (m.atk_up > 0) effects.push(`+${m.atk_up} АТК`);
+    if (m.weak > 0) effects.push("слабость");
+    if (m.vuln > 0 || kind === "vulnerable" || kind === "debuff_vuln") effects.push("уязвимость");
+  }
+  const bypass = f.lightning ? "ЩИТ УСИЛИТ УДАР" : amount && f.pierce ? `ПРОБОЙ ${f.pierce}%` : "";
+  const parts = (f.hits > 1 ? `${f.hit}×${f.hits}` : String(f.hit)) + (f.extra ? `+${f.extra}` : "");
+  const main = amount ? `${amount} урона` + (f.hits > 1 || f.extra ? ` (${parts})` : "") : name;
+  const icon = skip || b.stunned ? "stun" : amount ? "sword" : m?.block || m?.heal ? "shield" : "poison";
+  const details = [...effects, amount && name].filter(Boolean).join(" · ");
+  el.title = [warning, main, bypass, details].filter(Boolean).join(" · ");
+  el.setAttribute("aria-label", `${el.title}. Открыть все приёмы врага`);
+  el.classList.toggle("is-lethal", lethal);
+  el.classList.toggle("is-danger", danger);
+  el.innerHTML = `${warning ? `<b class="${lethal ? "intent-lethal-badge" : "intent-danger-badge"}">${warning}</b> ` : ""}
+    <strong>${ico(icon, "px-ico-sm")} ${escHtml(main)}</strong>
+    ${bypass ? `<b class="intent-pierce">${bypass}</b> ` : ""}
+    <span class="intent-caption">${escHtml(details)}</span>`;
+}
+
 function renderBattle() {
   const b = state.boss;
   const h = state.hero;
@@ -4917,7 +5032,7 @@ function renderBattle() {
   if (spBar) {
     if (state.mode === "story" && !state.actId && !state.secretBossId) {
       const wi = b.isCreep ? (b.isElite ? 1 : ((b.creepIdx ?? 0) > 0 ? 2 : 0)) : 3;
-      const labels = ["Крип 1", "Развилка", "Крип 2", "Босс"];
+      const labels = ["Старт", "Развилка", "Засада", "Босс"];
       spBar.innerHTML = labels.map((lbl, idx) => {
         const cls = idx < wi ? "is-done" : (idx === wi ? "is-active" : "");
         return `<span class="stage-step ${cls}">${lbl}</span>`;
@@ -4942,7 +5057,7 @@ function renderBattle() {
     ? (b.isKent ? `КЕНТ БОССА` : `РЕЙД · ФАЗА ${b.phaseNum || 1}/5`)
     : (state.mode === "endless"
       ? `КРУГ ${(state.endless && state.endless.cycle) || 1} · УЗЕЛ ${((state.endless && state.endless.node) || 0) + 1}/5${b.isElite ? " · ЭЛИТА" : (state.endless && state.endless.kind === "boss" ? " · БОСС" : "")}`
-      : (b.isCreep ? `ЭТ.${sp.stage}/${sp.total} · ${b.isElite ? "ЭЛИТА" : `КРИП ${(b.creepIdx ?? 0) + 1}/${b.creepTotal || 2}`}` : `ЭТ.${sp.stage}/${sp.total} · БОСС`));
+      : `АКТ I · ${sp.stage}/${sp.total} · ${b.isElite ? "ЭЛИТА" : !b.isCreep ? "БОСС" : b.creepIdx > 0 ? "ЗАСАДА" : "СТАРТ"}`);
   if (state.mode === "story" && (state.actId || state.secretBossId)) {
     const pool = specialBossPool(state.actId);
     const pos = pool.findIndex(row => row.id === b.id);
@@ -5092,71 +5207,7 @@ function renderBattle() {
     bOvEl.onclick = () => { window.GameSFX.click(); openBattleEffectsModal("boss"); };
   }
 
-  const intentEl = $("boss-intent");
-  if (b.stunned) {
-    intentEl.classList.remove("is-lethal", "is-danger");
-    intentEl.innerHTML = `${ico("rage", "px-ico-sm")} Оглушён: пропускает ход!`;
-  } else if (b.nextMove) {
-    const m = b.nextMove;
-    const mKind = m.type || m.kind;
-    let calcDmg = (m.dmg || 0) + (b.atkBonus || 0) + (b.tempAtkBonus || 0);
-    if ((b.penalty || 0) > 0 && T("fine_atk_reduce") > 0) calcDmg = Math.round(calcDmg * 0.85);
-    if (b.weakTurns > 0) calcDmg = Math.round(calcDmg * 0.65);
-    if (b.frostTurns > 0) calcDmg = Math.round(calcDmg * (1 - DOT_FROST_WEAK));
-    const bossMaxHp = b.max_hp || b.maxHp || 0;
-    const hmEnrage = getBossMechVal(b, "hm_enrage");
-    if (hmEnrage && bossMaxHp > 0 && b.hp < bossMaxHp * 0.2) calcDmg = Math.round(calcDmg * (1 + Number(hmEnrage)));
-    if (h.vulnerableTurns > 0) calcDmg = Math.round(calcDmg * 1.35);
-    if ((state.teamDamageReductionNext || 0) > 0) calcDmg = Math.round(calcDmg * (1 - state.teamDamageReductionNext));
-    calcDmg = Math.max(0, calcDmg);
-    const hits = (mKind === "multi" || mKind === "multi_attack") ? (m.hits || 2) : 1;
-    const hitsLabel = hits > 1 ? ` ×${hits}` : "";
-    const extras = [];
-    if (m.block > 0) extras.push(`+${m.block} Щита`);
-    if (m.heal > 0) extras.push(`+${m.heal} HP`);
-    if (m.poison > 0) extras.push(`+${m.poison} Яда`);
-    if (m.burn > 0) extras.push(`Ожог ${m.burn} (${burnTurnsFor(m.burn)} х.)`);
-    if (m.frost > 0) extras.push(`Мороз ${m.frost} х.`);
-    if (mKind === "lightning") extras.push(`Молния сквозь Щит +${Math.round(h.block || 0)}`);
-    const isPierce = !!m.pierce || mKind === "pierce" || mKind === "pierce_attack" || mKind === "buff_cheat" || (b.phase2 && b.phase2Cfg && b.phase2Cfg.pierce_all && b.weakTurns === 0) || (b.mechanic && b.mechanic.id === "pierce_30") || getBossMechVal(b, "p5_pierce_35") || getBossMechVal(b, "sonya_pierce_60");
-    if (isPierce) {
-      extras.push("пробивает Щит");
-    }
-    if (mKind === "attack_tax" || m.tax > 0) extras.push(`налог +${m.tax || 1} ОД`);
-    if (mKind === "steal_block_hit") extras.push("крадёт Щит");
-    if (mKind === "lock_ally_cd") extras.push("замок кента + КД");
-    if (mKind === "debuff_depress") extras.push("депрессия");
-    if (mKind === "evade") extras.push("уклонение");
-    if (mKind === "lock") extras.push("блок карты");
-    if (mKind === "steal_card") extras.push("кража карты");
-    if (mKind === "choke") extras.push("удушье");
-    if (m.summon) extras.push("призыв");
-    if (m.atk_up > 0) extras.push(`+${m.atk_up} АТК`);
-    if (b.mechanic && b.mechanic.id === "pierce_25") extras.push("пробой 25%");
-    const hasExtraHit = !!(b.phase2 && b.phase2Cfg && b.phase2Cfg.extra_hit && m.dmg > 0);
-    if (hasExtraHit) extras.push("добивающий удар");
-    const intentTaunt = ensureSummons().find((s) => s.hp > 0 && summonTagVal(s, "taunt"));
-    if (intentTaunt) extras.push(`примет ${intentTaunt.name}`);
-    const enemySummonsDmg = ensureEnemySummons().reduce((sum, s) => sum + (s.hp > 0 && !(s.stunTurns > 0) ? Math.max(0, Number(s.atk) || 0) : 0), 0);
-    const pendingDots = (h.burn > 0 && h.burnTurns > 0 ? Math.max(0, Number(h.burn) || 0) : 0) + (h.poison > 0 ? Math.max(0, Number(h.poison) || 0) : 0);
-    const totalIncoming = calcDmg * hits + (hasExtraHit ? Math.max(4, Math.round(calcDmg * 0.6)) : 0) + (mKind === "lightning" ? Math.round(h.block || 0) : 0) + enemySummonsDmg + pendingDots;
-    const effHp = (h.hp || 0) + ((isPierce || mKind === "lightning") ? 0 : (h.block || 0));
-    const isLethal = !intentTaunt && totalIncoming > 0 && totalIncoming >= effHp;
-    const isDanger = !isLethal && !intentTaunt && totalIncoming > 0 && totalIncoming >= Math.max(20, effHp * 0.4);
-    intentEl.classList.toggle("is-lethal", isLethal);
-    intentEl.classList.toggle("is-danger", isDanger);
-    const intentIcoName = calcDmg === 0 ? (m.block > 0 || m.heal > 0 ? "shield" : "poison") : (hits > 1 || mKind === "lightning" ? "rage" : "sword");
-    const intentIcoCls = calcDmg === 0 ? (m.block > 0 || m.heal > 0 ? "intent-ico-def" : "intent-ico-debuff") : "intent-ico-atk";
-    const extraTxt = extras.length ? ` · ${extras.join(", ")}` : "";
-    const lethalTag = isLethal ? ` <span class="intent-lethal-badge">ЛЕТАЛ!</span>` : "";
-    const dangerTag = isDanger ? ` <span class="intent-danger-badge">ОПАСНО</span>` : "";
-    const moveSummary = calcDmg > 0
-      ? `${calcDmg} урона${hitsLabel}${extraTxt}`
-      : (extras.length ? extras.join(", ") : "подготовка");
-    intentEl.innerHTML = `<span class="${intentIcoCls}">${ico(intentIcoName, "px-ico-sm")}</span> ${escHtml(m.name)} (${moveSummary})${lethalTag}${dangerTag}`;
-  } else {
-    intentEl.classList.remove("is-lethal", "is-danger");
-  }
+  renderIntent(b, h);
 
   const hHpCur = Math.max(0, Math.round(Number(h.hp) || 0));
   const hHpMax = Math.max(1, Math.round(Number(h.maxHp) || 1));

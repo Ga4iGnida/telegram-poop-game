@@ -10509,3 +10509,23 @@ body[data-biome="secret"] {
 }
 #btn-end-continue, #btn-play-again { white-space: normal; overflow-wrap: anywhere; }
 #btn-end-continue { line-height: 1.35; text-transform: none; }
+
+/* A long move name can yield space. Warnings and damage must stay readable. */
+#screen-battle #boss-intent {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 1px 6px;
+  min-width: 0; padding: 4px 6px; min-height: 30px; cursor: pointer; text-align: left;
+  font: 600 calc(14px * var(--fs))/1.16 var(--font-compact); font-variant-numeric: tabular-nums;
+}
+#boss-intent strong { display: inline-flex; align-items: center; gap: 4px; color: #ffefd3; }
+#boss-intent .intent-caption { flex: 1 1 80px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#boss-intent .intent-caption:empty { display: none; }
+#boss-intent .intent-pierce { color: #ffc980; }
+#boss-intent b { font: 700 calc(12px * var(--fs))/1.2 var(--font-compact); margin: 0; }
+#boss-intent .intent-lethal-badge { background: #a8162c; }
+#boss-intent:focus-visible { outline: 2px solid #ffda8a; }
+.intent-recap { margin-bottom: 7px; border-left: 3px solid #ee9b43; color: #ffe0b7; background: #3a221b; padding: 7px 9px; }
+@media (max-height: 540px) {
+  #screen-battle #boss-intent { min-height: 23px; font-size: calc(12px * var(--fs)); gap: 0 5px; padding: 2px 5px; }
+}
+@media (prefers-reduced-motion: reduce) { #boss-intent.is-lethal { animation: none; } }
+html.no-flash #boss-intent.is-lethal, html.animations-off #boss-intent.is-lethal { animation: none; }

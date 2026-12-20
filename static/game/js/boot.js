@@ -271,11 +271,7 @@ $("boss-portrait-box").onclick = () => {
   window.GameSFX.click();
   openEnemyModal(state.boss);
 };
-$("boss-name-row").onclick = () => {
-  if (!state || !state.boss) return;
-  window.GameSFX.click();
-  openEnemyModal(state.boss);
-};
+$("boss-intent").onclick = $("boss-name-row").onclick = $("boss-portrait-box").onclick;
 $("btn-close-enemy").onclick = () => $("modal-enemy").classList.add("hidden");
 $("btn-close-battle-tip").onclick = () => $("modal-battle-tip").classList.add("hidden");
 $("modal-battle-tip").onclick = (event) => {

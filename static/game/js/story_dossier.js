@@ -1119,23 +1119,33 @@ function closeTutorial(markSeen = true) {
 function describeEnemyMove(m, enemy) {
   const atkBonus = (enemy && enemy.atkBonus) || 0;
   const rawDmg = (m.dmg || 0) + atkBonus;
-  const dmg = Math.max(0, enemy && enemy.weakTurns > 0 ? Math.round(rawDmg * 0.65) : rawDmg);
+  const dmg = enemy && enemy === state?.boss && m.dmg > 0
+    ? estimateIncoming(enemy, state.hero, m).hit
+    : Math.max(0, enemy?.weakTurns > 0 ? Math.round(rawDmg * 0.65) : rawDmg);
   switch (m.type) {
     case "attack": return `${dmg} урона`;
     case "heavy": return `${dmg} урона, тяжёлый удар`;
-    case "multi": return `${dmg} урона ×${m.hits || 2} удара`;
+    case "multi_attack":
+    case "multi": return `${dmg} × ${m.hits || 2} = ${dmg * (m.hits || 2)} урона`;
     case "buff": return `${dmg} урона и +${m.block} Щита себе`;
     case "buff_atk": return `${dmg} урона и +${m.atk_up} АТК до конца боя`;
     case "poison": return `${dmg} урона и +${m.poison} Яда` + (m.id === "chips" || m.id === "crunch_mic" ? " (лечение −50%!)" : "");
     case "burn": return `+${m.block || 0} Щита, ${dmg} урона и Духота −${m.burn} HP/ход`;
     case "lock": return `${dmg} урона и блокирует случайную карту на 1 ход`;
     case "evade": return `+${m.block} Щита, ${dmg} урона и Уклонение (−40% от прямых атак)`;
+    case "pierce_attack":
     case "pierce": return `${dmg} урона СКВОЗЬ половину Щита`;
     case "steal_card": return `${dmg} урона, лечится на +10 HP и забирает 1 карту на след. ход`;
-    case "vulnerable": return `${dmg} урона и Слухи (+25% урона по герою на 2 хода)`;
+    case "debuff_vuln":
+    case "vulnerable": return `${dmg} урона и Слухи (+35% урона по герою)`;
     case "drain": return `${dmg} урона, враг лечится на +${m.heal} HP`;
-    case "tax": return `${dmg} урона и следующая карта +1 ОД`;
-    case "choke": return `${dmg} урона и снимает 1 ОД на следующий ход!`;
+    case "attack_tax":
+    case "tax": return `${dmg} урона и следующая карта +${m.tax || 1} ОД`;
+    case "attack_energy_drain":
+    case "choke": return `${dmg} урона и −${m.drain || 1} ОД в следующем ходу`;
+    case "lightning": return `Удар сквозь щит. Количество щита прибавляется к силе молнии.`;
+    case "steal_block_hit": return `Крадёт половину щита и наносит ${dmg} урона`;
+    case "lock_ally_cd": return `${dmg} урона, кенты недоступны на ${m.turns || 2} хода`;
     case "buff_cheat": return `+${m.block} Щита и ${dmg} урона сквозь половину Щита`;
     case "attack_self": return `${dmg} урона (сам теряет ${m.self_dmg} HP)`;
     case "attack_discard": return `${dmg} урона и +6% Ярости герою`;
@@ -1174,9 +1184,16 @@ function openEnemyModal(enemy, overrideStage = null, isCreepFlag = null) {
 
   const movesList = $("enemy-modal-moves");
   movesList.innerHTML = "";
+  if (enemy === state?.boss && $("boss-intent").title) {
+    const now = document.createElement("div");
+    now.className = "intent-recap";
+    now.textContent = $("boss-intent").title;
+    movesList.appendChild(now);
+  }
   (enemy.moves || []).forEach((m) => {
     const row = document.createElement("div");
-    const isNext = !!(enemy.nextMove && enemy.nextMove.id === m.id);
+    const isNext = !enemy.stunned && !(enemy === state?.boss && state.hero.skipEnemyTurn)
+      && (enemy.nextMove === m || !!(m.id && m.id === enemy.nextMove?.id));
     row.className = `enemy-move-row ${isNext ? "is-next" : ""}`;
     const nextMark = isNext ? " [СЛЕДУЮЩИЙ ХОД]" : "";
     row.innerHTML = `<strong>${escHtml(m.name)}${nextMark}</strong>: ${escHtml(describeEnemyMove(m, enemy))}`;
