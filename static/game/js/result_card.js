@@ -338,6 +338,8 @@ function labelEndTape() {
 
 function syncEndTape(screenName) {
   closeTapeExport();
+  $("end-text-fallback").classList.add("hidden");
+  $("end-text-copy").value = "";
   const details = $("end-tape");
   if (!details) return;
   // Release the preview bitmap between runs. Only draw on demand on phones.

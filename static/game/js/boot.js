@@ -343,36 +343,45 @@ $("btn-end-to-top").onclick = () => {
   renderLeaderboard();
   showScreen("leaderboard");
 };
-$("btn-share-score").onclick = () => {
-  trackEvent("result_share", { mode: (state && state.mode) || "story" });
-  const heroObj = (CONFIG && CONFIG.heroes && state && CONFIG.heroes[state.heroId || "tanya"]) || (CONFIG && CONFIG.hero) || { name: "Таня" };
-  const hmTier = (window.HARDMODE_TIER || 0);
-  const hmTxt = hmTier > 0 ? ` · Хардмод +${hmTier}` : "";
-  const sp = typeof getActStageProgress === "function" ? getActStageProgress() : { stage: state ? state.stageIndex + 1 : 1, total: 8 };
-  const modeName = (state && state.mode === "raid")
-    ? `Рейд: ${(state.boss && state.boss.name) || (RAID_STATE && RAID_STATE.boss_name) || "Ивент"}`
-    : (state && state.mode === "endless")
-      ? `Бесконечность (волна ${state.endlessWave || 1})`
-      : `Сюжет · Этап ${sp.stage}/${sp.total}${hmTxt}`;
-  const valTxt = (state && state.mode === "raid" && state.raid)
-    ? `${(state.raid.runDamage || 0).toLocaleString("ru-RU")} урона`
-    : `${state ? state.score : 0} очков`;
-  const deckNames = (state && Array.isArray(state.deck))
-    ? [...new Set(state.deck)].slice(0, 4).map((cid) => (CONFIG && CONFIG.cards && CONFIG.cards[cid] && CONFIG.cards[cid].name) || cid).join(", ")
-    : "";
-  const deckLine = deckNames ? `\nКолода: ${deckNames}…` : "";
-  const shareText = `🏆 Таня vs Бывшие (${heroObj.name})\n${modeName}: ${valTxt}!${deckLine}\nПопробуй побить мой рекорд:`;
-  const shareUrl = `https://t.me/share/url?url=${encodeURIComponent("https://t.me/Ga4iGnida_bot")}&text=${encodeURIComponent(shareText)}`;
-  if (window.Telegram && window.Telegram.WebApp && typeof window.Telegram.WebApp.openTelegramLink === "function") {
-    window.Telegram.WebApp.openTelegramLink(shareUrl);
-  } else if (window.TelegramGameProxy && typeof window.TelegramGameProxy.shareScore === "function") {
-    window.TelegramGameProxy.shareScore();
-  } else if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-    navigator.clipboard.writeText(`${shareText} https://t.me/Ga4iGnida_bot`).catch(() => {});
-    alert(`Результат скопирован: ${valTxt}`);
-  } else {
-    alert(`Твой результат (${modeName}): ${valTxt}`);
-  }
+$("btn-share-score").onclick = async () => {
+  const run = state;
+  if (!run) return;
+  const d = getResultCardData();
+  const bot = "https://t.me/Ga4iGnida_bot";
+  const text = [
+    `${d.won ? "🏆" : "📼"} Таня vs Бывшие · ${d.hero}`,
+    d.modeLine,
+    `${d.statA.label} · ${d.statA.value.toLocaleString("ru-RU")}`,
+    `${d.statB.label} · ${d.statB.value.toLocaleString("ru-RU")}`,
+    d.cards.length ? `Из колоды — ${d.cards.join(", ")}` : "",
+    `Титул — ${equippedTapeTitle()}`,
+    d.won ? "Побьёшь мой рекорд?" : "А ты дойдёшь дальше?"
+  ].filter(Boolean).join("\n");
+  const field = $("end-text-copy");
+  const fallback = $("end-text-fallback");
+  fallback.classList.add("hidden");
+  trackEvent("result_share", { mode: run.mode || "story" });
+  try {
+    const app = window.Telegram?.WebApp;
+    if (typeof app?.openTelegramLink === "function") {
+      app.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(bot)}&text=${encodeURIComponent(text)}`);
+      return;
+    }
+    if (typeof window.TelegramGameProxy?.shareScore === "function") {
+      window.TelegramGameProxy.shareScore();
+      return;
+    }
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(`${text}\n${bot}`);
+      if (state === run && screens.end.classList.contains("active")) showToast("Результат скопирован");
+      return;
+    }
+  } catch (_) { /* Let the player copy manually in restricted WebViews. */ }
+  if (state !== run || !screens.end.classList.contains("active")) return;
+  field.value = `${text}\n${bot}`;
+  fallback.classList.remove("hidden");
+  field.focus();
+  field.select();
 };
 
 window.addEventListener("resize", () => {
