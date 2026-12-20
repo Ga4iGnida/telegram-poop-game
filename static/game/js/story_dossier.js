@@ -29,7 +29,7 @@ function typeStoryText(el, text) {
 function renderStoryLinesHtml(lines) {
   return (lines || []).map((ln) => `
     <div class="story-line">
-      <img class="story-line-avatar" src="${escHtml(ln.avatar)}" onerror="this.src='/game/assets/card_back.jpg'" alt="${escHtml(ln.speaker)}" />
+      <img class="story-line-avatar" loading="lazy" src="${escHtml(ln.avatar)}" onerror="this.src='/game/assets/card_back.jpg'" alt="${escHtml(ln.speaker)}" />
       <div class="story-line-body">
         <b>${escHtml(ln.speaker)}</b> <span class="muted">(${escHtml(ln.role)})</span>: ${escHtml(ln.text)}
       </div>
@@ -139,7 +139,7 @@ function jumpToStoryCard(key, btn) {
   if (!card) return;
   if (card.style) card.style.borderColor = "#ffd24d";
   const top = card.getBoundingClientRect().top - list.getBoundingClientRect().top + (list.scrollTop || 0) - 4;
-  if (typeof list.scrollTo === "function") list.scrollTo({ top, behavior: "smooth" });
+  if (typeof list.scrollTo === "function") list.scrollTo({ top, behavior: uiPrefs.animationsDisabled ? "auto" : "smooth" });
   else list.scrollTop = top;
 }
 
@@ -151,6 +151,69 @@ function isStoryNewbie() {
   const seen = { ...(metaStats.story_stage_seen || {}), ...(playerStats.story_stage_seen || {}) };
   const clears = { ...(metaStats.story_stage_clears || {}), ...(playerStats.story_stage_clears || {}) };
   return !Object.keys(seen).length && !Object.keys(clears).length;
+}
+
+const ACT_NOTES = {
+  1: ["I", "Таня", "Ваня заблокирован. Домофон — нет.", "У двери Душнила. Разбей его щит, потом выбери, как пройти к Ване."],
+  2: ["II", "Лиза", "У Лизы в чеке за 22:41 застрял билет в Ленск.", "Лиза травит врага и прикрывается щитом. Яд работает, пока ты держишь оборону."],
+  3: ["III", "Рита", "Вместо салфетки Рита вытянула бумагу из ЗАГСа.", "Рита доводит дело до конца ударами и ожогом. Следи, сколько ходов он горит."],
+  4: ["IV", "Парни", "На крючке три бейджа. Сегодня каждый отвечает за свой.", "Сначала Женя, Артём и Руслан выходят по одному. Последний бой — втроём."],
+  5: ["V", "Все шестеро", "В домофоне шесть голосов. Все наши.", "У Супер-Бывшей четыре формы. Сохрани команду до последнего звонка."]
+};
+
+function storyWins() {
+  const stats = META?.profile?.stats || {};
+  const won = new Set();
+  for (const table of [stats.special_boss_clears, stats.secret_boss_clears]) {
+    for (const [id, count] of Object.entries(table || {})) if (Number(count) > 0) won.add(id);
+  }
+  // Old guest notes are device-wide. They must not override a signed-in
+  // player's route or expose another player's finished encounters.
+  if (!TOKEN && !META?.profile) {
+    try {
+      const local = JSON.parse(localStorage.getItem("dymok_special_cleared") || "[]");
+      if (Array.isArray(local)) local.forEach(id => won.add(String(id)));
+    } catch (_) {}
+  }
+  return won;
+}
+
+function storyItinerary(act) {
+  if (!act) return { bosses: [], count: 0, target: null, next: -1 };
+  const pool = specialBossPool(`act${act.id}`);
+  const bosses = pool.length ? pool : (CONFIG.bosses || []).filter(b => act.stages.includes(Number(b.stage)));
+  const wins = pool.length ? storyWins() : new Set(getCaseProgress().rows.filter(r => r.closed).map(r => r.stage));
+  const done = bosses.map(b => wins.has(pool.length ? String(b.id) : Number(b.stage)));
+  const next = done.indexOf(false);
+  // Act I is one continuous run. A fresh start always begins at the door.
+  return { bosses, count: done.filter(Boolean).length, next, target: bosses[pool.length && next >= 0 ? next : 0] };
+}
+
+function openCampaignAt(requested, jump = "") {
+  const open = storyActs().filter(a => storyActUnlocked(a.id));
+  const act = open.find(a => a.id === requested) || open[open.length - 1];
+  storyAct = act?.id || 1;
+  storyTab = "main";
+  storyViewMode = jump ? "dialogue" : "campaign";
+  storySkipAll = false;
+  renderStoryChronicle();
+  showScreen("story");
+  $("screen-story").scrollTop = 0;
+  $("story-campaign-pane").scrollTop = 0;
+  $("story-chronicle-list").scrollTop = 0;
+  const selected = storyAct;
+  const reveal = () => {
+    if (selected !== storyAct || !screens.story?.classList.contains("active")) return;
+    const box = $("story-act-picker");
+    const active = box.querySelector(".is-active");
+    if (active) box.scrollLeft = active.offsetLeft - (box.clientWidth - active.offsetWidth) / 2;
+    if (jump) {
+      const button = storyRailButtons.find(b => b.dataset.storyJump === jump);
+      if (button) jumpToStoryCard(jump, button);
+    }
+  };
+  if (!CONFIG.story) ensureStoryLoaded().then(reveal);
+  else reveal();
 }
 
 function renderStoryChapterRail() {
@@ -171,7 +234,14 @@ function renderStoryChapterRail() {
     entries.push({ key: "prologue", label: "Пролог", title: story.prologue.title });
   }
   const newbie = isStoryNewbie();
-  (CONFIG.bosses || []).forEach((b, i) => {
+  if (act.id !== 1) {
+    const route = storyItinerary(act);
+    route.bosses.forEach((b, i) => entries.push({ key: `fight:${b.id}`, label: `Бой ${i + 1}`, title: b.name }));
+    if (act.id === 5 && META?.profile?.stats?.act5_cleared) {
+      entries.push({ key: "epilogue", label: "Послесловие" });
+      if (CONFIG.secret_bosses?.length) entries.push({ key: "secrets", label: "Секретные бои" });
+    }
+  } else (CONFIG.bosses || []).forEach((b, i) => {
     if (!actStages.has(Number(b.stage))) return;
     if (newbie && i > 0) return;
     const ch = story.chapters && story.chapters[b.id];
@@ -220,40 +290,22 @@ function renderStoryActPicker() {
     box.classList.add("hidden");
     return;
   }
-  const tier = Number(hardmodePick || 0);
-  const hard = tier > 0;
-  const tierLabel = hard ? hardmodeTierLabel(tier) : "Обычный";
-  const caseRows = getCaseProgress().rows.filter((row) => row.hasCase);
   if (!storyActById(storyAct) || !storyActUnlocked(storyAct)) storyAct = acts[0].id;
   box.classList.remove("hidden");
   box.innerHTML = acts.map((act, index) => {
     const open = storyActUnlocked(act.id);
-    const actCases = caseRows.filter((row) => act.stages.includes(row.stage));
-    const closedCases = actCases.filter((row) => row.closed).length;
-    const casesText = actCases.length
-      ? `Дела: ${closedCases}/${actCases.length}`
-      : "Дела: контент не добавлен";
-    const prev = acts[index - 1];
-    const modeText = open
-      ? (hard ? `Сложность: ${escHtml(tierLabel)}` : "Обычный режим")
-      : `Сначала пройди ${escHtml(prev ? prev.name : "предыдущий акт")}`;
-    const actArchetypes = {
-      1: "Таня · Физ урон + Щит + Хил",
-      2: "Лиза · Яд + Хил + Щит",
-      3: "Рита · Физ + Доты + Щит",
-      4: "Парни · Лудомания / Похуизм / Суммоны",
-      5: "Все 6 · Финал против Супер-Бывшей",
-    };
-    const archTag = actArchetypes[act.id] ? `<small style="color:#d8b870;">${escHtml(actArchetypes[act.id])}</small>` : "";
-    return `
-    <button class="story-act-card ${storyAct === act.id ? "is-active" : ""}" data-story-act="${act.id}" type="button" ${open ? "" : "disabled aria-disabled=\"true\""}>
-      <strong>${escHtml(String(act.name).toUpperCase())}</strong>
-      ${archTag}
-      <small>Этапы ${escHtml(stageSpan(act.stages))}</small>
-      <small>${modeText} · ${escHtml(casesText)}</small>
-      ${open ? "" : `<span class="story-act-lock">ЗАКРЫТО</span>`}
+    const route = storyItinerary(act);
+    const [number, hero] = ACT_NOTES[act.id] || [String(act.id), act.name];
+    const status = open ? `${route.count}/${route.bosses.length}` : `После ${ACT_NOTES[acts[index - 1]?.id]?.[0] || "предыдущего"}`;
+    const selected = storyAct === act.id;
+    return `<button class="story-act-card ${selected ? "is-active" : ""}" data-story-act="${act.id}"
+      type="button" aria-pressed="${selected}" ${open ? "" : "disabled"}>
+      <small>АКТ ${escHtml(number)}</small><strong>${escHtml(hero)}</strong>
+      <small>${escHtml(status)}</small>
     </button>`;
   }).join("");
+  const active = box.querySelector(".is-active");
+  if (active) box.scrollLeft = active.offsetLeft - (box.clientWidth - active.offsetWidth) / 2;
   box.querySelectorAll("[data-story-act]").forEach((btn) => {
     btn.onclick = () => {
       if (btn.disabled) return;
@@ -261,6 +313,8 @@ function renderStoryActPicker() {
       if (!storyActUnlocked(next)) return;
       if (typeof sfx === "function") sfx("click");
       storyAct = next;
+      $("story-campaign-pane").scrollTop = 0;
+      $("story-chronicle-list").scrollTop = 0;
       renderStoryChronicle();
     };
   });
@@ -269,9 +323,18 @@ function renderStoryActPicker() {
 function renderStoryChronicle() {
   if (!CONFIG) return;
   if (!CONFIG.story) {
-    if (typeof ensureStoryLoaded === "function") {
-      ensureStoryLoaded().then(() => { if (CONFIG && CONFIG.story) renderStoryChronicle(); });
-    }
+    const loading = $("hardmode-picker");
+    const show = () => {
+      loading.classList.remove("hidden");
+      $("story-campaign-pane").classList.remove("hidden");
+      loading.innerHTML = '<div class="story-chapter-card" role="status">Перематываем кассету…</div>';
+      ensureStoryLoaded().then(loaded => {
+        if (loaded) { renderStoryChronicle(); return; }
+        loading.innerHTML = '<div class="story-chapter-card">Сюжет не загрузился. <button type="button" class="btn-small">Повторить</button></div>';
+        loading.querySelector("button").onclick = show;
+      });
+    };
+    if (loading && typeof ensureStoryLoaded === "function") show();
     return;
   }
   const list = $("story-chronicle-list");
@@ -296,14 +359,16 @@ function renderStoryChronicle() {
   if (campPane) campPane.classList.toggle("hidden", !showCampaign);
   if (diagPane) diagPane.classList.toggle("hidden", showCampaign);
 
-  renderHardmodePicker();
   renderStoryActPicker();
+  renderHardmodePicker();
   document.querySelectorAll("#story-tabs .db-filter-btn").forEach((tb) => {
     const selected = tb.dataset.storyTab === storyTab;
     tb.classList.toggle("active", selected);
     tb.setAttribute("aria-selected", selected ? "true" : "false");
   });
   list.innerHTML = "";
+  // Avoid parsing long transcripts and requesting hidden art on the play tab.
+  if (showCampaign) return;
   const story = CONFIG.story;
   const newbie = isStoryNewbie();
   const acts = storyActs();
@@ -415,24 +480,15 @@ function renderStoryChronicle() {
 
   if (act.id === 4 && story.interludes && story.interludes.act4_boys) addSimpleCard(story.interludes.act4_boys);
   if (act.id === 5 && story.interludes && story.interludes.act5_super_ex) addSimpleCard(story.interludes.act5_super_ex);
-  let specialCleared = new Set();
-  try {
-    const raw = JSON.parse(localStorage.getItem("dymok_special_cleared") || "[]");
-    if (Array.isArray(raw)) specialCleared = new Set(raw.map(String));
-  } catch (_) {}
-  const srvSpecial = (META && META.profile && META.profile.stats && META.profile.stats.special_boss_clears) || {};
-  const srvSecret = (META && META.profile && META.profile.stats && META.profile.stats.secret_boss_clears) || {};
-  Object.keys(srvSpecial).forEach((k) => { if (Number(srvSpecial[k]) > 0) specialCleared.add(String(k)); });
-  Object.keys(srvSecret).forEach((k) => { if (Number(srvSecret[k]) > 0) specialCleared.add(String(k)); });
+  const specialCleared = storyWins();
   if (act.id >= 2) {
-    const specialList = act.id === 2 ? (CONFIG.act2_liza_bosses || [])
-      : act.id === 3 ? (CONFIG.act3_rita_bosses || [])
-      : act.id === 4 ? (CONFIG.act4_bosses || [])
-      : (CONFIG.act5_super_ex ? [CONFIG.act5_super_ex] : []);
+    const specialList = storyItinerary(act).bosses;
     specialList.forEach((sb, idx) => {
       const done = specialCleared.has(String(sb.id));
       const card = document.createElement("div");
       card.className = "story-chapter-card";
+      card.dataset.storyJump = `fight:${sb.id}`;
+      const heroName = sb.hero_id === "trio" ? "Трое" : CONFIG.heroes?.[sb.hero_id]?.name;
       const p2 = sb.phase2 ? ` · Фаза 2 (${Math.round((Number(sb.phase2.hp_pct || 0.5)) * 100)}%): ${sb.phase2.title || "усиление"}` : "";
       const mech = sb.mechanic && sb.mechanic.label ? ` · ${sb.mechanic.label}` : "";
       card.innerHTML = `
@@ -441,11 +497,15 @@ function renderStoryChronicle() {
             ${sb.avatar ? `<img src="${escHtml(sb.avatar)}" onerror="this.src='/game/assets/card_back.jpg'" style="width:42px;height:42px;border-radius:6px;object-fit:cover;border:1px solid #444;" alt="${escHtml(sb.name || "")}" />` : ""}
             <strong>${escHtml(sb.name || `Босс ${idx + 1}`)}</strong>
           </div>
-          <span class="rating-chip">${done ? "ПРОЙДЕН" : escHtml(sb.hero_id ? `Герой: ${sb.hero_id.toUpperCase()}` : "ФИНАЛ")}</span>
+          <span class="rating-chip">${done ? "ПРОЙДЕН" : escHtml(heroName || "Команда")}</span>
         </div>
         <div class="muted" style="margin:6px 0;">${escHtml(sb.subtitle || (sb.solo ? "Соло-линия (без Кентов)" : "Акт " + act.id))} · HP: ${Number(sb.hp) || 200}${escHtml(p2)}${escHtml(mech)}</div>
         <button class="btn-play btn-small" type="button" data-special-boss="${escHtml(sb.id)}">${done ? "ПЕРЕИГРАТЬ" : "В БОЙ"}</button>
       `;
+      if (done && sb.aftermath?.lines?.length) {
+        card.insertAdjacentHTML("beforeend", `<details class="story-after"><summary>После боя · ${escHtml(sb.aftermath.title || sb.name)}</summary>
+          ${renderStoryLinesHtml(sb.aftermath.lines)}</details>`);
+      }
       const btn = card.querySelector("[data-special-boss]");
       if (btn) btn.onclick = () => {
         if (typeof window.startSpecialBossBattle === "function") {
@@ -464,7 +524,7 @@ function renderStoryChronicle() {
   // Симпатия 6x6, TG-переписка и 18+ комикс-виньетки
   const tgKey = `act${act.id}`;
   const tgMsgs = (story.tg_chats && (story.tg_chats[tgKey] || (act.id === 4 ? story.tg_chats.act4_sonya : null) || (act.id === 5 ? story.tg_chats.afterword : null))) || [];
-  if (tgMsgs.length) {
+  if (tgMsgs.length && (act.id !== 5 || META?.profile?.stats?.act5_cleared)) {
     const chatCard = document.createElement("div");
     chatCard.className = "story-chapter-card";
     chatCard.innerHTML = `<div class="story-chapter-head"><strong>TELEGRAM-ЧАТ КОМПАНИИ</strong><span class="rating-chip">Сюжет</span></div>${renderTelegramChatHtml(tgMsgs)}
@@ -495,10 +555,14 @@ function renderStoryChronicle() {
     list.appendChild(chatCard);
   }
   const actComics = (story.comic_frames && (story.comic_frames[`act${act.id}`] || (act.id >= 5 ? story.comic_frames.afterword : null))) || [];
-  if (actComics.length) {
+  if (actComics.length && (act.id !== 5 || META?.profile?.stats?.act5_cleared)) {
     const comicCard = document.createElement("div");
     comicCard.className = "story-chapter-card";
-    comicCard.innerHTML = `<div class="story-chapter-head"><strong>18+ КОМИКС-СЦЕНА</strong><span class="rating-chip">${act.id >= 5 ? "Финал / Послесловие" : `Акт ${act.id}`}</span></div>${renderComicFramesHtml(actComics)}`;
+    comicCard.innerHTML = `<details class="story-after"><summary>18+ · Кадры кассеты · ${actComics.length}</summary><div></div></details>`;
+    const details = comicCard.querySelector("details");
+    details.ontoggle = () => {
+      if (details.open && !details.querySelector(".comic-strip")) details.querySelector("div").innerHTML = renderComicFramesHtml(actComics);
+    };
     list.appendChild(comicCard);
   }
   const relCard = document.createElement("div");
@@ -545,10 +609,11 @@ function renderStoryChronicle() {
 
   // Секретные боссы постгейма (только после Акта V)
   const act5Done = Boolean(META && META.profile && META.profile.stats && META.profile.stats.act5_cleared);
-  if (Array.isArray(CONFIG.secret_bosses) && CONFIG.secret_bosses.length) {
+  if (act.id === 5 && Array.isArray(CONFIG.secret_bosses) && CONFIG.secret_bosses.length) {
     const secCard = document.createElement("div");
+    secCard.dataset.storyJump = "secrets";
     secCard.className = "story-chapter-card";
-    secCard.innerHTML = `<div class="story-chapter-head"><strong>СЕКРЕТНЫЕ БОССЫ ПОСТГЕЙМА</strong><span class="rating-chip">${act5Done ? "6 боссов" : "ПОСЛЕ АКТА V"}</span></div>`;
+    secCard.innerHTML = `<div class="story-chapter-head"><strong>ПОСЛЕ ТИТРОВ</strong><span class="rating-chip">${act5Done ? `${CONFIG.secret_bosses.filter(sb => specialCleared.has(sb.id)).length}/${CONFIG.secret_bosses.length}` : "ПОСЛЕ АКТА V"}</span></div>`;
     if (!act5Done) {
       secCard.innerHTML += `<div class="muted" style="margin-top:6px;">Откроются после победы над Супер-Бывшей в Акте V.</div>`;
     } else {
@@ -556,7 +621,7 @@ function renderStoryChronicle() {
         const done = specialCleared.has(String(sb.id));
         const row = document.createElement("div");
         row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;";
-        row.innerHTML = `<span style="display:flex;align-items:center;gap:8px;">${sb.avatar ? `<img src="${escHtml(sb.avatar)}" onerror="this.src='/game/assets/card_back.jpg'" style="width:32px;height:32px;border-radius:4px;object-fit:cover;" alt="" />` : ""}<span><strong>${escHtml(sb.name)}</strong> <small class="muted">(${escHtml(sb.hero_id || "tanya")} · ${Number(sb.hp)} HP${done ? " · ✅" : ""})</small></span></span><button class="btn-small btn-play" type="button">${done ? "ЕЩЁ РАЗ" : "В БОЙ"}</button>`;
+        row.innerHTML = `<span style="display:flex;align-items:center;gap:8px;">${sb.avatar ? `<img src="${escHtml(sb.avatar)}" onerror="this.src='/game/assets/card_back.jpg'" style="width:32px;height:32px;border-radius:4px;object-fit:cover;" alt="" />` : ""}<span><strong>${escHtml(sb.name)}</strong> <small class="muted">(${escHtml(CONFIG.heroes?.[sb.hero_id]?.name || "Таня")} · ${Number(sb.hp)} HP${done ? " · Пройдено" : ""})</small></span></span><button class="btn-small btn-play" type="button">${done ? "ЕЩЁ РАЗ" : "В БОЙ"}</button>`;
         const bBtn = row.querySelector("button");
         if (bBtn) bBtn.onclick = () => {
           if (typeof window.startSpecialBossBattle === "function") {
@@ -569,8 +634,8 @@ function renderStoryChronicle() {
     list.appendChild(secCard);
   }
 
-  if (act.id === lastAct.id) {
-    const tier = Number(hardmodePick) || Number(window.HARDMODE_TIER) || 0;
+  if (act.id === lastAct.id && (act.id !== 5 || act5Done)) {
+    const tier = Number(hardmodePick ?? window.HARDMODE_TIER) || 0;
     const ending = (tier >= 5 && story.epilogue_hardcore)
       || (tier >= 1 && story.epilogue_hard)
       || story.epilogue;
@@ -604,14 +669,17 @@ function renderHardmodePicker() {
     return;
   }
   const best = hardmodeBestTier();
-  const unlocked = hardmodeUnlockedTier();
+  const newbie = isStoryNewbie() && storyAct === 1;
+  const unlocked = newbie ? 0 : hardmodeUnlockedTier();
   if (hardmodePick === null || hardmodePick > unlocked) hardmodePick = unlocked;
   const pick = Math.max(0, Math.min(unlocked, hardmodePick));
   const row = hardmodeTierRow(pick) || {};
   const ap = (hm.ap || {});
-  const newbie = isStoryNewbie();
-  const visibleTiers = newbie ? (hm.tiers || []).filter((t) => t.tier <= 0) : (hm.tiers || []);
-  if (newbie && hardmodePick > 0) hardmodePick = 0;
+  const visibleTiers = newbie ? [] : hm.tiers || [];
+  const route = storyItinerary(storyActById(storyAct));
+  const [roman, hero, hook, advice] = ACT_NOTES[storyAct] || [storyAct, "", "", ""];
+  const launch = storyAct === 1 ? (newbie ? "К ДОМОФОНУ" : "НОВЫЙ ЗАБЕГ · С НАЧАЛА")
+    : `${route.next < 0 ? "Повторить" : "В бой"} · ${route.target?.name || hero}`;
   const chip = (t) => {
     const state = t <= best ? "ПРОЙДЕН" : t <= unlocked ? "ОТКРЫТ" : "ЗАКРЫТ";
     const isPick = t === pick;
@@ -624,18 +692,24 @@ function renderHardmodePicker() {
   const mods = (hm.modifiers || []).filter((m) => Number(m.tier) <= pick);
   box.classList.remove("hidden");
   box.innerHTML = `
-    <div class="story-chapter-card">
+    <div class="story-chapter-card act-call">
       <div class="story-chapter-head">
-        <strong>СЛОЖНОСТЬ СЮЖЕТА</strong>
-        <span class="rating-chip">AP ${ap.cap || 12}</span>
+        <strong>АКТ ${roman} · ${escHtml(hero)}</strong>
+        <span class="rating-chip">${newbie ? "Первый бой" : escHtml(hardmodeTierLabel(pick))}</span>
       </div>
-      <div class="muted" style="margin-bottom:6px;">HP врагов: <b>×${row.hp_mult || 1}</b> · урон: <b>×${row.dmg_mult || 1}</b> · очки рейтинга: <b>×${row.score_mult || 1}</b>. Пройденные ступени открыты всегда, следующая — тоже.</div>
-      <div class="hm-tier-row" style="display:flex;flex-wrap:wrap;">${visibleTiers.map((t) => chip(t.tier)).join("")}</div>
-      ${newbie && (hm.tiers || []).length > 1 ? `<div class="muted" style="margin:6px 0;">Остальные ступени AP откроются после первой победы.</div>` : ""}
-      <div class="muted" style="margin:6px 0;">Моды ступени: ${mods.length ? escHtml(mods.map((m) => m.label).join(" · ")) : "нет (базовая сложность)"}</div>
-      <button id="btn-hardmode-start" class="btn-primary" type="button">В БОЙ · ${escHtml(hardmodeTierLabel(pick))} · ${escHtml(storyActName(storyAct).toUpperCase())}</button>
+      <p>${escHtml(hook)}</p>
+      <div class="muted">${escHtml(advice)}</div>
+      <button id="btn-hardmode-start" class="btn-primary" type="button">${escHtml(launch)}</button>
+      ${newbie ? "" : `<div class="act-tuning">
+        <div class="story-chapter-head"><strong>СЛОЖНОСТЬ</strong><span class="rating-chip">AP ${ap.cap || 12}</span></div>
+        <div class="hm-tier-row">${visibleTiers.map(t => chip(t.tier)).join("")}</div>
+        <div class="muted">HP ×${row.hp_mult || 1} · урон ×${row.dmg_mult || 1} · очки ×${row.score_mult || 1}</div>
+        ${mods.length ? `<div class="muted">${escHtml(mods.map(m => m.label).join(" · "))}</div>` : ""}
+      </div>`}
+      ${storyAct === 5 && META?.profile?.stats?.act5_cleared ? '<button type="button" class="btn-secondary" id="act-secrets">После титров · секретные бои</button>' : ""}
     </div>
   `;
+  if ($("act-secrets")) $("act-secrets").onclick = () => openCampaignAt(5, "secrets");
   visibleTiers.forEach((t) => {
     const btn = $(`hm-tier-${t.tier}`);
     if (btn && t.tier <= unlocked) {
@@ -653,7 +727,6 @@ function renderHardmodePicker() {
       startStoryRunAtTier(pick, storyAct);
     };
   }
-  if (typeof renderStoryActPicker === "function") renderStoryActPicker();
 }
 
 function renderStoryLine() {
@@ -727,13 +800,11 @@ function openStoryScene(scene, doneLabel = "В БОЙ!", onDone = null) {
     if (!window.__shownActExtras[actKey]) {
       window.__shownActExtras[actKey] = true;
       const tg = st.tg_chats && st.tg_chats[actKey];
-      if (Array.isArray(tg) && tg.length) {
+      if (actKey !== "act5" && Array.isArray(tg) && tg.length) {
         lines.unshift({ type: "tg_chat", messages: tg });
       }
-      const comics = st.comic_frames && st.comic_frames[actKey];
-      if (Array.isArray(comics) && comics[0]) {
-        lines.unshift({ type: "comic", art: comics[0].art, caption: comics[0].caption });
-      }
+      // Illustration strips are opened explicitly from the Chronicle.
+      // In particular the dawn frame must not precede the four-form fight.
     }
   }
   storyQueue = {

@@ -1398,14 +1398,7 @@ function startStoryRunAtTier(tier, act = 1) {
   applyHardmodeToConfig(tier);
   const actNum = Number(act) || 1;
   if (actNum >= 2 && typeof window.startSpecialBossBattle === "function" && CONFIG) {
-    const pool = actNum === 2 ? (CONFIG.act2_liza_bosses || [])
-      : actNum === 3 ? (CONFIG.act3_rita_bosses || [])
-      : actNum === 4 ? (CONFIG.act4_bosses || [])
-      : (CONFIG.act5_super_ex ? [CONFIG.act5_super_ex] : []);
-    let cleared = [];
-    try { cleared = JSON.parse(localStorage.getItem("dymok_special_cleared") || "[]"); } catch (_) {}
-    const clearedSet = new Set(Array.isArray(cleared) ? cleared : []);
-    const nextTarget = pool.find((b) => !clearedSet.has(b.id)) || pool[0];
+    const nextTarget = storyItinerary(storyActById(actNum)).target;
     if (nextTarget) {
       window.startSpecialBossBattle(nextTarget, {
         actId: `act${actNum}`,

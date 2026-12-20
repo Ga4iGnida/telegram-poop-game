@@ -10476,3 +10476,29 @@ body[data-biome="secret"] {
   html:not(.animations-off):not(.no-flash) .tape-proof canvas { animation: insert-proof .23s steps(5, end) both; }
 }
 @keyframes insert-proof { from { transform: translateY(-10%); } to { transform: translateY(0); } }
+
+/* Five cassettes above the call to action. Narrow phones can pan the row. */
+#story-act-picker {
+  position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(68px, 1fr);
+  grid-template-columns: none; gap: 5px; padding: 2px 0 6px; margin: 0;
+  flex: none; overflow-x: auto; overscroll-behavior-x: contain;
+}
+#story-act-picker .story-act-card {
+  padding: 7px 3px 6px; border: 1px solid #515546; border-top: 4px solid #6e6a53;
+  min-height: 73px; background: #171c1a; text-align: center; border-radius: 3px;
+  font: 600 calc(14px * var(--fs))/1.2 var(--font-compact);
+}
+#story-act-picker .story-act-card.is-active { border-color: #e2c073; background: #392f21; }
+#story-act-picker .story-act-card strong { margin: 3px 0; font: inherit; color: #fff2c7; overflow-wrap: anywhere; }
+#story-act-picker .story-act-card small { font: 500 calc(12px * var(--fs))/1.1 var(--font-compact); }
+#story-act-picker .story-act-card:disabled strong { color: #d0d3c7; }
+#hardmode-picker { flex: none; }
+.act-call { background: linear-gradient(140deg, #222c25, #111615 68%); }
+.act-call p { margin: 7px 0; color: #f2d8a1; font: 600 calc(19px * var(--fs))/1.17 var(--font-compact); }
+.act-call .muted { font-size: calc(14px * var(--fs)); line-height: 1.25; color: #ced0bd; }
+#btn-hardmode-start, #act-secrets { width: 100%; min-height: 48px; margin-top: 11px; white-space: normal; }
+.act-tuning { border-top: 1px dashed #5e6559; margin-top: 14px; padding-top: 11px; }
+.act-tuning .hm-tier-row { display: flex; flex-wrap: wrap; margin-block: 6px; }
+.act-tuning .hm-tier-chip { min-height: 44px; }
+.story-after summary { cursor: pointer; min-height: 44px; padding-block: 11px; color: #ead098; }
+#story-chronicle-list [data-special-boss] { min-height: 44px; }

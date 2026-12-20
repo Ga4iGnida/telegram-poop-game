@@ -38,13 +38,14 @@ function ensureStoryLoaded() {
   if (CONFIG && CONFIG.story) return Promise.resolve(CONFIG.story);
   if (_storyLoadPromise) return _storyLoadPromise;
   if (typeof fetch !== "function") return Promise.resolve(null);
-  _storyLoadPromise = fetch("/game/data/story.json?v=20261215_2")
+  _storyLoadPromise = fetchWithTimeout("/game/data/story.json?v=20261220_1", {}, 8500)
     .then((r) => (r.ok ? r.json() : null))
     .then((st) => {
       if (st && CONFIG) CONFIG.story = st;
       return st;
     })
-    .catch(() => null);
+    .catch(() => null)
+    .finally(() => { _storyLoadPromise = null; });
   return _storyLoadPromise;
 }
 
@@ -2178,7 +2179,8 @@ async function init() {
     return;
   }
   CONFIG = data.game;
-  ensureStoryLoaded().then(() => { if (typeof renderStoryChronicle === "function") renderStoryChronicle(); });
+  // The campaign picker does not need a second render on every preload.
+  ensureStoryLoaded();
   META = data.meta || null;
   PLAYER = data.player;
   SERVER_SAVED_RUN = data.saved_run || null;
@@ -2462,7 +2464,7 @@ function applyMenuDisclosure() {
       }
     }
   }
-  if (label) label.textContent = newbie ? "ИГРАТЬ В СЮЖЕТ" : "НАЧАТЬ СЮЖЕТ";
+  if (label) label.textContent = newbie ? "ИГРАТЬ В СЮЖЕТ" : "АКТЫ И СЮЖЕТ";
 
   const raidBtn = $("btn-raid-event");
   const raidBar = $("menu-raid-bar");

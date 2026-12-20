@@ -35,9 +35,7 @@ $("btn-tutorial").onclick = () => {
 if ($("btn-start-run")) {
   $("btn-start-run").onclick = () => {
     window.GameSFX.click();
-    storySkipAll = false;
-    renderStoryChronicle();
-    showScreen("story");
+    openCampaignAt();
   };
 }
 if ($("btn-watch-intro")) {
@@ -334,7 +332,7 @@ $("btn-play-again").onclick = () => {
     if (typeof showEventsHub === "function") showEventsHub();
     else showScreen("menu");
   } else if (state && state.mode === "raid") startRaidRun();
-  else if (state && state.mode === "endless") startEndlessRun();
+  else if (state && state.mode === "endless") startNewRun(false, "endless");
   else startNewRun(false);
 };
 if ($("btn-end-menu")) $("btn-end-menu").onclick = () => {

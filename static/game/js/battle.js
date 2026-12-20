@@ -4613,7 +4613,7 @@ async function finishRun(won) {
   const isSpecialRun = Boolean(state.actId || state.secretBossId);
   if (typeof playHeroPose === "function") playHeroPose(won ? "victory" : "defeat", 0);
   if (won) {
-    if (isSpecialRun) {
+    if (isSpecialRun && !TOKEN && !META?.profile) {
       try {
         const key = "dymok_special_cleared";
         const prev = JSON.parse(localStorage.getItem(key) || "[]");
