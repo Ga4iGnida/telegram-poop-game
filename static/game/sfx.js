@@ -776,6 +776,13 @@ window.GameSFX = (() => {
       sfxNoise(0, 0.065, 0.06, 950);
       [494, 659, 988].forEach((freq, i) => sfxTone(0.07 + i * 0.085, freq, 0.16, "triangle", 0.055));
     },
+    doorAnswer() {
+      // The descending call at the door resolves upwards around the table.
+      [494, 659, 831, 988, 1318].forEach((hz, i) => {
+        sfxTone(i * 0.115, hz, 0.30, "triangle", 0.037);
+        sfxTone(i * 0.115, hz / 2, 0.37, "sine", 0.021);
+      });
+    },
     storyNext() {
       const f = jitter(600, 0.05);
       sfxTone(0, f, 0.035, "square", 0.03, f * 1.15);

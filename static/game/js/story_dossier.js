@@ -523,8 +523,8 @@ function renderStoryChronicle() {
 
   // Симпатия 6x6, TG-переписка и 18+ комикс-виньетки
   const tgKey = `act${act.id}`;
-  const tgMsgs = (story.tg_chats && (story.tg_chats[tgKey] || (act.id === 4 ? story.tg_chats.act4_sonya : null) || (act.id === 5 ? story.tg_chats.afterword : null))) || [];
-  if (tgMsgs.length && (act.id !== 5 || META?.profile?.stats?.act5_cleared)) {
+  const tgMsgs = story.tg_chats?.[tgKey] || (act.id === 4 && story.tg_chats?.act4_sonya) || [];
+  if (tgMsgs.length) {
     const chatCard = document.createElement("div");
     chatCard.className = "story-chapter-card";
     chatCard.innerHTML = `<div class="story-chapter-head"><strong>TELEGRAM-ЧАТ КОМПАНИИ</strong><span class="rating-chip">Сюжет</span></div>${renderTelegramChatHtml(tgMsgs)}
@@ -640,6 +640,12 @@ function renderStoryChronicle() {
       || (tier >= 1 && story.epilogue_hard)
       || story.epilogue;
     addSimpleCard(ending, "epilogue");
+    if (act5Done && story.tg_chats?.afterword?.length) {
+      const chat = document.createElement("div");
+      chat.className = "story-chapter-card";
+      chat.innerHTML = `<div class="story-chapter-head"><strong>ЧАТ · ПОСЛЕ ТИТРОВ</strong></div>${renderTelegramChatHtml(story.tg_chats.afterword)}`;
+      list.appendChild(chat);
+    }
     const { closed, total } = getCaseProgress();
     if (total > 0 && closed >= total
       && typeof shouldShowArchiveEpilogue === "function"
@@ -800,7 +806,7 @@ function openStoryScene(scene, doneLabel = "В БОЙ!", onDone = null) {
     if (!window.__shownActExtras[actKey]) {
       window.__shownActExtras[actKey] = true;
       const tg = st.tg_chats && st.tg_chats[actKey];
-      if (actKey !== "act5" && Array.isArray(tg) && tg.length) {
+      if (Array.isArray(tg) && tg.length) {
         lines.unshift({ type: "tg_chat", messages: tg });
       }
       // Illustration strips are opened explicitly from the Chronicle.

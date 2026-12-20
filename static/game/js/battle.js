@@ -3278,7 +3278,7 @@ function checkBattleOutcome(victoryDelayMs = VIS(700)) {
     $("boss-poop-stamp").classList.remove("hidden");
     playAnimeFX("ko", "boss-float-layer", { label: state.boss.isCreep ? "ВЫНЕСЕН!" : "ОПУЩЕН!" });
     const b = state.boss;
-    if (state.mode === "story" && !b.isCreep && typeof announceCaseClosure === "function" && announceCaseClosure(b.stage)) {
+    if (state.mode === "story" && !state.secretBossId && !state.actId && !b.isCreep && typeof announceCaseClosure === "function" && announceCaseClosure(b.stage)) {
       state.caseClosedNow = Number(b.stage) || 0;
     }
     const speedBonus = Math.max(15, 160 - state.battleTurn * 15);
@@ -4483,7 +4483,7 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
       if (data.endless_leaderboard) ENDLESS_LEADERBOARD = data.endless_leaderboard;
       if (data.total_players) TOTAL_PLAYERS = data.total_players;
       if (data.player_rank) PLAYER_RANK = data.player_rank;
-      if (data.meta_rewards && TOKEN && typeof fetchWithTimeout === "function") {
+      if ((data.meta_rewards || (won && data.accepted === true)) && TOKEN && typeof fetchWithTimeout === "function") {
         try {
           const mr = await apiFetch("/api/game/meta/state", { headers: authHeaders() }, 5000);
           const md = await mr.json();
@@ -4502,6 +4502,7 @@ async function submitScoreToServer(won, stageReached, battleWon = false, enemyKi
 }
 
 async function finishSoloRaid(won) {
+  resetEndActions();
   const r = state.raid;
   const runDmg = r.runDamage || 0;
   let result = null;
@@ -4545,7 +4546,105 @@ function specialBossPool(act) {
   return [];
 }
 
+function resetEndActions() {
+  const next = $("btn-end-continue");
+  next.classList.add("hidden");
+  next.onclick = null;
+  $("end-receipt").classList.add("hidden");
+  $("end-receipt").textContent = "";
+}
+
+function storyHandoff(run, won, result) {
+  const next = $("btn-end-continue");
+  const replay = $("btn-play-again");
+  const replayText = replay.querySelector("span:last-child");
+  const offer = (title, fn) => {
+    next.textContent = title;
+    next.classList.remove("hidden");
+    next.onclick = () => {
+      if (state !== run || !screens.end.classList.contains("active")) return;
+      sfx("click");
+      fn();
+    };
+  };
+  const verified = result?.accepted === true && result.verification === "verified";
+  const receipt = $("end-receipt");
+  const r = verified && result.meta_rewards;
+  const earned = [];
+  if (r) {
+    if (r.gained_xp > 0) earned.push(`+${r.gained_xp} XP`);
+    if (r.gained_tugriki > 0) earned.push(`За бой +${r.gained_tugriki} туг.`);
+    if (r.gained_clear_bonus > 0) earned.push(`Бонус +${r.gained_clear_bonus} туг.`);
+    if (r.ap_gained > 0) earned.push(`+${r.ap_gained} AP`);
+    if (r.leveled_up && r.level) earned.push(`Уровень ${r.level}`);
+  }
+  receipt.textContent = verified ? (earned.join(" · ") || "Результат подтверждён")
+    : !TOKEN || run.legacyRun || result?.legacy ? "Локальная игра · без рейтинга и наград"
+    : "Результат пока не подтверждён. Проверь подключение.";
+  receipt.classList.remove("hidden");
+  if (run.mode !== "story") {
+    if (run.mode === "endless") replayText.textContent = "НОВАЯ СМЕНА · ВОЛНА 1";
+    return;
+  }
+  const pool = run.secretBossId ? CONFIG.secret_bosses || [] : specialBossPool(run.actId);
+  const index = pool.findIndex(b => b.id === run.boss.id);
+  const options = b => ({
+    actId: run.actId, secretBossId: run.secretBossId, soloMode: !!b.solo,
+    teamRoster: b.team_roster || b.team || null, difficulty: Number(run.difficulty) || 0
+  });
+  if (index >= 0) {
+    specialReplay = { run, target: pool[index], options: options(pool[index]) };
+    replayText.textContent = won ? "ПОВТОРИТЬ ЭТОТ БОЙ" : "РЕВАНШ";
+  } else {
+    replayText.textContent = "ЗАНОВО · АКТ I";
+  }
+  if (!won) {
+    replay.classList.add("next-encounter");
+    return;
+  }
+  if (run.secretBossId) {
+    if (META?.profile?.stats?.act5_cleared) offer("К секретным боям", () => openCampaignAt(5, "secrets"));
+    return;
+  }
+  const act = Number(String(run.actId || "act1").replace("act", ""));
+  const follow = index >= 0 && pool[index + 1];
+  if (follow) {
+    if (verified || !TOKEN) offer(`Дальше · ${follow.name}`, () => window.startSpecialBossBattle(follow, options(follow)));
+    else offer("К списку боёв", () => openCampaignAt(act));
+    return;
+  }
+  if (act === 5) {
+    const st = CONFIG.story;
+    const tier = Number(run.difficulty) || 0;
+    const ending = (tier >= 5 && st?.epilogue_hardcore) || (tier >= 1 && st?.epilogue_hard) || st?.epilogue;
+    const secrets = META?.profile?.stats?.act5_cleared && CONFIG.secret_bosses?.length;
+    const after = () => {
+      if (state !== run) return;
+      if (secrets) offer("После титров · секретные бои", () => openCampaignAt(5, "secrets"));
+      else offer("К хронике", () => openCampaignAt(5));
+    };
+    if (ending?.lines?.length) {
+      offer(`Послесловие · ${ending.title}`, () => {
+        sfx("doorAnswer");
+        const lines = ending.lines.slice();
+        if (st.tg_chats?.afterword?.length) lines.push({ type: "tg_chat", messages: st.tg_chats.afterword });
+        openStoryScene({ ...ending, lines }, "К ИТОГАМ", after);
+      });
+    } else after();
+    return;
+  }
+  const following = storyActById(act + 1);
+  if (following && storyActUnlocked(following.id)) {
+    const [number, hero] = ACT_NOTES[following.id];
+    offer(`Акт ${number} · ${hero} →`, () => openCampaignAt(following.id));
+    if (act === 1 && tapeAvailable("dawn")) receipt.textContent += " · В гардеробе есть «Рассвет»";
+  } else {
+    offer("К доступным главам", () => openCampaignAt());
+  }
+}
+
 async function finishRun(won) {
+  resetEndActions();
   specialReplay = null;
   const replayLabel = $("btn-play-again")?.querySelector("span:last-child");
   if (replayLabel) replayLabel.textContent = "СЫГРАТЬ ЕЩЁ РАЗ";
@@ -4629,25 +4728,30 @@ async function finishRun(won) {
     $("end-badge").innerHTML = `${ico("trophy", "px-ico-sm")} ПОБЕДА!`;
     if (state.secretBossId) {
       $("end-title").innerHTML = `${escHtml(state.boss.name)} ПОВЕРЖЕН!`;
-      $("end-desc").textContent = "Секретный босс постгейма закрыт и занесён в личное досье.";
+      $("end-desc").textContent = "Вот зачем после титров оставаться в зале.";
     } else if (state.actId === "act5") {
       $("end-title").innerHTML = `СУПЕР-БЫВШАЯ РАЗВЕЯНА В ${ico("poop", "px-ico-md")}!`;
-      $("end-desc").textContent = "Все 4 формы повержены всей шестёркой. «Дым'ОК» открыт на рассвет!";
+      $("end-desc").textContent = "За дверью мама с кастрюлей. Артём уже раздвигает стол.";
     } else if (state.actId) {
       const femBoss = /arina|alena|sonya|pyatilet|super_ex|mama|svekrov|bivsh/i.test(String(state.boss.id || ""));
       $("end-title").innerHTML = `${escHtml(state.boss.name)} ${femBoss ? "ОПУЩЕНА" : "ОПУЩЕН"}!`;
-      $("end-desc").textContent = `Босс ${state.actId.toUpperCase()} закрыт! Переходи к следующему сопернику или в Хронику.`;
+      const bridge = {
+        liza_ex_6: "Рита спрятала в кассе бумагу из ЗАГСа. Лиза остаётся после смены.",
+        rita_boss_4: "На мангале три бейджа. Женя уже нашёл свой.",
+        act4_common_entity: "Шесть пропущенных. Все с нашего номера. Кто тогда за дверью?"
+      };
+      $("end-desc").textContent = bridge[state.boss.id] || state.boss.aftermath?.title || "Ещё один голос на плёнке.";
     } else {
       $("end-title").textContent = state.boss?.id === "nikita" ? "АКТ I · ДЕЛО ТАНИ ЗАКРЫТО" : "КАССЕТА ПРОЙДЕНА!";
-      $("end-desc").textContent = state.boss && campaignActForStage(state.boss.stage) === 2
-        ? "Бывшая, с которой пять лет, разъехалась, Хор Бывших умолк, а Акт II закрыт. +2 Очка Восхождения!"
-        : "Никита 10/10 повержен, Лиза и Рита празднуют у Немировича, 147, а в Бийске снова спокойно.";
+      $("end-desc").textContent = state.boss?.id === "nikita"
+        ? "Из Лизиной папки выпал билет в Ленск. Она просит ещё пять минут."
+        : "Смена окончена. Кассету можно переслушать в Хронике.";
       if (archiveClosed) $("end-desc").textContent += ` Архив: ${archiveClosedCount}/${archiveTotal} дел закрыто.`;
     }
   } else {
     window.GameSFX.lose();
     $("end-badge").textContent = "ЗАБЕГ ОКОНЧЕН";
-    const enemyTag = state.boss.isCreep ? `Шестёрка этапа ${state.stageIndex + 1}` : (isSpecialRun ? (state.actId || "Постгейм").toUpperCase() : `${state.boss.rating}/10`);
+    const enemyTag = state.boss.isCreep ? `Шестёрка этапа ${state.stageIndex + 1}` : (isSpecialRun ? (state.secretBossId ? "После титров" : storyActName(Number(state.actId.replace("act", "")))) : `${state.boss.rating}/10`);
     const hid = String(state.heroId || "tanya");
     const accMap = { tanya: "Таню", liza: "Лизу", rita: "Риту", jenya: "Женю", artem: "Артёма", ruslan: "Руслана" };
     const recoveryMap = {
@@ -4664,9 +4768,9 @@ async function finishRun(won) {
   }
 
   if (typeof trackEvent === "function") trackEvent("run_end", { mode: state.mode, won: Boolean(won), stage: Math.max(1, stageReached) });
-  // The winning battle already posted battle_won + enemy_kind for ally XP on Act I.
-  // For Acts II-V and secret bosses, score submission triggers act unlock & rewards.
+  const finishingRun = state;
   const scoreResult = await submitScoreToServer(won, Math.max(1, stageReached), Boolean(won && isSpecialRun), isSpecialRun ? "boss" : "");
+  if (state !== finishingRun) return;
   if (!TOKEN || (scoreResult && scoreResult.ok)) clearSavedRun();
 
   const sp = getActStageProgress();
@@ -4678,25 +4782,7 @@ async function finishRun(won) {
   `;
 
   showScreen("end");
-  if (isSpecialRun && typeof $("btn-play-again") === "object" && $("btn-play-again")) {
-    const pool = specialBossPool(state.actId);
-    const curIdx = pool.findIndex((x) => x.id === state.boss.id);
-    const nextSpecial = won && curIdx >= 0 && curIdx + 1 < pool.length ? pool[curIdx + 1] : null;
-    const retryTarget = nextSpecial || pool[curIdx] || (state.actId === "act5" ? CONFIG.act5_super_ex : (CONFIG.secret_bosses || []).find((x) => x.id === state.boss.id));
-    const againBtn = $("btn-play-again");
-    const againSpan = againBtn.querySelector("span:last-child");
-    againBtn.classList.toggle("next-encounter", !!nextSpecial);
-    if (againSpan) againSpan.textContent = nextSpecial ? `ДАЛЕЕ: ${nextSpecial.name}` : "СЫГРАТЬ ЕЩЁ РАЗ";
-    if (retryTarget) {
-      const retryOpts = { actId: state.actId, secretBossId: state.secretBossId, soloMode: Boolean(retryTarget.solo), teamRoster: retryTarget.team_roster || null, difficulty: Number(state.difficulty || 0) };
-      // Keep the result and the last line on screen until the player is ready.
-      specialReplay = { run: state, target: retryTarget, options: retryOpts };
-      if (nextSpecial) $("end-desc").textContent = `Дальше — ${nextSpecial.name}. Можно продолжить или вернуться в Хронику.`;
-    }
-  }
-  if (state.legacyRun || (scoreResult && scoreResult.verification === "legacy")) {
-    $("end-desc").textContent += " Офлайн-забег: рейтинг и награды недоступны.";
-  }
+  storyHandoff(state, won, scoreResult);
   markEndResult(won);
   if (won && state.mode === "story") {
     if (isSpecialRun) {

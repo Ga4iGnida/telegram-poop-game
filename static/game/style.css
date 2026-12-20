@@ -10502,3 +10502,10 @@ body[data-biome="secret"] {
 .act-tuning .hm-tier-chip { min-height: 44px; }
 .story-after summary { cursor: pointer; min-height: 44px; padding-block: 11px; color: #ead098; }
 #story-chronicle-list [data-special-boss] { min-height: 44px; }
+
+.end-receipt {
+  border-block: 1px dashed #927445; padding: 7px 3px; margin: 8px 0;
+  color: #efcd8f; font: 600 calc(15px * var(--fs))/1.28 var(--font-compact);
+}
+#btn-end-continue, #btn-play-again { white-space: normal; overflow-wrap: anywhere; }
+#btn-end-continue { line-height: 1.35; text-transform: none; }
