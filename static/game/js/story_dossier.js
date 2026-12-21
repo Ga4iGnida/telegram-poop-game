@@ -2265,7 +2265,7 @@ function renderForkModal(tag, title, desc, artUrl = null, mutator = null) {
     descEl.textContent = desc;
   }
   $("fork-options").innerHTML = "";
-  $("modal-fork").classList.remove("route-picker");
+  $("modal-fork").classList.remove("route-picker", "camp-stop");
   $("modal-fork").classList.remove("hidden");
   $("modal-fork").querySelector(".modal-box").scrollTop = 0;
   if (state && state.boss) {
@@ -2396,6 +2396,84 @@ function campHealAmount(hero) {
   return Math.max(0, Math.min(cap, hero.maxHp - hero.hp));
 }
 
+// Show the same trade-off on the route and at the fire. Never guess a
+// server candidate from local rarity/cost rules, including after reconnect.
+function endlessCampPlan() {
+  const route = state.endlessServer ? state.endlessRoute : null;
+  const preview = route?.camp_preview;
+  const deck = (route ? route.deck : state.deck) || [];
+  const levels = (route ? route.deck_levels : state.cardLevels) || {};
+  const hp = route?.hero_hp ?? state.hero.hp;
+  const max = route?.hero_max_hp ?? state.hero.maxHp;
+  const heal = preview ? preview.heal_hp - hp : campHealAmount({ hp, maxHp: max });
+  const min = preview?.min_deck ?? 8;
+  const id = state.endlessServer ? preview?.remove_id : deck[weakestLocalCardIndex()];
+  const card = id && deck.includes(id) ? { ...getCardView(id, Number(levels[id]) || 1), id } : null;
+  const copies = card ? deck.filter(cid => cid === id).length : 0;
+  const pairs = [];
+  if (copies === 1) {
+    for (const syn of CONFIG.synergies || []) {
+      const other = syn.a === id ? syn.b : syn.b === id ? syn.a : null;
+      if (other && other !== id && deck.includes(other)) {
+        pairs.push(`«${syn.name}» с картой «${findCardDef(other)?.name || other}»`);
+      }
+    }
+  }
+  const blocked = state.endlessServer && deck.length <= min ? `В колоде должно остаться хотя бы ${min} карт.`
+    : !card && (!state.endlessServer || preview) ? "Нет карт, которые можно убрать." : "";
+  const summons = deck.filter(cid => findCardDef(cid)?.type === "summon").length;
+  const fights = preview?.summon_fights || endlessCfg().buff?.fights || 3;
+  const left = Number(state.endless.buffs?.summon) || 0;
+  return { hp, max, heal, card, copies, pairs, blocked, summons, fights, left,
+    size: deck.length, version: state.endless.stateVersion };
+}
+
+function campBranchText() {
+  const p = endlessCampPlan();
+  const recovery = p.heal ? `+${p.heal} HP` : "здоровье полное";
+  const cut = p.blocked ? "чистка недоступна" : p.card ? `убрать «${p.card.name}»` : "чистка колоды";
+  return `${recovery} · ${cut}${p.pairs.length ? " (последняя в связке)" : ""} · усилить призыв. Выбери одно.`;
+}
+
+function confirmCampCut(plan) {
+  const { card, copies, pairs, size } = plan;
+  renderForkModal("КОСТЁР · КОЛОДА", card ? `Убрать «${card.name}»?` : "Убрать одну карту?",
+    "Только до конца забега. Лечение и усиление останутся у костра.");
+  $("modal-fork").classList.add("camp-stop");
+  const proof = document.createElement("div");
+  proof.className = "camp-proof";
+  if (card) {
+    const art = document.createElement("img");
+    art.src = card.art || "/game/assets/card_back.jpg";
+    art.alt = "";
+    art.onerror = () => art.remove();
+    proof.appendChild(art);
+  }
+  const info = document.createElement("div");
+  info.textContent = card ? `${card.cost} ОД · Ур. ${card.lvl} · ${card.desc || card.short_desc || card.name}`
+    : "Сервер не прислал название. Если важна каждая карта, вернись к костру.";
+  proof.appendChild(info);
+  const warning = pairs.length ? `Без последней копии потеряешь ${pairs.join(" и ")}.` : "";
+  const loss = card ? `Копии ${copies} → ${copies - 1}` : "−1 карта";
+  const tag = document.createElement("strong");
+  tag.textContent = `${loss} · Колода ${size} → ${size - 1}`;
+  proof.appendChild(tag);
+  if (warning) {
+    const alert = document.createElement("div");
+    alert.className = "camp-warning";
+    alert.textContent = warning;
+    proof.appendChild(alert);
+  }
+  $("fork-options").appendChild(proof);
+  const back = addForkChoice(null, "НАЗАД", "Вернуться к костру", "Карта останется в колоде.", () => {
+    openCampScreen();
+    $("fork-options").querySelector('[data-fork="remove"]')?.focus({ preventScroll: true });
+  });
+  back.dataset.modalClose = "1";
+  addForkChoice("cut", "−1", "Убрать одну копию", "Идти дальше по кругу.", () => resolveCamp("remove", plan));
+  back.focus({ preventScroll: true });
+}
+
 function openCampScreen() {
   const endless = state.mode === "endless";
   const f = state.fork;
@@ -2408,43 +2486,69 @@ function openCampScreen() {
     f.path = "v";
   }
   const e = endless ? state.endless : null;
-  const heal = campHealAmount(state.hero);
+  const plan = endless ? endlessCampPlan() : null;
+  const heal = plan?.heal ?? campHealAmount(state.hero);
+  const hp = plan?.hp ?? state.hero.hp;
   renderForkModal(
     endless
       ? `КОСТЁР · КРУГ ${e.cycle} · УЗЕЛ ${e.node + 1}/5`
       : `ЛАГЕРЬ · ЭТАП ${state.stageIndex + 1}/${(CONFIG && CONFIG.bosses) ? CONFIG.bosses.length : 12}`,
     "Перекус перед боем",
-    endless ? "Один выбор: здоровье, чистка колоды или бафф суммонов." : "Один выбор: здоровье, чистка колоды или заряд напарниц."
+    endless ? `${hp}/${plan.max} HP · Карт в колоде ${plan.size}. Времени на что-то одно.`
+      : "Один выбор: здоровье, чистка колоды или заряд напарниц."
   );
-  addForkChoice("heal", "ОТДЫХ", heal ? `Полечиться (+${heal} HP)` : "Здоровье уже полное",
-    heal ? `${state.hero.hp} → ${state.hero.hp + heal} HP · до 35% от максимума.` : "Отдых не добавит HP. Можно выбрать другой бонус.",
+  const rest = addForkChoice("heal", "ОТДЫХ", heal ? `Полечиться (+${heal} HP)` : "Здоровье уже полное",
+    heal ? `${hp} → ${hp + heal} HP · до 35% от максимума.` : "Отдых не добавит HP. Можно выбрать другой бонус.",
     () => resolveCamp("heal"));
-  addForkChoice("remove", "КОЛОДА", "Убрать слабую карту", "Удаляет 1 слабую карту из колоды на этот забег.", () => resolveCamp("remove"));
-  if (endless) {
-    addForkChoice("summon", "СУММОНЫ", "+30% урона суммонов", "На 3 следующих боя круга.", () => resolveCamp("summon"));
-  } else {
+  if (!endless) {
+    addForkChoice("remove", "КОЛОДА", "Убрать слабую карту", "Удаляет 1 слабую карту из колоды на этот забег.", () => resolveCamp("remove"));
     addForkChoice("ally", "НАПАРНИЦЫ", "Зарядить напарниц", "Сбрасывает КД всех напарниц — приём готов сразу.", () => resolveCamp("ally"));
+    return;
   }
+  $("modal-fork").classList.add("camp-stop");
+  rest.disabled = !heal;
+  const { card, copies, pairs, blocked, summons, left, fights } = plan;
+  const cut = addForkChoice("remove", "КОЛОДА", card ? `Убрать «${card.name}»?` : "Чистка колоды",
+    blocked || (card ? `${card.cost} ОД · Копии ${copies} → ${copies - 1}. ${pairs.length ? "Потеря связки!" : "Посмотреть карту"}`
+      : "Сервер выберет карту. Сначала покажем условия."),
+    () => confirmCampCut(plan));
+  cut.disabled = !!blocked;
+  cut.classList.toggle("camp-at-risk", !!pairs.length);
+  const duration = left ? `Боёв с усилением ${left} → ${fights}.` : `Боёв с усилением — ${fights}.`;
+  addForkChoice("summon", "ПРИЗЫВ", state.endlessServer ? "Усилить урон суммонов" : "+30% к урону суммонов",
+    `${duration} ${summons ? `Карт призыва в колоде — ${summons}.` : "В колоде нет карт призыва."}`,
+    () => resolveCamp("summon"));
 }
 
-async function resolveCamp(kind) {
+async function resolveCamp(kind, plan = null) {
   const endless = state.mode === "endless";
+  if (endless && (state.endless?.pending !== "camp" || $("modal-fork").classList.contains("hidden"))) return;
+  if (endless && kind === "remove" && (!plan || plan.blocked || plan.version !== state.endless.stateVersion
+      || plan.card?.id !== endlessCampPlan().card?.id)) {
+    openCampScreen();
+    showToast("Колода изменилась. Проверь карту ещё раз.");
+    return;
+  }
   const f = state.fork;
   if (!endless && (!f || f.done)) return;
   $("modal-fork").classList.add("hidden");
   if (endless && state.endlessServer) {
+    const run = state;
     try {
       const e = ensureEndlessState();
       const route = await endlessApi("complete", {
         run_id: state.runId,
         transition_id: `camp:${e.cycle}:${e.node}`,
         choice: kind,
+        target: plan?.card?.id,
         expected_version: e.stateVersion || 0
       });
+      if (state !== run) return;
       applyEndlessRoute(route);
       await finishEndlessNode();
       return;
     } catch (err) {
+      if (state !== run) return;
       console.warn("endless camp rejected", err);
       if (await refreshEndlessConflict(err)) return;
       $("modal-fork").classList.remove("hidden");
@@ -2452,12 +2556,13 @@ async function resolveCamp(kind) {
       return;
     }
   }
+  let removed = null;
   if (kind === "heal") {
     const heal = campHealAmount(state.hero);
     state.hero.hp += heal;
     logMsg(`Отдых: +${heal} HP.`);
   } else if (kind === "remove") {
-    removeWeakestCardFromDeck();
+    removed = removeWeakestCardFromDeck();
   } else if (kind === "summon") {
     const e = ensureEndlessState();
     e.buffs.summon = (((CONFIG && CONFIG.endless) || {}).buff || {}).fights || 3;
@@ -2466,7 +2571,12 @@ async function resolveCamp(kind) {
     Object.values(state.allies || {}).forEach((al) => { al.cd = 0; });
     logMsg("Привал: союзники отдохнули!");
   }
-  if (endless) { finishEndlessNode(); return; }
+  if (endless) {
+    const e = state.endless;
+    e.lastEvent = { type: `camp_${kind}`, card_id: removed, cycle: e.cycle, node_index: e.node };
+    finishEndlessNode();
+    return;
+  }
   finishForkNode();
 }
 
@@ -2504,6 +2614,25 @@ async function endlessApi(path, payload) {
   return data.endless;
 }
 
+// last_event may survive several battles. Only show a slip at the very next stop.
+function recentCamp(e) {
+  const event = e.lastEvent;
+  return event && event.cycle === e.cycle && event.node_index + 1 === e.node
+    && event.type?.startsWith("camp_") ? event : null;
+}
+
+function campReceipt(e) {
+  const event = recentCamp(e);
+  if (!event) return "";
+  if (event.type === "camp_heal") return `Чай допит · ${state.hero.hp}/${state.hero.maxHp} HP`;
+  if (event.type === "camp_remove" && event.card_id) {
+    const name = findCardDef(event.card_id)?.name || event.card_id;
+    return `У костра оставили «${name}» · В колоде ${state.deck.length}`;
+  }
+  if (event.type === "camp_summon") return `Призыв усилен · Боёв осталось ${e.buffs.summon}`;
+  return "";
+}
+
 function applyEndlessRoute(route) {
   if (!route) return;
   const e = ensureEndlessState();
@@ -2531,9 +2660,11 @@ function applyEndlessRoute(route) {
   state.endlessWave = route.node && route.node.wave
     ? Number(route.node.wave)
     : (e.cycle - 1) * 5 + e.node + 1;
-  // Route HP is authoritative only on noncombat stops; after a battle the
-  // snapshot is applied by the trusted action layer.
-  if (route.node_status === "active" && route.node && (route.node.kind === "camp" || route.node.kind === "trader")) {
+  // Camp healing arrives on the *next* node, sometimes straight at a boss.
+  // Never restore HP from an older receipt after a battle.
+  const rested = recentCamp(e)?.type === "camp_heal" && route.status === "active"
+    && (route.node_status === "offers" || route.node?.kind === "boss");
+  if (rested || (route.node_status === "active" && ["camp", "trader"].includes(route.node?.kind))) {
     if (Number(route.hero_max_hp) > 0) state.hero.maxHp = Number(route.hero_max_hp);
     if (Number(route.hero_hp) > 0) state.hero.hp = Math.min(state.hero.maxHp, Number(route.hero_hp));
   } else if (route.risk_buff && Number(route.hero_hp) > 0) {
@@ -2675,6 +2806,14 @@ function openEndlessBranchScreen() {
     null,
     mut
   );
+  const receipt = campReceipt(e);
+  if (receipt) {
+    const slip = document.createElement("div");
+    slip.className = "camp-receipt";
+    slip.setAttribute("role", "status");
+    slip.textContent = receipt;
+    $("fork-options").appendChild(slip);
+  }
   (e.offers || []).forEach((bid) => {
     const b = branches.find((x) => x.id === bid);
     if (!b) return;
@@ -2683,7 +2822,7 @@ function openEndlessBranchScreen() {
       null,
       b.name.toUpperCase(),
       b.name,
-      b.desc,
+      bid === "camp" ? campBranchText() : b.desc,
       () => chooseEndlessBranch(bid),
       `/game/assets/endless/${imgName}.png`,
       b.name
@@ -2920,6 +3059,7 @@ async function finishEndlessNode() {
     }
     saveRunProgress();
     startEndlessNode();
+    if (e.kind === "boss" && recentCamp(e)) showToast(campReceipt(e));
     return;
   }
   e.node += 1;
@@ -2932,6 +3072,7 @@ async function finishEndlessNode() {
   }
   saveRunProgress();
   startEndlessNode();
+  if (e.kind === "boss" && recentCamp(e)) showToast(campReceipt(e));
 }
 
 async function resumeEndlessNode() {

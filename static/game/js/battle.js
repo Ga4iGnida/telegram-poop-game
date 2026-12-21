@@ -3168,7 +3168,8 @@ async function advanceAfterReward() {
       }
       if (data.endless) applyEndlessRoute(data.endless);
       state._pendingScore = null;
-      ["atk", "summon"].forEach((k) => { if (e.buffs[k] > 0) e.buffs[k] -= 1; });
+      // completeEndlessBattle already counted this fight. e.buffs points at
+      // the route snapshot, which must stay intact if the refresh is offline.
       finishEndlessNode();
       return;
     }
@@ -3313,22 +3314,30 @@ function checkBattleOutcome(victoryDelayMs = VIS(700)) {
   return false;
 }
 
-function removeWeakestCardFromDeck() {
+// Local runs only. Reading the candidate never touches a pile.
+function weakestLocalCardIndex() {
   const deck = state.deck || [];
-  if (!deck.length) return null;
+  if (!deck.length) return -1;
   // уники героя не удаляем — иначе пропадут его ульт-карты
   const heroObj = (CONFIG && CONFIG.heroes && CONFIG.heroes[state.heroId]) || {};
   const uniqueIds = new Set(((heroObj.unique_cards) || []).map((u) => u && u.id));
   const candidates = deck.map((_, i) => i).filter((i) => !uniqueIds.has(deck[i]));
-  if (!candidates.length) return null;
+  if (!candidates.length) return -1;
   const costOf = (cid) => ((CONFIG.cards && CONFIG.cards[cid]) ? CONFIG.cards[cid].cost : 99);
+  const levels = state.cardLevels || {};
   let idx = candidates[0];
   for (const i of candidates) {
     const ci = costOf(deck[i]);
     const cb = costOf(deck[idx]);
-    if (ci < cb || (ci === cb && (state.cardLevels[deck[i]] || 1) < (state.cardLevels[deck[idx]] || 1))) idx = i;
+    if (ci < cb || (ci === cb && (levels[deck[i]] || 1) < (levels[deck[idx]] || 1))) idx = i;
   }
-  const [cid] = deck.splice(idx, 1);
+  return idx;
+}
+
+function removeWeakestCardFromDeck() {
+  const idx = weakestLocalCardIndex();
+  if (idx < 0) return null;
+  const [cid] = state.deck.splice(idx, 1);
   [state.drawPile, state.hand, state.discardPile].forEach((pile) => {
     if (!Array.isArray(pile)) return;
     const j = pile.indexOf(cid);
