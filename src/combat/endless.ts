@@ -74,6 +74,7 @@ export interface PublicEndlessRoute {
   current_kind: string | null;
   node: EndlessNode | null;
   offers: Array<{ id: string; name: string; desc: string; icon: string }>;
+  camp_preview?: ReturnType<typeof campOptions>;
   mutator: { id: string; name: string; desc: string; icon: string } | null;
   tokens: number;
   hero_hp: number;
@@ -285,6 +286,10 @@ function publicRoute(row: EndlessRouteRow): PublicEndlessRoute {
     .map((o) => branchOffer(String(o.id)))
     .filter((o): o is { id: string; name: string; desc: string; icon: string } => Boolean(o));
   const node = jparse<EndlessNode | null>(row.current_node_json, null);
+  const deck = jparse<string[]>(row.deck_json, []).filter((id) => typeof id === "string");
+  const levels = jparse<Record<string, number>>(row.deck_levels_json, {});
+  const showCamp = row.node_status === "offers" ? offers.some(o => o.id === "camp")
+    : row.node_status === "active" && node?.kind === "camp";
   return {
     run_id: row.run_id,
     hero: row.hero,
@@ -300,8 +305,9 @@ function publicRoute(row: EndlessRouteRow): PublicEndlessRoute {
     hero_hp: int(row.hero_hp),
     hero_max_hp: int(row.hero_max_hp, 1),
     buffs: jparse<Record<string, number>>(row.buffs_json, {}),
-    deck: jparse<string[]>(row.deck_json, []).filter((id) => typeof id === "string"),
-    deck_levels: jparse<Record<string, number>>(row.deck_levels_json, {}),
+    deck,
+    deck_levels: levels,
+    ...(showCamp ? { camp_preview: campOptions(int(row.hero_hp), int(row.hero_max_hp, 1), deck, levels, row.hero) } : {}),
     items: jparse<string[]>(row.items_json, []).filter((id) => typeof id === "string"),
     last_event: jparse<AnyObj | null>(row.last_event_json, null),
     best_node: int(row.best_node),
@@ -1008,6 +1014,17 @@ function chooseWeakestCard(deck: string[], levels: Record<string, number>, heroI
   }, candidates[0]);
 }
 
+// Pure projection of the current stop. No future roll or client-selected card.
+function campOptions(hp: number, maxHp: number, deck: string[], levels: Record<string, number>, hero: string) {
+  const minDeck = 8;
+  return {
+    heal_hp: Math.min(maxHp, hp + Math.max(1, Math.round(maxHp * 0.35))),
+    min_deck: minDeck,
+    remove_id: deck.length > minDeck ? chooseWeakestCard(deck, levels, hero) : null,
+    summon_fights: Math.max(1, int((cfg().buff || {}).fights, 3)),
+  };
+}
+
 export async function buyEndlessTraderItem(
   env: Env,
   args: { userId: number; runId: string; itemId: string },
@@ -1162,18 +1179,21 @@ export async function completeEndlessNoncombat(
   }
   if (node.kind === "camp") {
     if (!["heal", "remove", "summon"].includes(choice)) return { ok: false, error: "endless_camp_choice" };
+    const camp = campOptions(hp, maxHp, deck, jparse<Record<string, number>>(row.deck_levels_json, {}), row.hero);
     if (choice === "heal") {
-      hp = Math.min(maxHp, hp + Math.max(1, Math.round(maxHp * 0.35)));
+      hp = camp.heal_hp;
       lastEvent = { type: "camp_heal", node_index: nodeIndex, cycle: int(row.cycle, 1), hp };
     }
     if (choice === "summon") {
-      buffs.summon = Math.max(1, int((cfg().buff || {}).fights, 3));
+      buffs.summon = camp.summon_fights;
       lastEvent = { type: "camp_summon", node_index: nodeIndex, cycle: int(row.cycle, 1) };
     }
     if (choice === "remove") {
-      if (deck.length <= 8) return { ok: false, error: "endless_deck_min_size" };
-      const removed = chooseWeakestCard(deck, jparse<Record<string, number>>(row.deck_levels_json, {}), row.hero);
+      if (deck.length <= camp.min_deck) return { ok: false, error: "endless_deck_min_size" };
+      const removed = camp.remove_id;
       if (!removed) return { ok: false, error: "endless_deck_no_candidates" };
+      // New clients echo the card they saw. A mismatch can only cancel the action.
+      if (args.target !== undefined && args.target !== removed) return { ok: false, error: "endless_deck_conflict" };
       const idx = deck.indexOf(removed);
       if (idx < 0) return { ok: false, error: "endless_deck_conflict" };
       deck = deck.slice(0, idx).concat(deck.slice(idx + 1));
